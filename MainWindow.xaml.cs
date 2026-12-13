@@ -44,11 +44,19 @@ public sealed partial class MainWindow : Window
         ApplyTheme();
         Session.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DropSession.Theme)) ApplyTheme(); };
 
+        // Started with Windows as "Drop" before the rename: move the entry to Grim (and this exe).
+        try
+        {
+            using var run = Registry.CurrentUser.OpenSubKey(RunKey);
+            if (run?.GetValue("Drop") is string) StartWithWindows = true;
+        }
+        catch { }
+
         AppWindow.Resize(new SizeInt32(980, 680));
-        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Drop.ico");
+        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Grim.ico");
         AppWindow.SetIcon(icon);
 
-        // Closing the window keeps Drop running in the tray; "Quit Drop" in the tray menu really quits.
+        // Closing the window keeps Grim running in the tray; "Quit Grim" in the tray menu really quits.
         _tray = new TrayIcon(WindowNative.GetWindowHandle(this), icon, $"Grim · {Session.DeviceName}");
         _tray.OpenRequested += ShowWindow;
         _tray.ToggleClipboardRequested += () => Session.ClipboardSync = !Session.ClipboardSync;
@@ -127,15 +135,16 @@ public sealed partial class MainWindow : Window
         get
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return key?.GetValue("Drop") is string;
+            return key?.GetValue("Grim") is string;
         }
         set
         {
             try
             {
                 using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-                if (value) key.SetValue("Drop", $"\"{Environment.ProcessPath}\" --tray");
-                else key.DeleteValue("Drop", throwOnMissingValue: false);
+                key.DeleteValue("Drop", throwOnMissingValue: false);          // the entry from before the rename
+                if (value) key.SetValue("Grim", $"\"{Environment.ProcessPath}\" --tray");
+                else key.DeleteValue("Grim", throwOnMissingValue: false);
             }
             catch (Exception ex) { Session.LastError = ex.Message; }
         }

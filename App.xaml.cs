@@ -15,7 +15,7 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        // One Drop per user: a second launch just brings the running one to the front.
+        // One Grim per user: a second launch just brings the running one to the front.
         _instance = new Mutex(true, @"Local\Grim.Drop.Instance", out var isFirst);
         if (!isFirst)
         {

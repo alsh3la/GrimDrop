@@ -1,5 +1,11 @@
 # Drop for Windows
 
+> **Renamed to Grim.** The app is now `Grim.exe` (window, tray and notifications say Grim). On first start it moves
+> `%LOCALAPPDATA%\Drop` → `%LOCALAPPDATA%\Grim` (identity key, paired devices, settings) and `Downloads\Drop` →
+> `Downloads\Grim`, and moves the "Start with Windows" entry, so nothing needs pairing again. The wire protocol and
+> Bonjour service (`_grimdrop._tcp`) are unchanged, so Grim on iPhone and Grim Finder on Mac keep working.
+
+
 Windows port of Grim's Mac Drop: it sends files between an iPhone, a Mac and a PC on the same Wi-Fi.
 It's a WinUI 3 app built with Windows App SDK 2.x and .NET 10. It runs unpackaged and self-contained.
 

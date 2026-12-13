@@ -28,8 +28,8 @@ public static class PowerControl
     {
         switch (action)
         {
-            case "shutdown": Shutdown("/s /t 10 /c \"Drop: shutting down from your iPhone\""); break;
-            case "restart": Shutdown("/r /t 10 /c \"Drop: restarting from your iPhone\""); break;
+            case "shutdown": Shutdown("/s /t 10 /c \"Grim: shutting down from your iPhone\""); break;
+            case "restart": Shutdown("/r /t 10 /c \"Grim: restarting from your iPhone\""); break;
             case "cancel": Shutdown("/a"); break;
             case "lock":
                 if (!LockWorkStation()) throw new InvalidOperationException("Couldn't lock the PC.");

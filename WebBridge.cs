@@ -61,7 +61,7 @@ public sealed class WebBridge : IDisposable
 
     public async Task StartAsync()
     {
-        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Drop", "WebView2");
+        var dataDir = AppPaths.File("WebView2");
         var env = await CoreWebView2Environment.CreateWithOptionsAsync(null, dataDir, new CoreWebView2EnvironmentOptions());
         await _web.EnsureCoreWebView2Async(env);
         var core = _web.CoreWebView2;

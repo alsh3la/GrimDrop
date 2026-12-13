@@ -62,8 +62,7 @@ public sealed partial class GameBoost
 
     private void StartAuto()
     {
-        _settingsFile = System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Drop", "gameboost-settings.json");
+        _settingsFile = AppPaths.File("gameboost-settings.json");
         try { _settings = JsonSerializer.Deserialize<BoostSettings>(File.ReadAllText(_settingsFile)) ?? new(); }
         catch { _settings = new(); }
         _watch = new Timer(OnWatchTick, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(4));

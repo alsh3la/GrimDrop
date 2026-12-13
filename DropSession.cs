@@ -52,7 +52,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         DeviceName = Environment.MachineName;
         ReceiveDirectory = DefaultReceiveDirectory;
 
-        var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Drop");
+        var appData = AppPaths.Data;
         _identity = DropCrypto.LoadIdentity(Path.Combine(appData, "identity.bin"));
         _identityPublic = DropCrypto.PublicBytes(_identity);
         _pairedFile = Path.Combine(appData, "paired.json");
@@ -78,9 +78,9 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     public string DeviceName { get; }
     public string ReceiveDirectory { get; private set; }
     public static string DefaultReceiveDirectory =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Drop");
+        AppPaths.DefaultReceive;
 
-    /// Where received files go. null = Downloads\Drop.
+    /// Where received files go. null = Downloads\Grim.
     public void SetReceiveDirectory(string? path)
     {
         ReceiveDirectory = string.IsNullOrEmpty(path) ? DefaultReceiveDirectory : path;
@@ -444,7 +444,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         var id = h.Id;
         string? refusal =
             link.Fingerprint is not { } fp || !IsPaired(fp) ? "Pair this device with “Always Allow” first."
-            : !AllowPowerControl ? $"Power control is off on {DeviceName}. Turn it on in Drop."
+            : !AllowPowerControl ? $"Power control is off on {DeviceName}. Turn it on in Grim › Settings."
             : !PowerControl.IsKnown(h.Name) ? $"Unknown command “{h.Name}”."
             : null;
 
@@ -484,7 +484,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         if (h.Id is not { } id) return;
         string? refusal =
             !IsTrusted(link) ? "Pair this device with “Always Allow” first."
-            : !AllowScreenshots ? $"Screenshots are off on {DeviceName}. Turn them on in Drop › Settings."
+            : !AllowScreenshots ? $"Screenshots are off on {DeviceName}. Turn them on in Grim › Settings."
             : ScreenCapture.IsLocked() ? $"{DeviceName} is locked. Unlock it first."
             : null;
 
@@ -515,7 +515,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         if (h.Id is not { } id) return;
         string? refusal =
             !IsTrusted(link) ? "Pair this device with “Always Allow” first."
-            : !AllowPowerControl ? $"Power control is off on {DeviceName}. Turn it on in Drop › Settings."
+            : !AllowPowerControl ? $"Power control is off on {DeviceName}. Turn it on in Grim › Settings."
             : h.Name is not ("boost" or "reopen") ? $"Unknown Game Boost command “{h.Name}”."
             : null;
         if (refusal is not null)
@@ -630,7 +630,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             var package = new DataPackage();
             package.SetText(text);
             Clipboard.SetContent(package);
-            Clipboard.Flush();                          // keeps the text after Drop quits
+            Clipboard.Flush();                          // keeps the text after Grim quits
         }
         catch { }
         ClipReceived?.Invoke(peer, text);
@@ -697,7 +697,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         var peers = _links.Keys.ToList();
         if (peers.Count == 0)
         {
-            LastError = "No device is connected. Open Drop on the other device and wait for “Connected”.";
+            LastError = "No device is connected. Open Grim on the other device and wait for “Connected”.";
             return;
         }
         foreach (var path in paths) _ = SendPathAsync(path, peers);

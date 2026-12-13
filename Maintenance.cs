@@ -55,7 +55,7 @@ public sealed class Maintenance
     {
         _ui = ui;
         _isGaming = isGaming;
-        _file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Drop", "maintenance.json");
+        _file = AppPaths.File("maintenance.json");
         try { _state = JsonSerializer.Deserialize<State>(File.ReadAllText(_file)) ?? new(); }
         catch { _state = new(); }
         Items = BuildItems();
@@ -291,7 +291,7 @@ public sealed class Maintenance
         Save();
         var result = $"Freed {Size(freed)}." + (notes.Count > 0 ? " " + string.Join(" ", notes.Distinct()) : "");
         Set(() => { Result = result; Busy = null; });
-        if (automatic && freed > 0) Notice?.Invoke("Drop maintenance", $"Automatic cleaning freed {Size(freed)}.");
+        if (automatic && freed > 0) Notice?.Invoke("Grim maintenance", $"Automatic cleaning freed {Size(freed)}.");
         await ScanAsync();
     }
 
@@ -395,7 +395,7 @@ public sealed class Maintenance
             try {
               $old = (Get-ItemProperty $k -Name $name -ErrorAction SilentlyContinue).$name
               Set-ItemProperty $k -Name $name -Value 0 -Type DWord
-              try { Checkpoint-Computer -Description 'Drop maintenance' -RestorePointType MODIFY_SETTINGS }
+              try { Checkpoint-Computer -Description 'Grim maintenance' -RestorePointType MODIFY_SETTINGS }
               finally {
                 if ($null -eq $old) { Remove-ItemProperty $k -Name $name -ErrorAction SilentlyContinue }
                 else { Set-ItemProperty $k -Name $name -Value $old -Type DWord }

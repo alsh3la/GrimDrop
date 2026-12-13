@@ -49,8 +49,7 @@ public sealed partial class GameBoost
     public GameBoost(DispatcherQueue ui)
     {
         _ui = ui;
-        _closedFile = System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Drop", "gameboost.json");
+        _closedFile = AppPaths.File("gameboost.json");
         Closed = LoadClosed();
         StartAuto();
     }
@@ -200,7 +199,7 @@ public sealed partial class GameBoost
         var exe = System.IO.Path.GetFileNameWithoutExtension(path);
         var vendor = company?.ToLowerInvariant() ?? "";
 
-        if (path == Self || exe == "msedgewebview2") return (BoostKind.Kept, "Drop / shared component", null);
+        if (path == Self || exe == "msedgewebview2") return (BoostKind.Kept, "Grim / shared component", null);
         if (path.StartsWith(Windir)) return (BoostKind.Kept, "Windows", null);
         if (Security.Contains(exe) || SecurityVendors.Any(vendor.Contains)) return (BoostKind.Kept, "Security", null);
         if (AntiCheat.Contains(exe)) return (BoostKind.Kept, "Anti-cheat", null);
