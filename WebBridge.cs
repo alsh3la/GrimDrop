@@ -213,6 +213,12 @@ public sealed class WebBridge : IDisposable
                 case "set":
                     var key = msg?["key"]?.GetValue<string>();
                     var value = msg?["value"];
+                    if (key == "theme")
+                    {
+                        _session.Theme = value?.ToString() == "black" ? "black" : "dark";
+                        Schedule();
+                        break;
+                    }
                     if (key == "tempAlert")
                     {
                         _session.TempAlert = int.TryParse(value?.ToString(), out var limit) ? Math.Clamp(limit, 0, 100) : 0;
@@ -290,6 +296,7 @@ public sealed class WebBridge : IDisposable
             type = "state",
             receiveDefault = s.ReceiveDirectory == DropSession.DefaultReceiveDirectory,
             notifications = s.Notifications,
+            theme = s.Theme,
             clips = s.ClipHistory.Select(c => new { id = c.Id, text = c.Text.Length > 2000 ? c.Text[..2000] : c.Text, from = c.From, time = c.Time.ToString("t"), pinned = c.Pinned }),
             device = s.DeviceName,
             receiveDir = s.ReceiveDirectory,

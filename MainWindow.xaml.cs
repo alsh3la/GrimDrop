@@ -39,19 +39,17 @@ public sealed partial class MainWindow : Window
 
         // Windows 11 draws a dark 1 px frame around the window; tint it to match the page.
         var hwnd = WindowNative.GetWindowHandle(this);
-        // With the content extended into the title bar, Windows still paints a 1 px caption strip along the top
-        // edge in its own (near-black) caption colour; paint it the page colour instead.
-        int dark = 1, border = 0x00352D2C, caption = 0x00241E1D;   // COLORREF 0x00BBGGRR → #2C2D35, #1D1E24
+        int dark = 1;
         DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int));
-        DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref border, sizeof(int));
-        DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref caption, sizeof(int));
+        ApplyTheme();
+        Session.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DropSession.Theme)) ApplyTheme(); };
 
         AppWindow.Resize(new SizeInt32(980, 680));
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Drop.ico");
         AppWindow.SetIcon(icon);
 
         // Closing the window keeps Drop running in the tray; "Quit Drop" in the tray menu really quits.
-        _tray = new TrayIcon(WindowNative.GetWindowHandle(this), icon, $"Drop · {Session.DeviceName}");
+        _tray = new TrayIcon(WindowNative.GetWindowHandle(this), icon, $"Grim · {Session.DeviceName}");
         _tray.OpenRequested += ShowWindow;
         _tray.ToggleClipboardRequested += () => Session.ClipboardSync = !Session.ClipboardSync;
         _tray.QuitRequested += Quit;
@@ -93,6 +91,21 @@ public sealed partial class MainWindow : Window
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    /// Window frame colours for the theme. With the content extended into the title bar, Windows still paints
+    /// a 1 px caption strip along the top edge; it gets the page colour so no dark line shows.
+    private void ApplyTheme()
+    {
+        var black = Session.Theme == "black";
+        var hwnd = WindowNative.GetWindowHandle(this);
+        int border = black ? 0x00201C1C : 0x00352D2C;   // COLORREF 0x00BBGGRR → #1C1C20 / #2C2D35
+        int caption = black ? 0x00000000 : 0x00241E1D;  // #000000 / #1D1E24
+        DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref border, sizeof(int));
+        DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref caption, sizeof(int));
+        var page = black ? Colors.Black : ColorHelper.FromArgb(255, 0x1D, 0x1E, 0x24);
+        Root.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(page);
+        Web.DefaultBackgroundColor = page;
+    }
 
     public void ShowWindow()
     {
