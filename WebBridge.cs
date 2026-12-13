@@ -147,7 +147,7 @@ public sealed class WebBridge : IDisposable
                         .Select(f => f.Path)
                         .Where(p => !string.IsNullOrEmpty(p))
                         .ToList() ?? [];
-                    if (paths.Count > 0) _session.Send(paths);
+                    _window.SendDropped(paths);
                     break;
                 case "watchStats":
                     if (msg?["on"]?.GetValue<bool>() == true)
@@ -371,6 +371,16 @@ public sealed class WebBridge : IDisposable
         var picture = await Profile.PictureAsync();
         Post(new { type = "profile", name, picture, custom = Profile.HasCustomPicture });
     }
+
+    /// Shows or hides the page's "drop to send" overlay for drags the window sees.
+    public void ShowDrag(bool on)
+    {
+        if (!_ready || on == _dragShown) return;
+        _dragShown = on;
+        Post(new { type = "drag", on });
+    }
+
+    private bool _dragShown;
 
     private void PushGit()
     {

@@ -871,6 +871,11 @@ function onMessage(msg) {
   else if (msg.type === "stats") renderStats(msg.stats || {});
   else if (msg.type === "maint") renderMaint(msg);
   else if (msg.type === "git") renderGit(msg);
+  else if (msg.type === "drag") {
+    overlay.classList.toggle("hidden", !msg.on);
+    zone.classList.toggle("over", !!msg.on);
+    if (!msg.on) dragDepth = 0;
+  }
   else if (msg.type === "profile") { profile = msg; if (state) renderAccount(state); }
 }
 
