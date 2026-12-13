@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -34,6 +35,12 @@ public sealed partial class MainWindow : Window
         bar.ButtonHoverForegroundColor = Colors.White;
         bar.ButtonPressedBackgroundColor = ColorHelper.FromArgb(44, 255, 255, 255);
 
+        // Windows 11 draws a dark 1 px frame around the window; tint it to match the page.
+        var hwnd = WindowNative.GetWindowHandle(this);
+        int dark = 1, border = 0x00352D2C;              // COLORREF 0x00BBGGRR → #2C2D35
+        DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int));
+        DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref border, sizeof(int));
+
         AppWindow.Resize(new SizeInt32(980, 680));
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Drop.ico");
         AppWindow.SetIcon(icon);
@@ -66,6 +73,11 @@ public sealed partial class MainWindow : Window
         _ = _bridge.StartAsync();
         _ = Session.StartAsync();
     }
+
+    private const int DwmwaUseImmersiveDarkMode = 20, DwmwaBorderColor = 34;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     public void ShowWindow()
     {
