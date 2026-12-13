@@ -19,6 +19,8 @@ public sealed class DropLink : IDisposable
     private int _disposed;
 
     public bool IsOutgoing { get; }
+    /// Identity fingerprint of the other device, set by the handshake.
+    public string? Fingerprint { get; private set; }
     public bool IsClosed => Volatile.Read(ref _disposed) == 1;
 
     private DropLink(Stream input, Stream output, IDisposable owner, bool outgoing)
@@ -73,7 +75,8 @@ public sealed class DropLink : IDisposable
         var keys = DropCrypto.Derive(IsOutgoing, ephemeral, identity, peerE, peerS);
         _cipher = new DropCipher(keys.Send, keys.Receive);
         Interlocked.Exchange(ref _lastReceived, Environment.TickCount64);
-        return new Handshake(theirs.Name, DropCrypto.Fingerprint(peerS), keys.Code);
+        Fingerprint = DropCrypto.Fingerprint(peerS);
+        return new Handshake(theirs.Name, Fingerprint, keys.Code);
     }
 
     private async Task<WireHeader> ReadHelloAsync(CancellationToken ct)

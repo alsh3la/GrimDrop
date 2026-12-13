@@ -56,7 +56,9 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         _pairedFile = Path.Combine(appData, "paired.json");
         _paired = LoadPaired();
         _settingsFile = Path.Combine(appData, "settings.json");
-        ClipboardSync = LoadSettings().ClipboardSync;
+        var settings = LoadSettings();
+        ClipboardSync = settings.ClipboardSync;
+        AllowPowerControl = settings.AllowPowerControl;
 
         Devices.CollectionChanged += (_, _) => Refresh();
         Transfers.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasTransfers));
@@ -94,6 +96,16 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     public event Action<string, string>? ClipReceived;
 
     partial void OnClipboardSyncChanged(bool value) => SaveSettings();
+
+    /// Paired devices may shut down, restart, sleep or lock this PC.
+    [ObservableProperty]
+    public partial bool AllowPowerControl { get; set; }
+
+    partial void OnAllowPowerControlChanged(bool value) => SaveSettings();
+
+    /// Last power command, shown in the window.
+    [ObservableProperty]
+    public partial string? LastPowerCommand { get; set; }
 
     public bool HasError => !string.IsNullOrEmpty(LastError);
     public bool HasDevices => Devices.Count > 0;
@@ -341,6 +353,42 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         _ = Task.Run(link.HeartbeatAsync);
         // A device that just connected gets the last text copied here (it ignores copies it already has).
         if (ClipboardSync && _localClip is { } clip) _ = SendClipAsync(link, clip.Text, clip.Ts);
+        // Paired devices learn this PC's MAC address, so they can wake it later.
+        if (link.Fingerprint is { } fp && IsPaired(fp)) _ = SendInfoAsync(link);
+    }
+
+    private async Task SendInfoAsync(DropLink link)
+    {
+        try
+        {
+            var (macs, bcast) = PowerControl.WakeInfo();
+            await link.SendAsync(FrameKind.Info, new WireHeader { Name = DeviceName, Macs = macs, Bcast = bcast });
+        }
+        catch { }
+    }
+
+    private async Task HandlePowerAsync(DropLink link, string peer, WireHeader h)
+    {
+        var id = h.Id;
+        string? refusal =
+            link.Fingerprint is not { } fp || !IsPaired(fp) ? "Pair this device with “Always Allow” first."
+            : !AllowPowerControl ? $"Power control is off on {DeviceName}. Turn it on in Drop."
+            : !PowerControl.IsKnown(h.Name) ? $"Unknown command “{h.Name}”."
+            : null;
+
+        if (refusal is not null)
+        {
+            if (id is not null) await link.SendAsync(FrameKind.Failed, new WireHeader { Id = id, Reason = refusal });
+            return;
+        }
+
+        var action = h.Name!;
+        if (id is not null) await link.SendAsync(FrameKind.Done, new WireHeader { Id = id });
+        _ui.TryEnqueue(() => LastPowerCommand = $"{PowerControl.Describe(action)} · from {peer} · {DateTime.Now:t}");
+        // Give the reply time to leave before the PC goes down.
+        await Task.Delay(1500);
+        try { PowerControl.Run(action); }
+        catch (Exception ex) { _ui.TryEnqueue(() => LastError = $"{PowerControl.Describe(action)} failed: {ex.Message}"); }
     }
 
     private void Detach(DropLink link, string name)
@@ -619,6 +667,10 @@ public sealed partial class DropSession : ObservableObject, IDisposable
                         break;
                     }
 
+                    case FrameKind.Power:
+                        await HandlePowerAsync(link, peer, message.Header);
+                        break;
+
                     case FrameKind.Ready or FrameKind.Reject or FrameKind.Done or FrameKind.Failed:
                         if (message.Header.Id is { } replyId) link.Deliver(replyId, message.Kind, message.Header);
                         break;
@@ -768,6 +820,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     private sealed class Settings
     {
         public bool ClipboardSync { get; set; } = true;
+        public bool AllowPowerControl { get; set; }
     }
 
     private Settings LoadSettings()
@@ -782,7 +835,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_settingsFile)!);
-            File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new Settings { ClipboardSync = ClipboardSync }));
+            File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new Settings { ClipboardSync = ClipboardSync, AllowPowerControl = AllowPowerControl }));
         }
         catch { }
     }

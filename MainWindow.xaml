@@ -136,6 +136,12 @@
                                       OnContent="On: Drop starts in the tray (next to the clock)"
                                       OffContent="Off"
                                       IsOn="{x:Bind StartWithWindows, Mode=TwoWay}" />
+                        <ToggleSwitch Header="Power control"
+                                      OnContent="On: paired devices can shut down, restart, sleep or lock this PC"
+                                      OffContent="Off"
+                                      IsOn="{x:Bind Session.AllowPowerControl, Mode=TwoWay}" />
+                        <TextBlock Text="{x:Bind Session.LastPowerCommand, Mode=OneWay}"
+                                   Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextWrapping="Wrap" />
                         <StackPanel Spacing="4" Margin="0,6,0,0" Visibility="{x:Bind Session.HasLastClip, Mode=OneWay}">
                             <Grid>
                                 <TextBlock Text="{x:Bind Session.LastClipCaption, Mode=OneWay}" VerticalAlignment="Center"

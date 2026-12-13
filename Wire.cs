@@ -11,6 +11,7 @@ namespace Drop;
 //      record plaintext = [kind u8][JSON]  or  [5][raw file bytes]
 //   accept/decline → offer → ready/reject → data… → end{sha} → done/failed; ping every 5 s.
 //   clip{id, text, ts} → done: clipboard text.
+//   power{id, name} → done/failed (paired + allowed only); info{name, macs, bcast}: sent by the PC on connect.
 
 public enum FrameKind : byte
 {
@@ -19,6 +20,8 @@ public enum FrameKind : byte
     Ready = 7, Reject = 8, Done = 9, Failed = 10,
     Ping = 11,
     Clip = 12,          // {id, text, ts} → done
+    Power = 13,         // {id, name: shutdown|restart|sleep|lock|cancel} → done / failed{reason}. Paired devices only.
+    Info = 14,          // PC → phone after connecting: {name, macs, bcast} for Wake-on-LAN.
 }
 
 public sealed class WireHeader
@@ -33,6 +36,8 @@ public sealed class WireHeader
     [JsonPropertyName("reason")] public string? Reason { get; set; }
     [JsonPropertyName("text")] public string? Text { get; set; }
     [JsonPropertyName("ts")] public long? Ts { get; set; }      // ms since 1970
+    [JsonPropertyName("macs")] public List<string>? Macs { get; set; }  // "AA:BB:CC:DD:EE:FF"
+    [JsonPropertyName("bcast")] public string? Bcast { get; set; }      // subnet broadcast, e.g. 192.168.1.255
 }
 
 public readonly record struct DropMessage(FrameKind Kind, WireHeader Header, ReadOnlyMemory<byte> Data);
