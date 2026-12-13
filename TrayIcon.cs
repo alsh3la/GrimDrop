@@ -16,7 +16,8 @@ internal sealed class TrayIcon : IDisposable
     private const uint WmTray = 0x8000 + 1;               // WM_APP + 1
     private const uint WmLButtonUp = 0x0202, WmRButtonUp = 0x0205, WmContextMenu = 0x007B;
     private const int NimAdd = 0, NimModify = 1, NimDelete = 2;
-    private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4;
+    private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifInfo = 0x10;
+    private const uint NinBalloonUserClick = 0x0400 + 5, NinBalloonTimeout = 0x0400 + 4;
     private const uint MenuOpen = 1, MenuClipboard = 2, MenuQuit = 3;
 
     private readonly IntPtr _hwnd;
@@ -25,6 +26,7 @@ internal sealed class TrayIcon : IDisposable
     private IntPtr _icon;
     private string _tip;
     private bool _added;
+    private Action? _balloonClick;
 
     public TrayIcon(IntPtr hwnd, string iconPath, string tip)
     {
@@ -44,6 +46,19 @@ internal sealed class TrayIcon : IDisposable
         _tip = tip;
         if (!_added) return;
         var data = Data(NifTip);
+        Shell_NotifyIcon(NimModify, ref data);
+    }
+
+    /// Windows notification from the tray icon (shown as a toast on Windows 10/11). `onClick` runs on the UI thread.
+    public void Notify(string title, string text, Action? onClick = null)
+    {
+        if (!_added) return;
+        _balloonClick = onClick;
+        var data = Data(NifInfo);
+        data.szInfoTitle = title.Length > 63 ? title[..63] : title;
+        data.szInfo = text.Length > 255 ? text[..254] + "…" : text;
+        data.dwInfoFlags = 0x4 /* NIIF_USER: the tray icon */ | 0x20 /* NIIF_LARGE_ICON */;
+        data.hBalloonIcon = _icon;
         Shell_NotifyIcon(NimModify, ref data);
     }
 
@@ -71,7 +86,14 @@ internal sealed class TrayIcon : IDisposable
         if (msg == WmTray)
         {
             var mouse = (uint)(lParam.ToInt64() & 0xFFFF);
-            if (mouse == WmLButtonUp) OpenRequested?.Invoke();
+            if (mouse == NinBalloonUserClick)
+            {
+                var click = _balloonClick ?? (() => OpenRequested?.Invoke());
+                _balloonClick = null;
+                click();
+            }
+            else if (mouse == NinBalloonTimeout) _balloonClick = null;
+            else if (mouse == WmLButtonUp) OpenRequested?.Invoke();
             else if (mouse is WmRButtonUp or WmContextMenu) ShowMenu();
             return IntPtr.Zero;
         }

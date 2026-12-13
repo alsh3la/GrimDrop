@@ -109,17 +109,12 @@
           </label>
         </div>
 
-        <div class="section-label">Last received</div>
-        <div class="card" id="clip-card">
-          <div class="clip-empty" id="clip-empty">Nothing received yet.</div>
-          <div class="clip hidden" id="clip">
-            <div class="clip-head">
-              <span class="row-sub" id="clip-caption"></span>
-              <button class="btn small" id="copy-clip">Copy</button>
-            </div>
-            <div class="clip-text" id="clip-text"></div>
-          </div>
+        <div class="section-row" id="clips-head">
+          <div class="section-label">History</div>
+          <button class="link" id="clips-clear">Clear</button>
         </div>
+        <div class="card list" id="clips"></div>
+        <div class="card clip-empty" id="clips-empty">Nothing yet. Text you copy here or receive from a device shows up here (kept until Drop quits; pinned items stay at the top).</div>
       </section>
 
       <!-- Game Boost -->
@@ -211,8 +206,19 @@
               <div class="row-title">Received files</div>
               <div class="row-sub mono" id="receive-dir-2">Downloads\Drop</div>
             </div>
-            <button class="btn small" id="open-folder-2">Open</button>
+            <div class="btn-row">
+              <button class="btn small" id="open-folder-2">Open</button>
+              <button class="btn small" id="change-folder">Change…</button>
+              <button class="btn small hidden" id="reset-folder">Default</button>
+            </div>
           </div>
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Notifications</div>
+              <div class="row-sub">Show a Windows notification for received files and text while Drop isn't in front.</div>
+            </div>
+            <input type="checkbox" class="switch" data-key="notifications">
+          </label>
         </div>
 
         <div class="section-label">Power</div>
@@ -285,6 +291,8 @@
   </div>
 
   <!-- Pairing dialog -->
+  <div class="menu hidden" id="device-menu"></div>
+
   <div class="scrim hidden" id="pair">
     <div class="dialog">
       <div class="dialog-icon">

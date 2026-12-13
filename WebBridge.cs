@@ -45,6 +45,7 @@ public sealed class WebBridge : IDisposable
         _session.PropertyChanged += OnChanged;
         _session.Devices.CollectionChanged += OnCollectionChanged;
         _session.Transfers.CollectionChanged += OnCollectionChanged;
+        _session.ClipHistory.CollectionChanged += OnCollectionChanged;
         foreach (var p in _session.Devices) Watch(p);
         foreach (var t in _session.Transfers) Watch(t);
     }
@@ -110,6 +111,7 @@ public sealed class WebBridge : IDisposable
                     _ready = true;
                     PushState();
                     PushBoost();
+                    foreach (var t in _session.Transfers) PushThumb(t);
                     break;
                 case "invite":
                     var name = msg?["name"]?.GetValue<string>();
@@ -145,6 +147,17 @@ public sealed class WebBridge : IDisposable
                 case "pickFolder": await _window.PickFolderAsync(); break;
                 case "openFolder": _window.OpenReceiveFolder(); break;
                 case "clear": _session.ClearFinished(); break;
+                case "cancelTransfer": if (FindTransfer(msg) is { } tc) _session.CancelTransfer(tc); break;
+                case "openTransfer": if (FindTransfer(msg)?.FilePath is { } po) MainWindow.OpenFile(po); break;
+                case "showTransfer": if (FindTransfer(msg)?.FilePath is { } ps) MainWindow.ShowInFolder(ps); break;
+                case "clipCopy": _session.CopyClip(Str(msg, "id")); break;
+                case "clipPin": _session.PinClip(Str(msg, "id")); break;
+                case "clipDelete": _session.DeleteClip(Str(msg, "id")); break;
+                case "clipClear": _session.ClearClips(); break;
+                case "deviceForget": _session.ForgetDevice(Str(msg, "name")); break;
+                case "deviceDisconnect": _session.Disconnect(Str(msg, "name")); break;
+                case "pickReceiveFolder": await _window.PickReceiveFolderAsync(); break;
+                case "resetReceiveFolder": _session.SetReceiveDirectory(null); break;
                 case "copyClip": _session.CopyLastClip(); break;
                 case "dismissError": _session.LastError = null; break;
                 case "forgetPaired": _session.ForgetPairedDevices(); break;
@@ -164,6 +177,7 @@ public sealed class WebBridge : IDisposable
                         case "allowPower": _session.AllowPowerControl = on; break;
                         case "allowShots": _session.AllowScreenshots = on; break;
                         case "startWithWindows": _window.StartWithWindows = on; break;
+                        case "notifications": _session.Notifications = on; break;
                     }
                     Schedule();
                     break;
@@ -172,9 +186,27 @@ public sealed class WebBridge : IDisposable
         catch (Exception ex) { _session.LastError = ex.Message; }
     }
 
+    private static string Str(JsonNode? msg, string key) => msg?[key]?.GetValue<string>() ?? "";
+
+    private DropTransfer? FindTransfer(JsonNode? msg)
+    {
+        var id = msg?["id"]?.GetValue<int>();
+        return _session.Transfers.FirstOrDefault(t => RuntimeHelpers.GetHashCode(t) == id);
+    }
+
     // MARK: C# → JS
 
-    private void OnChanged(object? sender, PropertyChangedEventArgs e) => Schedule();
+    private void OnChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // Thumbnails go once, in their own message, so the frequent state pushes stay small.
+        if (sender is DropTransfer t && e.PropertyName == nameof(DropTransfer.Thumbnail)) { PushThumb(t); return; }
+        Schedule();
+    }
+
+    private void PushThumb(DropTransfer t)
+    {
+        if (_ready && t.Thumbnail is { } src) Post(new { type = "thumb", id = RuntimeHelpers.GetHashCode(t), src });
+    }
 
     private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
@@ -203,14 +235,18 @@ public sealed class WebBridge : IDisposable
     {
         if (!_ready) return;
         var s = _session;
+        var paired = s.PairedNames;
         Post(new
         {
             type = "state",
+            receiveDefault = s.ReceiveDirectory == DropSession.DefaultReceiveDirectory,
+            notifications = s.Notifications,
+            clips = s.ClipHistory.Select(c => new { id = c.Id, text = c.Text.Length > 2000 ? c.Text[..2000] : c.Text, from = c.From, time = c.Time.ToString("t"), pinned = c.Pinned }),
             device = s.DeviceName,
             receiveDir = s.ReceiveDirectory,
             ready = s.IsReady,
             error = s.LastError,
-            devices = s.Devices.Select(p => new { name = p.Name, connected = p.IsConnected, connecting = p.IsConnecting }),
+            devices = s.Devices.Select(p => new { name = p.Name, connected = p.IsConnected, connecting = p.IsConnecting, paired = paired.Contains(p.Name) }),
             transfers = s.Transfers.Select(t => new
             {
                 id = RuntimeHelpers.GetHashCode(t),
@@ -218,6 +254,11 @@ public sealed class WebBridge : IDisposable
                 peer = t.Peer,
                 sending = t.IsSending,
                 fraction = t.Fraction,
+                size = t.Size,
+                done = t.Done,
+                speed = t.Speed,
+                eta = t.Eta,
+                hasFile = t.FilePath is not null,
                 state = t.State.ToString().ToLowerInvariant(),
                 status = t.StatusText,
             }),
@@ -272,6 +313,7 @@ public sealed class WebBridge : IDisposable
         _session.PropertyChanged -= OnChanged;
         _session.Devices.CollectionChanged -= OnCollectionChanged;
         _session.Transfers.CollectionChanged -= OnCollectionChanged;
+        _session.ClipHistory.CollectionChanged -= OnCollectionChanged;
         foreach (var item in _watched) item.PropertyChanged -= OnChanged;
         _watched.Clear();
         foreach (var t in _invites.Values) t.TrySetResult(InviteAnswer.Decline);

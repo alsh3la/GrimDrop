@@ -4,8 +4,6 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.UI.Dispatching;
 using Microsoft.Win32;
-using Windows.Storage;
-using Windows.Storage.FileProperties;
 
 namespace Drop;
 
@@ -455,21 +453,7 @@ public sealed class GameBoost
         }
     }
 
-    private static async Task<string?> IconAsync(string path)
-    {
-        try
-        {
-            var file = await StorageFile.GetFileFromPathAsync(path);
-            using var thumb = await file.GetThumbnailAsync(ThumbnailMode.SingleItem, 32, ThumbnailOptions.UseCurrentScale);
-            if (thumb is null || thumb.Size == 0) return null;
-            using var stream = thumb.AsStreamForRead();
-            using var memory = new MemoryStream();
-            await stream.CopyToAsync(memory);
-            var type = string.IsNullOrEmpty(thumb.ContentType) ? "image/png" : thumb.ContentType;
-            return $"data:{type};base64,{Convert.ToBase64String(memory.ToArray())}";
-        }
-        catch { return null; }
-    }
+    private static Task<string?> IconAsync(string path) => Thumbnails.ForFileAsync(path, 32);
 
     private static (string Name, string? Company) Describe(string path)
     {
