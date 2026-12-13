@@ -1,9 +1,8 @@
 using System.Diagnostics;
+using Microsoft.UI;
 using Microsoft.UI.Windowing;
-using Microsoft.Win32;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Windows.ApplicationModel.DataTransfer;
+using Microsoft.Win32;
 using Windows.Graphics;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -13,9 +12,8 @@ namespace Drop;
 public sealed partial class MainWindow : Window
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private readonly SemaphoreSlim _dialogGate = new(1, 1);
-    private readonly TaskCompletionSource _loaded = new();
     private readonly TrayIcon _tray;
+    private readonly WebBridge _bridge;
     private bool _quitting;
 
     public DropSession Session { get; }
@@ -24,11 +22,19 @@ public sealed partial class MainWindow : Window
     {
         Session = new DropSession(DispatcherQueue);
         InitializeComponent();
-        Root.Loaded += (_, _) => _loaded.TrySetResult();
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
-        AppWindow.Resize(new SizeInt32(560, 860));
+        TitleDevice.Text = Session.DeviceName;
+        var bar = AppWindow.TitleBar;
+        bar.ButtonBackgroundColor = Colors.Transparent;
+        bar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        bar.ButtonForegroundColor = ColorHelper.FromArgb(255, 0xC2, 0xC2, 0xCA);
+        bar.ButtonHoverBackgroundColor = ColorHelper.FromArgb(28, 255, 255, 255);
+        bar.ButtonHoverForegroundColor = Colors.White;
+        bar.ButtonPressedBackgroundColor = ColorHelper.FromArgb(44, 255, 255, 255);
+
+        AppWindow.Resize(new SizeInt32(980, 680));
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Drop.ico");
         AppWindow.SetIcon(icon);
 
@@ -45,12 +51,19 @@ public sealed partial class MainWindow : Window
             sender.Hide();
         };
 
-        Session.InviteRequested = AskAsync;
+        _bridge = new WebBridge(this, Web, Session);
+        Session.InviteRequested = async (name, code) =>
+        {
+            ShowWindow();                               // the window may have started hidden in the tray
+            return await _bridge.AskAsync(name, code);
+        };
         Closed += (_, _) =>
         {
             _tray.Dispose();
+            _bridge.Dispose();
             Session.Dispose();
         };
+        _ = _bridge.StartAsync();
         _ = Session.StartAsync();
     }
 
@@ -88,90 +101,9 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    // MARK: Allow prompt
+    // MARK: Used by the web UI
 
-    private async Task<InviteAnswer> AskAsync(string name, string code)
-    {
-        await _dialogGate.WaitAsync();
-        try
-        {
-            ShowWindow();
-            await _loaded.Task;                                  // window may have started hidden in the tray
-            var content = new StackPanel { Spacing = 12 };
-            content.Children.Add(new TextBlock
-            {
-                Text = $"Check that “{name}” shows the same code, then allow.",
-                TextWrapping = TextWrapping.Wrap,
-            });
-            content.Children.Add(new TextBlock
-            {
-                Text = code,
-                FontSize = 40,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                CharacterSpacing = 120,
-                HorizontalAlignment = HorizontalAlignment.Center,
-            });
-            content.Children.Add(new TextBlock
-            {
-                Text = "If the codes don't match, decline: someone may be intercepting the connection.",
-                TextWrapping = TextWrapping.Wrap,
-                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            });
-
-            var dialog = new ContentDialog
-            {
-                Title = $"Pair with “{name}”?",
-                Content = content,
-                PrimaryButtonText = "Always Allow",
-                SecondaryButtonText = "Allow Once",
-                CloseButtonText = "Decline",
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = Root.XamlRoot,
-                RequestedTheme = Root.ActualTheme,
-            };
-            return await dialog.ShowAsync() switch
-            {
-                ContentDialogResult.Primary => InviteAnswer.AlwaysAllow,
-                ContentDialogResult.Secondary => InviteAnswer.AllowOnce,
-                _ => InviteAnswer.Decline,
-            };
-        }
-        finally { _dialogGate.Release(); }
-    }
-
-    // MARK: Devices
-
-    private void Device_ItemClick(object sender, ItemClickEventArgs e)
-    {
-        if (e.ClickedItem is DropPeer peer) Session.Invite(peer);
-    }
-
-    // MARK: Drop zone
-
-    private void DropZone_DragOver(object sender, DragEventArgs e)
-    {
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
-        e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Send";
-        DropBorder.StrokeThickness = 3;
-    }
-
-    private void DropZone_DragLeave(object sender, DragEventArgs e) => DropBorder.StrokeThickness = 1.5;
-
-    private async void DropZone_Drop(object sender, DragEventArgs e)
-    {
-        DropBorder.StrokeThickness = 1.5;
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
-        var deferral = e.GetDeferral();
-        try
-        {
-            var items = await e.DataView.GetStorageItemsAsync();
-            Session.Send(items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
-        }
-        finally { deferral.Complete(); }
-    }
-
-    private async void PickFiles_Click(object sender, RoutedEventArgs e)
+    public async Task PickFilesAsync()
     {
         var picker = new FileOpenPicker();
         picker.FileTypeFilter.Add("*");
@@ -180,7 +112,7 @@ public sealed partial class MainWindow : Window
         if (files.Count > 0) Session.Send(files.Select(f => f.Path).ToList());
     }
 
-    private async void PickFolder_Click(object sender, RoutedEventArgs e)
+    public async Task PickFolderAsync()
     {
         var picker = new FolderPicker();
         picker.FileTypeFilter.Add("*");
@@ -189,17 +121,9 @@ public sealed partial class MainWindow : Window
         if (folder is not null) Session.Send([folder.Path]);
     }
 
-    // MARK: Transfers / footer
-
-    private void Clear_Click(object sender, RoutedEventArgs e) => Session.ClearFinished();
-
-    private void OpenFolder_Click(object sender, RoutedEventArgs e)
+    public void OpenReceiveFolder()
     {
         Directory.CreateDirectory(Session.ReceiveDirectory);
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Session.ReceiveDirectory}\"") { UseShellExecute = true });
     }
-
-    private void Error_Closed(InfoBar sender, InfoBarClosedEventArgs args) => Session.LastError = null;
-
-    private void CopyClip_Click(object sender, RoutedEventArgs e) => Session.CopyLastClip();
 }
