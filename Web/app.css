@@ -649,3 +649,24 @@ body { font-size: 13.5px; letter-spacing: .005em; }
 .statusbar { background: #080b12; }
 
 @media (prefers-reduced-motion: reduce) { .g-fill { transition: none; } }
+
+/* ===== Black theme with the gaming skin: pure black surfaces, the brand gradient stays ===== */
+:root[data-theme="black"] .sidebar { background: #000; border-right-color: rgba(150, 175, 230, 0.08); }
+:root[data-theme="black"] .main { background: #000; }
+:root[data-theme="black"] .statusbar { background: #000; }
+:root[data-theme="black"] .card {
+  background: #0a0c11; border-color: rgba(150, 175, 230, 0.09); box-shadow: none;
+}
+:root[data-theme="black"] .rig,
+:root[data-theme="black"] .boost-hero {
+  background:
+    radial-gradient(420px 200px at 15% 0%, rgba(47, 140, 255, 0.10), transparent 70%),
+    radial-gradient(420px 220px at 80% 110%, rgba(138, 92, 255, 0.09), transparent 70%),
+    #05070b;
+  border-color: rgba(120, 150, 255, 0.18);
+  box-shadow: none;
+}
+:root[data-theme="black"] .account { background: #0a0c11; }
+:root[data-theme="black"] .nav-item.active {
+  background: linear-gradient(90deg, rgba(59, 130, 255, 0.18), transparent 75%);
+}
