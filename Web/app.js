@@ -6,6 +6,13 @@
 const wv = window.chrome && window.chrome.webview;
 const $ = (id) => document.getElementById(id);
 let state = null;
+
+// Theme: applied before the first state arrives (remembered), then whatever Drop's settings say.
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme === "black" ? "black" : "dark";
+  try { localStorage.setItem("theme", theme); } catch {}
+}
+try { applyTheme(localStorage.getItem("theme") || "dark"); } catch {}
 const invites = [];          // queued pairing prompts
 
 function send(cmd, extra = {}) {
@@ -127,6 +134,7 @@ $("pick-folder").onclick = () => send("pickFolder");
 $("clear").onclick = () => send("clear");
 $("open-folder").onclick = $("open-folder-2").onclick = () => send("openFolder");
 $("clips-clear").onclick = () => send("clipClear");
+$("theme").addEventListener("change", (e) => { applyTheme(e.target.value); send("set", { key: "theme", value: e.target.value }); });
 $("change-folder").onclick = () => send("pickReceiveFolder");
 $("reset-folder").onclick = () => send("resetReceiveFolder");
 $("error-close").onclick = () => send("dismissError");
@@ -367,6 +375,10 @@ function render(s) {
   });
 
   renderClips(s.clips || []);
+  if (s.theme) {
+    applyTheme(s.theme);
+    if (document.activeElement !== $("theme")) $("theme").value = s.theme;
+  }
   $("reset-folder").classList.toggle("hidden", s.receiveDefault !== false);
 
   const alertValue = String(s.tempAlert ?? 0);

@@ -9,6 +9,7 @@
   --surface-canvas: #1d1e24;
   --surface-1: #23242b;
   --surface-card: #2a2b34;
+  --surface-raised: #2a2b34;      /* menus, dialogs, select lists */
   --surface-input: rgba(0, 0, 0, 0.28);
   --surface-hover: rgba(255, 255, 255, 0.068);
   --surface-active: rgba(255, 255, 255, 0.11);
@@ -38,6 +39,23 @@
   --r-md: 8px;
   --r-lg: 12px;
   --r-xl: 16px;
+}
+
+/* Black theme: pure black canvas for OLED screens. */
+:root[data-theme="black"] {
+  --surface-sidebar: #070708;
+  --surface-canvas: #000000;
+  --surface-1: #111113;
+  --surface-card: #0f0f11;
+  --surface-raised: #1a1a1d;
+  --surface-input: rgba(255, 255, 255, 0.04);
+  --surface-hover: rgba(255, 255, 255, 0.06);
+  --border: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --shadow-card: none;
+  --scrim: rgba(0, 0, 0, 0.72);
+  --track: rgba(255, 255, 255, 0.12);
 }
 
 * { box-sizing: border-box; }
@@ -216,7 +234,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   color: inherit; font: inherit; font-size: 12.5px; appearance: none; cursor: pointer;
 }
 .select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-.select option { background: #2a2b34; }
+.select option { background: var(--surface-raised); }
 
 /* Drop zone */
 .dropzone {
@@ -296,7 +314,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 }
 .dialog {
   width: min(420px, calc(100vw - 40px));
-  background: #2a2b32; border-radius: var(--r-xl);
+  background: var(--surface-raised); border-radius: var(--r-xl);
   box-shadow: var(--shadow-overlay);
   padding: 26px 24px 20px; text-align: center;
 }
@@ -396,7 +414,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 /* Context menu */
 .menu {
   position: fixed; z-index: 20; min-width: 190px; padding: 5px;
-  background: #2a2b34; border: 1px solid var(--border-strong); border-radius: var(--r-md);
+  background: var(--surface-raised); border: 1px solid var(--border-strong); border-radius: var(--r-md);
   box-shadow: var(--shadow-overlay);
 }
 .menu button {

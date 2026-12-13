@@ -64,6 +64,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         AllowScreenshots = settings.AllowScreenshots;
         TempAlert = settings.TempAlert;
         Notifications = settings.Notifications;
+        Theme = settings.Theme is "black" ? "black" : "dark";
         if (settings.ReceiveDirectory is { Length: > 0 } dir && Directory.Exists(dir)) ReceiveDirectory = dir;
         Boost = new GameBoost(ui);
         _alertTimer = new Timer(OnAlertTick, null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(10));
@@ -92,6 +93,12 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     public partial bool Notifications { get; set; }
 
     partial void OnNotificationsChanged(bool value) => SaveSettings();
+
+    /// "dark" (default) or "black" (pure black, for OLED screens).
+    [ObservableProperty]
+    public partial string Theme { get; set; }
+
+    partial void OnThemeChanged(string value) => SaveSettings();
 
     /// Text copied here or received from devices, newest first. Pinned entries stay; others are capped at 20.
     public ObservableCollection<ClipEntry> ClipHistory { get; } = new();
@@ -1071,6 +1078,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         public bool AllowScreenshots { get; set; }
         public int TempAlert { get; set; } = 85;
         public bool Notifications { get; set; } = true;
+        public string? Theme { get; set; }
         public string? ReceiveDirectory { get; set; }
     }
 
@@ -1089,7 +1097,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new Settings
             {
                 ClipboardSync = ClipboardSync, AllowPowerControl = AllowPowerControl,
-                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications,
+                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications, Theme = Theme,
                 ReceiveDirectory = ReceiveDirectory == DefaultReceiveDirectory ? null : ReceiveDirectory,
             }));
         }
