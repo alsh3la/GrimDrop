@@ -68,12 +68,13 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  padding: 6px 10px 10px;
+  padding: 42px 10px 10px;          /* 36 px window title area (drawn by Drop, see MainWindow.xaml) */
   min-height: 0;
 }
 .main {
   grid-row: 1;
   overflow-y: auto;
+  margin-top: 36px;                 /* window title area */
   padding: 26px 34px 34px;
   min-width: 0;
 }
