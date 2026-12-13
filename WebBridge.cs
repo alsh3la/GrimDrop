@@ -121,6 +121,7 @@ public sealed class WebBridge : IDisposable
                     PushState();
                     PushBoost();
                     PushMaintenance();
+                    await PushProfileAsync();
                     foreach (var t in _session.Transfers) PushThumb(t);
                     break;
                 case "invite":
@@ -154,6 +155,8 @@ public sealed class WebBridge : IDisposable
                     }
                     else _statsTimer.Stop();
                     break;
+                case "profilePick": if (await _window.PickProfilePictureAsync()) await PushProfileAsync(); break;
+                case "profileReset": Profile.ClearCustomPicture(); await PushProfileAsync(); break;
                 case "mtScan": await _window.Maintenance.ScanAsync(); break;
                 case "mtClean":
                     var cleanIds = msg?["ids"]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? [];
@@ -339,6 +342,15 @@ public sealed class WebBridge : IDisposable
         }
         catch { }
         finally { _statsBusy = false; }
+    }
+
+    /// Name and picture for the account card; sent on start and when the picture changes.
+    private async Task PushProfileAsync()
+    {
+        if (!_ready) return;
+        var name = await Profile.DisplayNameAsync();
+        var picture = await Profile.PictureAsync();
+        Post(new { type = "profile", name, picture, custom = Profile.HasCustomPicture });
     }
 
     private void PushMaintenance()
