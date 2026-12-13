@@ -11,6 +11,14 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        // Crashes and errors nobody awaited end up in the log (Settings › Diagnostics).
+        UnhandledException += (_, e) => Log.Error("crash", e.Message, e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("crash", "Unhandled exception", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Log.Error("task", "Unobserved task exception", e.Exception);
+            e.SetObserved();
+        };
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -25,6 +33,7 @@ public partial class App : Application
         }
         _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Grim.Drop.Show");
 
+        Log.Info("app", $"Grim {Log.Version} started{(Environment.GetCommandLineArgs().Contains("--tray") ? " in the tray" : "")}");
         _window = new MainWindow();
         var window = _window;
         ThreadPool.RegisterWaitForSingleObject(_showSignal,

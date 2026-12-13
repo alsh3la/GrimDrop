@@ -130,6 +130,11 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(HasError))]
     public partial string? LastError { get; set; }
 
+    partial void OnLastErrorChanged(string? value)
+    {
+        if (!string.IsNullOrEmpty(value)) Log.Warn("session", value);
+    }
+
     /// Text you copy on this PC goes to connected devices; text they send lands on this PC's clipboard.
     [ObservableProperty]
     public partial bool ClipboardSync { get; set; }
@@ -412,6 +417,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
                 break;
             default:
                 if (dialedPeer is not null) LastError = $"Couldn't connect to {dialedPeer}: {ex.Message}";
+                else Log.Warn("connect", $"Incoming connection failed: {ex.Message}");
                 break;
         }
     }
@@ -430,6 +436,9 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             old.Dispose();
         }
         _links[name] = link;
+        Log.Info("connect", $"{name} connected ({(link.IsOutgoing ? "dialed" : "incoming")}, " +
+                            $"{(link.Fingerprint is { } f && IsPaired(f) ? "paired" : "allowed once")}, " +
+                            $"supports: {(link.PeerCaps is { } c ? string.Join(",", c) : "unknown (older version)")})");
         var peer = Peer(name);
         peer.IsConnecting = false;
         peer.IsConnected = true;
@@ -439,7 +448,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         // A device that just connected gets the last text copied here (it ignores copies it already has).
         if (ClipboardSync && _localClip is { } clip) _ = SendClipAsync(link, clip.Text, clip.Ts);
         // Paired devices learn this PC's MAC address, so they can wake it later.
-        if (link.Fingerprint is { } fp && IsPaired(fp)) _ = SendInfoAsync(link);
+        if (link.Fingerprint is { } fp && IsPaired(fp) && link.Supports("info")) _ = SendInfoAsync(link);
     }
 
     private async Task SendInfoAsync(DropLink link)
@@ -470,6 +479,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         var action = h.Name!;
         if (id is not null) await link.SendAsync(FrameKind.Done, new WireHeader { Id = id });
         _ui.TryEnqueue(() => LastPowerCommand = $"{PowerControl.Describe(action)} · from {peer} · {DateTime.Now:t}");
+        Log.Info("remote", $"{PowerControl.Describe(action)} requested by {peer}");
         // Give the reply time to leave before the PC goes down.
         await Task.Delay(1500);
         try { PowerControl.Run(action); }
@@ -516,6 +526,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         }
 
         await link.SendAsync(FrameKind.Done, new WireHeader { Id = id, Name = Path.GetFileName(path) });
+        Log.Info("remote", $"Screenshot sent to {peer}");
         _ui.TryEnqueue(async () =>
         {
             try { await Enqueue(peer, () => SendFileAsync(path, peer)); }
@@ -554,6 +565,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             return;
         }
         await link.SendAsync(FrameKind.Done, new WireHeader { Id = id, Text = result });
+        Log.Info("remote", $"Game Boost “{h.Name}” from a paired device: {result}");
     }
 
     // MARK: Browsing this PC's files
@@ -609,6 +621,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             return;
         }
         await link.SendAsync(FrameKind.Done, new WireHeader { Id = id, Name = System.IO.Path.GetFileName(path) });
+        Log.Info("remote", $"File “{System.IO.Path.GetFileName(path)}” downloaded by {peer}");
         var target = path!;
         _ui.TryEnqueue(() => _ = SendPathAsync(target, [peer]));     // folders are zipped first
     }
@@ -621,9 +634,10 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         if (SystemMonitor.GpuTemperature() is not { } temp || temp < limit) return;
         _ui.TryEnqueue(() =>
         {
-            var targets = _links.Values.Where(IsTrusted).ToList();
+            var targets = _links.Values.Where(l => IsTrusted(l) && l.Supports("alert")).ToList();
             if (targets.Count == 0) return;
             _lastTempAlert = DateTime.UtcNow;
+            Log.Info("alert", $"GPU at {temp:0}°C, alert sent to {targets.Count} device(s)");
             var alert = new WireHeader { Name = "GPU is hot", Text = $"{DeviceName}: GPU at {temp:0}°C (alert at {limit}°C)." };
             foreach (var target in targets) _ = SendQuietlyAsync(target, FrameKind.Alert, alert);
         });
@@ -638,6 +652,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     {
         link.Dispose();
         if (!_links.TryGetValue(name, out var current) || current != link) return;
+        Log.Info("connect", $"{name} disconnected");
         _links.Remove(name);
         _sendQueues.Remove(name);
         var peer = Devices.FirstOrDefault(p => p.Name == name);
@@ -704,6 +719,15 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         }
         catch { }
         ClipReceived?.Invoke(peer, text);
+    }
+
+    /// Puts text on this PC's clipboard without sending it to devices.
+    public void CopyLocal(string text)
+    {
+        _justWritten = text;
+        var package = new DataPackage();
+        package.SetText(text);
+        Clipboard.SetContent(package);
     }
 
     public void CopyLastClip()

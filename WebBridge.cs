@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Collections.Concurrent;
 using System.Collections.Specialized;
 using System.ComponentModel;
@@ -176,6 +177,13 @@ public sealed class WebBridge : IDisposable
                 case "grabDelete": _window.Grab.Delete(Str(msg, "id")); break;
                 case "grabClear": _window.Grab.Clear(); break;
                 case "grabArabic": await _window.Grab.AddArabicAsync(); break;
+                case "copyDiagnostics":
+                    var gpu = await Task.Run(() => SystemMonitor.Read().GpuName);
+                    _session.CopyLocal(Log.Diagnostics(_web.CoreWebView2?.Environment.BrowserVersionString, gpu));
+                    break;
+                case "openLogs":
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Log.FolderPath}\"") { UseShellExecute = true });
+                    break;
                 case "micToggle": _window.Mic.Toggle(); break;
                 case "micRecording": _window.Mic.Pause(msg?["on"]?.GetValue<bool>() ?? false); break;
                 case "micHotkey":
@@ -346,6 +354,7 @@ public sealed class WebBridge : IDisposable
             receiveDefault = s.ReceiveDirectory == DropSession.DefaultReceiveDirectory,
             notifications = s.Notifications,
             theme = s.Theme,
+            version = Log.Version,
             clips = s.ClipHistory.Select(c => new { id = c.Id, text = c.Text.Length > 2000 ? c.Text[..2000] : c.Text, from = c.From, time = c.Time.ToString("t"), pinned = c.Pinned }),
             device = s.DeviceName,
             receiveDir = s.ReceiveDirectory,

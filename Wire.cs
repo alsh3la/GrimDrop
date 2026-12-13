@@ -50,6 +50,7 @@ public sealed class WireHeader
     [JsonPropertyName("stats")] public PcStats? Stats { get; set; }
     [JsonPropertyName("path")] public string? Path { get; set; }               // list reply: the folder shown
     [JsonPropertyName("entries")] public List<FsEntry>? Entries { get; set; }  // list reply
+    [JsonPropertyName("caps")] public List<string>? Caps { get; set; }         // hello: what this device understands
 }
 
 public readonly record struct DropMessage(FrameKind Kind, WireHeader Header, ReadOnlyMemory<byte> Data);
@@ -58,6 +59,10 @@ public static class Wire
 {
     public const string ServiceType = "_grimdrop._tcp";
     public const int Version = 2;
+
+    /// Message kinds this PC understands, sent in hello. A device without `caps` is an older Grim/Drop:
+    /// requests to it are still tried. Phones and Macs list what they understand (clip, info, alert).
+    public static readonly List<string> Capabilities = ["clip", "power", "stats", "shot", "boost", "list", "fetch"];
     public const int ChunkSize = 256 * 1024;
     public const int MaxHeader = 64 * 1024;
     public const int MaxRecord = ChunkSize + 64 * 1024;

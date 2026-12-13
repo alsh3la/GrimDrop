@@ -158,6 +158,13 @@ $("pick-folder").onclick = () => send("pickFolder");
 $("clear").onclick = () => send("clear");
 $("open-folder").onclick = $("open-folder-2").onclick = () => send("openFolder");
 $("clips-clear").onclick = () => send("clipClear");
+$("open-logs").onclick = () => send("openLogs");
+$("copy-diag").onclick = () => {
+  send("copyDiagnostics");
+  const b = $("copy-diag");
+  b.textContent = "Copied";
+  setTimeout(() => (b.textContent = "Copy diagnostics"), 1500);
+};
 $("theme").addEventListener("change", (e) => { applyTheme(e.target.value); send("set", { key: "theme", value: e.target.value }); });
 $("change-folder").onclick = () => send("pickReceiveFolder");
 $("reset-folder").onclick = () => send("resetReceiveFolder");
@@ -400,6 +407,7 @@ function render(s) {
   });
 
   renderClips(s.clips || []);
+  if (s.version) $("app-version").textContent = s.version;
   if (s.theme) {
     applyTheme(s.theme);
     if (document.activeElement !== $("theme")) $("theme").value = s.theme;

@@ -135,3 +135,14 @@ Shortcuts are recorded in the page (press the keys); one already used by another
 Only two actions, and only after Windows asks: **Create restore point** runs `Scripts\CreateRestorePoint.ps1`
 (a plain file next to Grim.exe, readable by anyone), and **Add Arabic** runs Windows' `dism.exe` to add the
 Arabic OCR feature. Grim never runs encoded or hidden commands.
+
+## Logs and diagnostics
+`%LOCALAPPDATA%\Grim\logs\grim-YYYY-MM-DD.log` (7 days): start, connections (with what the other device supports),
+transfers, requests from other devices (power, screenshots, downloads, Game Boost), Game Boost / maintenance / Git
+results, shortcut conflicts and crashes. Never clipboard or OCR text, file contents or keys.
+Settings › Diagnostics › **Copy diagnostics** puts versions + the recent log on the clipboard (not sent to devices).
+
+## Capabilities
+Hello carries `caps`: the message kinds a device understands (PC: clip, power, stats, shot, boost, list, fetch;
+iPhone/Mac: clip, info, alert). Grim on iPhone/Mac hides PC buttons the PC doesn't support and fails fast with
+"update Grim" instead of waiting; devices without `caps` (older versions) are still tried.
