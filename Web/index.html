@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:; script-src 'self'">
+  <title>Drop</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <nav class="nav">
+        <button class="nav-item active" data-page="send">
+          <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          <span>Send</span>
+        </button>
+        <button class="nav-item" data-page="clipboard">
+          <svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4.5V3.5h6v1M9 10h6M9 14h4"/></svg>
+          <span>Clipboard</span>
+        </button>
+        <button class="nav-item" data-page="settings">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="side-label">Devices</div>
+      <div id="devices" class="devices"></div>
+      <div id="devices-empty" class="devices-empty">
+        <span class="spinner"></span><span>Looking for your devices…</span>
+      </div>
+
+      <div class="side-foot">
+        <div class="this-pc">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+          <div>
+            <div class="this-pc-name" id="device-name">This PC</div>
+            <div class="this-pc-sub">This PC</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <div id="error" class="banner hidden">
+        <svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+        <span id="error-text"></span>
+        <button class="icon-btn" id="error-close" title="Dismiss">✕</button>
+      </div>
+
+      <!-- Send -->
+      <section class="page" id="page-send">
+        <header class="page-head">
+          <h1>Send</h1>
+          <p>Files go to your connected iPhone or Mac over the same Wi-Fi, end-to-end encrypted.</p>
+        </header>
+
+        <div id="dropzone" class="dropzone">
+          <div class="drop-icon">
+            <svg viewBox="0 0 24 24"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5"/><path d="M3 14v4a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-4"/></svg>
+          </div>
+          <div class="drop-title" id="drop-title">Connect to a device first</div>
+          <div class="drop-hint" id="drop-hint">Files can be sent once a device shows “Connected”</div>
+          <div class="drop-actions">
+            <button class="btn primary" id="pick-files">
+              <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+              Files
+            </button>
+            <button class="btn" id="pick-folder">
+              <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+              Folder
+            </button>
+          </div>
+        </div>
+
+        <div class="section-row" id="transfers-head">
+          <div class="section-label">Transfers</div>
+          <button class="link" id="clear">Clear finished</button>
+        </div>
+        <div class="card list" id="transfers"></div>
+
+        <div class="foot-note">
+          Received files are saved in <span class="mono" id="receive-dir">Downloads\Drop</span>
+          <button class="link" id="open-folder">Open folder</button>
+        </div>
+      </section>
+
+      <!-- Clipboard -->
+      <section class="page hidden" id="page-clipboard">
+        <header class="page-head">
+          <h1>Clipboard</h1>
+          <p>Text you copy here appears on your devices, and theirs comes here.</p>
+        </header>
+
+        <div class="card">
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Clipboard sync</div>
+              <div class="row-sub">Text you copy goes to your connected devices.</div>
+            </div>
+            <input type="checkbox" class="switch" data-key="clipboardSync">
+          </label>
+        </div>
+
+        <div class="section-label">Last received</div>
+        <div class="card" id="clip-card">
+          <div class="clip-empty" id="clip-empty">Nothing received yet.</div>
+          <div class="clip hidden" id="clip">
+            <div class="clip-head">
+              <span class="row-sub" id="clip-caption"></span>
+              <button class="btn small" id="copy-clip">Copy</button>
+            </div>
+            <div class="clip-text" id="clip-text"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <section class="page hidden" id="page-settings">
+        <header class="page-head">
+          <h1>Settings</h1>
+          <p>Drop keeps running in the tray, next to the clock.</p>
+        </header>
+
+        <div class="section-label">General</div>
+        <div class="card">
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Start with Windows</div>
+              <div class="row-sub">Drop starts hidden in the tray.</div>
+            </div>
+            <input type="checkbox" class="switch" data-key="startWithWindows">
+          </label>
+          <div class="row">
+            <div>
+              <div class="row-title">Received files</div>
+              <div class="row-sub mono" id="receive-dir-2">Downloads\Drop</div>
+            </div>
+            <button class="btn small" id="open-folder-2">Open</button>
+          </div>
+        </div>
+
+        <div class="section-label">Power</div>
+        <div class="card">
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Power control</div>
+              <div class="row-sub">Paired devices can shut down, restart, sleep or lock this PC. Shutdown and restart wait 10 s.</div>
+            </div>
+            <input type="checkbox" class="switch" data-key="allowPower">
+          </label>
+          <div class="row hidden" id="last-power-row">
+            <div>
+              <div class="row-title">Last command</div>
+              <div class="row-sub" id="last-power"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">Pairing</div>
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="row-title">Forget paired devices</div>
+              <div class="row-sub">Every device must confirm the pairing code again.</div>
+            </div>
+            <button class="btn small danger" id="forget">Forget</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Status bar -->
+    <footer class="statusbar">
+      <span class="dot" id="status-dot"></span>
+      <span id="status-text">Not connected</span>
+      <span class="spacer"></span>
+      <span class="status-dim">_grimdrop._tcp · AES-256-GCM</span>
+    </footer>
+  </div>
+
+  <!-- Pairing dialog -->
+  <div class="scrim hidden" id="pair">
+    <div class="dialog">
+      <div class="dialog-icon">
+        <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      </div>
+      <h2 id="pair-title">Pair with device?</h2>
+      <p id="pair-text">Check that the other device shows the same code, then allow.</p>
+      <div class="code" id="pair-code">000 000</div>
+      <p class="row-sub">If the codes don't match, decline: someone may be intercepting the connection.</p>
+      <div class="dialog-actions">
+        <button class="btn" data-answer="decline">Decline</button>
+        <button class="btn" data-answer="once">Allow Once</button>
+        <button class="btn primary" data-answer="always">Always Allow</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="drag-overlay hidden" id="drag-overlay">
+    <div class="drag-box">Drop to send</div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

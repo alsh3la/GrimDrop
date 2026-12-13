@@ -9,14 +9,20 @@ Open `Drop.csproj` in Visual Studio 2026, choose **x64**, and press F5.
 The first time it runs, Windows Firewall will ask about Drop. Allow it on **Private networks**.
 Your Wi-Fi network profile must also be set to **Private**, or Bonjour won't be found.
 
+## UI
+The window hosts a web page in **WebView2** (`Web\index.html`, `app.css`, `app.js`), styled like Reims-Go's dark theme.
+`WebBridge.cs` connects it to `DropSession`: state goes to the page as JSON, commands come back as messages,
+and files dragged onto the page arrive as `CoreWebView2File` paths. Open `Web\index.html` in a browser to preview
+it with sample data. WebView2 Runtime ships with Windows 11.
+
 ## How it maps to the Swift code
 | Swift | Windows |
 |---|---|
 | `DropSession` (MultipeerConnectivity) | `DropSession.cs` (DNS-SD + TCP) |
 | `MCPeerID` | `DropPeer` |
 | `DropTransfer` | `DropTransfer` (observable) |
-| `pendingInvite` alert | `ContentDialog` (Always Allow / Allow Once / Decline) |
-| `LibraryDropView` | `MainWindow.xaml` |
+| `pendingInvite` alert | pairing dialog in the page (Always Allow / Allow Once / Decline) |
+| `LibraryDropView` | `Web\index.html` + `WebBridge.cs` |
 | Documents/Mac Drop | `%USERPROFILE%\Downloads\Drop` |
 | trusted peers (UserDefaults) | `%LOCALAPPDATA%\Drop\trusted.json` |
 | folder → `LibraryZip` | folder → `ZipFile.CreateFromDirectory` |

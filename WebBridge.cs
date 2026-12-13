@@ -1,0 +1,233 @@
+using System.Collections.Concurrent;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Web.WebView2.Core;
+
+namespace Drop;
+
+/// Connects the web UI (Web\index.html) to DropSession.
+///   C# → JS: {type:"state", ...} on every change (coalesced), {type:"invite", id, name, code}.
+///   JS → C#: {cmd:"...", ...}; dropped files arrive as WebView2 additional objects (CoreWebView2File).
+public sealed class WebBridge : IDisposable
+{
+    private const string Host = "drop.app";
+
+    private readonly MainWindow _window;
+    private readonly WebView2 _web;
+    private readonly DropSession _session;
+    private readonly DispatcherQueueTimer _flush;
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<InviteAnswer>> _invites = new();
+    private readonly HashSet<INotifyPropertyChanged> _watched = new();
+    private bool _ready;
+
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    public WebBridge(MainWindow window, WebView2 web, DropSession session)
+    {
+        _window = window;
+        _web = web;
+        _session = session;
+
+        // Many changes (progress ticks) → at most one state push every 60 ms.
+        _flush = window.DispatcherQueue.CreateTimer();
+        _flush.Interval = TimeSpan.FromMilliseconds(60);
+        _flush.IsRepeating = false;
+        _flush.Tick += (_, _) => PushState();
+
+        _session.PropertyChanged += OnChanged;
+        _session.Devices.CollectionChanged += OnCollectionChanged;
+        _session.Transfers.CollectionChanged += OnCollectionChanged;
+        foreach (var p in _session.Devices) Watch(p);
+        foreach (var t in _session.Transfers) Watch(t);
+    }
+
+    public async Task StartAsync()
+    {
+        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Drop", "WebView2");
+        var env = await CoreWebView2Environment.CreateWithOptionsAsync(null, dataDir, new CoreWebView2EnvironmentOptions());
+        await _web.EnsureCoreWebView2Async(env);
+        var core = _web.CoreWebView2;
+
+        var s = core.Settings;
+        s.AreDefaultContextMenusEnabled = false;
+        s.IsZoomControlEnabled = false;
+        s.IsStatusBarEnabled = false;
+        s.AreBrowserAcceleratorKeysEnabled = false;
+#if DEBUG
+        s.AreDevToolsEnabled = true;
+#else
+        s.AreDevToolsEnabled = false;
+#endif
+
+        core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppContext.BaseDirectory, "Web"),
+                                               CoreWebView2HostResourceAccessKind.DenyCors);
+        core.WebMessageReceived += OnMessage;
+        // Never leave the app page (links open in the default browser).
+        core.NavigationStarting += (_, e) =>
+        {
+            if (!e.Uri.StartsWith($"https://{Host}/", StringComparison.OrdinalIgnoreCase)) e.Cancel = true;
+        };
+        core.NewWindowRequested += (_, e) => e.Handled = true;
+        core.Navigate($"https://{Host}/index.html");
+    }
+
+    // MARK: Pairing prompt
+
+    public Task<InviteAnswer> AskAsync(string name, string code)
+    {
+        var id = Guid.NewGuid().ToString("N");
+        var tcs = new TaskCompletionSource<InviteAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _invites[id] = tcs;
+        Post(new { type = "invite", id, name, code });
+        // Unanswered after 2 minutes → decline.
+        _ = Task.Delay(TimeSpan.FromMinutes(2)).ContinueWith(_ =>
+        {
+            if (_invites.TryRemove(id, out var t)) t.TrySetResult(InviteAnswer.Decline);
+        });
+        return tcs.Task;
+    }
+
+    // MARK: JS → C#
+
+    private async void OnMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        JsonNode? msg;
+        try { msg = JsonNode.Parse(e.WebMessageAsJson); } catch { return; }
+        var cmd = msg?["cmd"]?.GetValue<string>();
+        try
+        {
+            switch (cmd)
+            {
+                case "ready":
+                    _ready = true;
+                    PushState();
+                    break;
+                case "invite":
+                    var name = msg?["name"]?.GetValue<string>();
+                    var peer = _session.Devices.FirstOrDefault(p => p.Name == name);
+                    if (peer is not null) _session.Invite(peer);
+                    break;
+                case "answer":
+                    var id = msg?["id"]?.GetValue<string>() ?? "";
+                    var answer = msg?["answer"]?.GetValue<string>() switch
+                    {
+                        "always" => InviteAnswer.AlwaysAllow,
+                        "once" => InviteAnswer.AllowOnce,
+                        _ => InviteAnswer.Decline,
+                    };
+                    if (_invites.TryRemove(id, out var tcs)) tcs.TrySetResult(answer);
+                    break;
+                case "drop":
+                    var paths = e.AdditionalObjects?
+                        .OfType<CoreWebView2File>()
+                        .Select(f => f.Path)
+                        .Where(p => !string.IsNullOrEmpty(p))
+                        .ToList() ?? [];
+                    if (paths.Count > 0) _session.Send(paths);
+                    break;
+                case "pickFiles": await _window.PickFilesAsync(); break;
+                case "pickFolder": await _window.PickFolderAsync(); break;
+                case "openFolder": _window.OpenReceiveFolder(); break;
+                case "clear": _session.ClearFinished(); break;
+                case "copyClip": _session.CopyLastClip(); break;
+                case "dismissError": _session.LastError = null; break;
+                case "forgetPaired": _session.ForgetPairedDevices(); break;
+                case "set":
+                    var key = msg?["key"]?.GetValue<string>();
+                    var on = msg?["value"]?.GetValue<bool>() ?? false;
+                    switch (key)
+                    {
+                        case "clipboardSync": _session.ClipboardSync = on; break;
+                        case "allowPower": _session.AllowPowerControl = on; break;
+                        case "startWithWindows": _window.StartWithWindows = on; break;
+                    }
+                    Schedule();
+                    break;
+            }
+        }
+        catch (Exception ex) { _session.LastError = ex.Message; }
+    }
+
+    // MARK: C# → JS
+
+    private void OnChanged(object? sender, PropertyChangedEventArgs e) => Schedule();
+
+    private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        foreach (var item in e.NewItems?.OfType<INotifyPropertyChanged>() ?? []) Watch(item);
+        foreach (var item in e.OldItems?.OfType<INotifyPropertyChanged>() ?? [])
+            if (_watched.Remove(item)) item.PropertyChanged -= OnChanged;
+        Schedule();
+    }
+
+    private void Watch(INotifyPropertyChanged item)
+    {
+        if (_watched.Add(item)) item.PropertyChanged += OnChanged;
+    }
+
+    private void Schedule()
+    {
+        if (!_window.DispatcherQueue.HasThreadAccess)
+        {
+            _window.DispatcherQueue.TryEnqueue(Schedule);
+            return;
+        }
+        if (!_flush.IsRunning) _flush.Start();
+    }
+
+    private void PushState()
+    {
+        if (!_ready) return;
+        var s = _session;
+        Post(new
+        {
+            type = "state",
+            device = s.DeviceName,
+            receiveDir = s.ReceiveDirectory,
+            ready = s.IsReady,
+            error = s.LastError,
+            devices = s.Devices.Select(p => new { name = p.Name, connected = p.IsConnected, connecting = p.IsConnecting }),
+            transfers = s.Transfers.Select(t => new
+            {
+                id = RuntimeHelpers.GetHashCode(t),
+                name = t.Name,
+                peer = t.Peer,
+                sending = t.IsSending,
+                fraction = t.Fraction,
+                state = t.State.ToString().ToLowerInvariant(),
+                status = t.StatusText,
+            }),
+            clipboardSync = s.ClipboardSync,
+            lastClip = s.HasLastClip ? new { text = s.LastClipText, caption = s.LastClipCaption } : null,
+            allowPower = s.AllowPowerControl,
+            lastPower = s.LastPowerCommand,
+            startWithWindows = _window.StartWithWindows,
+        });
+    }
+
+    private void Post(object message)
+    {
+        void Send()
+        {
+            try { _web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(message, Json)); } catch { }
+        }
+        if (_window.DispatcherQueue.HasThreadAccess) Send();
+        else _window.DispatcherQueue.TryEnqueue(Send);
+    }
+
+    public void Dispose()
+    {
+        _flush.Stop();
+        _session.PropertyChanged -= OnChanged;
+        _session.Devices.CollectionChanged -= OnCollectionChanged;
+        _session.Transfers.CollectionChanged -= OnCollectionChanged;
+        foreach (var item in _watched) item.PropertyChanged -= OnChanged;
+        _watched.Clear();
+        foreach (var t in _invites.Values) t.TrySetResult(InviteAnswer.Decline);
+    }
+}

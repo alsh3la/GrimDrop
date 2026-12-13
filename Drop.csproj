@@ -25,6 +25,8 @@
   <ItemGroup>
     <Content Include="Assets\Drop.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Drop.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Web UI (WebView2), served from https://drop.app/ -->
+    <Content Include="Web\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -34,6 +36,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.*" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.*" />
+    <!-- WebView2 control + CoreWebView2File (dropped file paths) -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.*" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.*" />
   </ItemGroup>
 
