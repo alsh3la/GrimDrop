@@ -16,6 +16,7 @@ public sealed partial class MainWindow : Window
     private readonly TrayIcon _tray;
     private readonly WebBridge _bridge;
     private bool _quitting;
+    private bool _active;
 
     public DropSession Session { get; }
 
@@ -57,6 +58,12 @@ public sealed partial class MainWindow : Window
             args.Cancel = true;
             sender.Hide();
         };
+
+        Activated += (_, e) => _active = e.WindowActivationState != WindowActivationState.Deactivated;
+        Session.FileReceived += (path, peer) =>
+            Notify($"Received from {peer}", Path.GetFileName(path), () => ShowInFolder(path));
+        Session.ClipReceived += (peer, text) =>
+            Notify($"Text from {peer}", text.ReplaceLineEndings(" "), ShowWindow);
 
         _bridge = new WebBridge(this, Web, Session);
         Session.InviteRequested = async (name, code) =>
@@ -131,6 +138,34 @@ public sealed partial class MainWindow : Window
         InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
         var folder = await picker.PickSingleFolderAsync();
         if (folder is not null) Session.Send([folder.Path]);
+    }
+
+    /// Tray notification, only while the window isn't in front (otherwise the page already shows it).
+    public void Notify(string title, string text, Action? onClick = null)
+    {
+        if (Session.Notifications && !(_active && AppWindow.IsVisible)) _tray.Notify(title, text, onClick);
+    }
+
+    public static void ShowInFolder(string path)
+    {
+        if (File.Exists(path))
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+        else if (Path.GetDirectoryName(path) is { } dir && Directory.Exists(dir))
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+    }
+
+    public static void OpenFile(string path)
+    {
+        if (File.Exists(path)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+    }
+
+    public async Task PickReceiveFolderAsync()
+    {
+        var picker = new FolderPicker();
+        picker.FileTypeFilter.Add("*");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        var folder = await picker.PickSingleFolderAsync();
+        if (folder is not null) Session.SetReceiveDirectory(folder.Path);
     }
 
     public void OpenReceiveFolder()

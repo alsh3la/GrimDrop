@@ -28,12 +28,9 @@ $("pick-files").onclick = () => send("pickFiles");
 $("pick-folder").onclick = () => send("pickFolder");
 $("clear").onclick = () => send("clear");
 $("open-folder").onclick = $("open-folder-2").onclick = () => send("openFolder");
-$("copy-clip").onclick = () => {
-  send("copyClip");
-  const b = $("copy-clip");
-  b.textContent = "Copied";
-  setTimeout(() => (b.textContent = "Copy"), 1200);
-};
+$("clips-clear").onclick = () => send("clipClear");
+$("change-folder").onclick = () => send("pickReceiveFolder");
+$("reset-folder").onclick = () => send("resetReceiveFolder");
 $("error-close").onclick = () => send("dismissError");
 $("forget").onclick = () => {
   if (confirm("Forget all paired devices? Each one must confirm the code again.")) send("forgetPaired");
@@ -80,6 +77,11 @@ const icons = {
   down: '<svg viewBox="0 0 24 24"><path d="M12 5v14m0 0-5-5m5 5 5-5"/></svg>',
   fail: '<svg viewBox="0 0 24 24"><path d="M12 8v5m0 3.5h.01"/><circle cx="12" cy="12" r="9"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  folder: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
 };
 
 function esc(s) {
@@ -110,6 +112,24 @@ function renderDevices(devices) {
   list.querySelectorAll(".device").forEach((b) => (b.onclick = () => send("invite", { name: b.dataset.name })));
 }
 
+const thumbs = new Map();     // transfer id → data: URL
+
+function size2(bytes) {
+  if (!bytes) return "0 B";
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0, n = bytes;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)) + " " + u[i];
+}
+
+function duration(sec) {
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60), s = sec % 60;
+  if (m < 60) return `${m}:${String(s).padStart(2, "0")}`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
 function renderTransfers(transfers) {
   const list = $("transfers");
   $("transfers-head").classList.toggle("hidden", transfers.length === 0);
@@ -117,24 +137,106 @@ function renderTransfers(transfers) {
     .map((t) => {
       const failed = t.state === "failed";
       const active = t.state === "active";
+      const done = t.state === "done";
       const pct = Math.round((t.fraction || 0) * 100);
+      const thumb = thumbs.get(t.id);
       const iconClass = failed ? "t-icon fail" : t.sending ? "t-icon" : "t-icon recv";
-      const icon = failed ? icons.fail : t.state === "done" ? icons.check : t.sending ? icons.up : icons.down;
-      const status = active ? (t.sending ? `Sending to ${esc(t.peer)}` : `Receiving from ${esc(t.peer)}`) : esc(t.status);
-      return `<div class="transfer">
-        <span class="${iconClass}">${icon}</span>
+      const icon = failed ? icons.fail : done ? icons.check : t.sending ? icons.up : icons.down;
+      let status;
+      if (active) {
+        const parts = [t.sending ? `To ${esc(t.peer)}` : `From ${esc(t.peer)}`];
+        if (t.speed > 0) parts.push(`${size2(t.speed)}/s`);
+        if (t.eta != null) parts.push(`${duration(t.eta)} left`);
+        if (t.size) parts.push(`${size2(t.done)} of ${size2(t.size)}`);
+        status = parts.join(" · ");
+      } else {
+        status = esc(t.status) + (done && t.size ? ` · ${size2(t.size)}` : "");
+      }
+      const canOpen = t.hasFile && (done || t.sending);
+      return `<div class="transfer" data-id="${t.id}">
+        ${thumb && !failed ? `<img class="t-thumb" alt="" src="${esc(thumb)}">` : `<span class="${iconClass}">${icon}</span>`}
         <div class="t-body">
-          <div class="t-name" title="${esc(t.name)}">${esc(t.name)}</div>
+          <div class="t-name${canOpen ? " link-name" : ""}" data-act="open" title="${esc(t.name)}">${esc(t.name)}</div>
           ${active ? `<div class="bar"><i data-pct="${pct}"></i></div>` : ""}
           <div class="t-status${failed ? " fail" : ""}">${status}</div>
         </div>
         ${active ? `<span class="t-pct">${pct}%</span>` : ""}
+        <div class="t-actions">
+          ${active ? `<button class="icon-btn" data-act="cancel" title="Cancel">${icons.x}</button>` : ""}
+          ${canOpen ? `<button class="icon-btn" data-act="show" title="Show in folder">${icons.folder}</button>` : ""}
+        </div>
       </div>`;
     })
     .join("");
   // CSP blocks inline style attributes; set widths through the CSSOM.
   list.querySelectorAll(".bar > i").forEach((i) => (i.style.width = i.dataset.pct + "%"));
 }
+
+$("transfers").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  const row = e.target.closest(".transfer");
+  if (!el || !row) return;
+  const id = Number(row.dataset.id);
+  if (el.dataset.act === "cancel") send("cancelTransfer", { id });
+  else if (el.dataset.act === "show") send("showTransfer", { id });
+  else if (el.dataset.act === "open" && el.classList.contains("link-name")) send("openTransfer", { id });
+});
+
+function renderClips(clips) {
+  $("clips-empty").classList.toggle("hidden", clips.length > 0);
+  $("clips-head").classList.toggle("hidden", clips.length === 0);
+  $("clips").innerHTML = clips
+    .map((c) => `<div class="clip-row${c.pinned ? " pinned" : ""}" data-id="${esc(c.id)}">
+      <div class="clip-body">
+        <div class="clip-text">${esc(c.text)}</div>
+        <div class="clip-meta">${c.from === "This PC" ? "Copied here" : "From " + esc(c.from)} · ${esc(c.time)}${c.pinned ? " · Pinned" : ""}</div>
+      </div>
+      <div class="clip-actions">
+        <button class="icon-btn" data-act="clipCopy" title="Copy">${icons.copy}</button>
+        <button class="icon-btn${c.pinned ? " on" : ""}" data-act="clipPin" title="${c.pinned ? "Unpin" : "Pin"}">${icons.pin}</button>
+        <button class="icon-btn" data-act="clipDelete" title="Delete">${icons.trash}</button>
+      </div>
+    </div>`)
+    .join("");
+}
+
+$("clips").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  const row = e.target.closest(".clip-row");
+  if (!el || !row) return;
+  send(el.dataset.act, { id: row.dataset.id });
+  if (el.dataset.act === "clipCopy") {
+    el.innerHTML = icons.check;
+    setTimeout(() => (el.innerHTML = icons.copy), 1000);
+  }
+});
+
+// Right-click a device: connect / disconnect / forget pairing.
+const menu = $("device-menu");
+function hideMenu() { menu.classList.add("hidden"); }
+document.addEventListener("click", hideMenu);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideMenu(); });
+$("devices").addEventListener("contextmenu", (e) => {
+  const b = e.target.closest(".device");
+  if (!b) return;
+  e.preventDefault();
+  const d = (state?.devices || []).find((x) => x.name === b.dataset.name);
+  if (!d) return;
+  menu.innerHTML = `<div class="menu-title">${esc(d.name)}${d.paired ? " · paired" : ""}</div>
+    ${d.connected ? '<button data-act="deviceDisconnect">Disconnect</button>' : d.connecting ? "" : '<button data-act="invite">Connect</button>'}
+    ${d.paired ? '<hr><button class="danger" data-act="deviceForget">Forget pairing</button>' : ""}`;
+  menu.querySelectorAll("button").forEach((x) =>
+    (x.onclick = () => {
+      if (x.dataset.act === "deviceForget" && !confirm(`Forget “${d.name}”? It will ask for the pairing code again.`)) return;
+      send(x.dataset.act, { name: d.name });
+      hideMenu();
+    })
+  );
+  menu.classList.remove("hidden");
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.min(e.clientX, innerWidth - w - 8) + "px";
+  menu.style.top = Math.min(e.clientY, innerHeight - h - 8) + "px";
+});
 
 function render(s) {
   state = s;
@@ -160,12 +262,8 @@ function render(s) {
     if (sw.checked !== v) sw.checked = v;
   });
 
-  $("clip-empty").classList.toggle("hidden", !!s.lastClip);
-  $("clip").classList.toggle("hidden", !s.lastClip);
-  if (s.lastClip) {
-    $("clip-caption").textContent = s.lastClip.caption || "";
-    $("clip-text").textContent = s.lastClip.text || "";
-  }
+  renderClips(s.clips || []);
+  $("reset-folder").classList.toggle("hidden", s.receiveDefault !== false);
 
   const alertValue = String(s.tempAlert ?? 0);
   const select = $("temp-alert");
@@ -329,6 +427,7 @@ function onMessage(msg) {
   if (msg.type === "state") render(msg);
   else if (msg.type === "invite") { invites.push(msg); showNextInvite(); }
   else if (msg.type === "boost") renderBoost(msg);
+  else if (msg.type === "thumb") { thumbs.set(msg.id, msg.src); if (state) renderTransfers(state.transfers || []); }
 }
 
 if (wv) {
@@ -339,17 +438,21 @@ if (wv) {
   onMessage({
     type: "state", device: "RS-GAMING-PC", receiveDir: "C:\\Users\\rs\\Downloads\\Drop", ready: true, error: null,
     devices: [
-      { name: "RS iPhone", connected: true, connecting: false },
+      { name: "RS iPhone", connected: true, connecting: false, paired: true },
       { name: "RS’s MacBook Pro", connected: false, connecting: true },
       { name: "RSs-iMac", connected: false, connecting: false },
     ],
     transfers: [
-      { id: 1, name: "WZ-5.2-Debug-unsigned.ipa", peer: "RS iPhone", sending: true, fraction: 0.62, state: "active", status: "" },
-      { id: 2, name: "IMG_4821.HEIC", peer: "RS iPhone", sending: false, fraction: 1, state: "done", status: "Received from RS iPhone" },
+      { id: 1, name: "WZ-5.2-Debug-unsigned.ipa", peer: "RS iPhone", sending: true, fraction: 0.62, state: "active", status: "", size: 184e6, done: 114e6, speed: 23.4e6, eta: 3, hasFile: true },
+      { id: 2, name: "IMG_4821.HEIC", peer: "RS iPhone", sending: false, fraction: 1, state: "done", status: "Received from RS iPhone", size: 3.1e6, hasFile: true },
       { id: 3, name: "backup.zip", peer: "RSs-iMac", sending: true, fraction: 0.2, state: "failed", status: "Connection closed." },
     ],
     clipboardSync: true,
-    lastClip: { text: "https://github.com/alsh3la/GrimDrop/pull/1", caption: "From RS iPhone · 7:12 PM" },
+    clips: [
+      { id: "a", text: "https://github.com/alsh3la/GrimDrop/pull/1", from: "RS iPhone", time: "7:12 PM", pinned: true },
+      { id: "b", text: "Get-NetAdapter Ethernet | ft Name, LinkSpeed", from: "This PC", time: "7:05 PM", pinned: false },
+    ],
+    notifications: true, receiveDefault: true,
     allowPower: true, allowShots: false, tempAlert: 85, lastPower: "Sleep · from RS iPhone · 7:15 PM", startWithWindows: true,
   });
   onMessage({

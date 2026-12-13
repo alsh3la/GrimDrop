@@ -50,7 +50,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     {
         _ui = ui;
         DeviceName = Environment.MachineName;
-        ReceiveDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Drop");
+        ReceiveDirectory = DefaultReceiveDirectory;
 
         var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Drop");
         _identity = DropCrypto.LoadIdentity(Path.Combine(appData, "identity.bin"));
@@ -63,6 +63,8 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         AllowPowerControl = settings.AllowPowerControl;
         AllowScreenshots = settings.AllowScreenshots;
         TempAlert = settings.TempAlert;
+        Notifications = settings.Notifications;
+        if (settings.ReceiveDirectory is { Length: > 0 } dir && Directory.Exists(dir)) ReceiveDirectory = dir;
         _alertTimer = new Timer(OnAlertTick, null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(10));
 
         Devices.CollectionChanged += (_, _) => Refresh();
@@ -72,13 +74,33 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     // MARK: State for the UI
 
     public string DeviceName { get; }
-    public string ReceiveDirectory { get; }
+    public string ReceiveDirectory { get; private set; }
+    public static string DefaultReceiveDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Drop");
+
+    /// Where received files go. null = Downloads\Drop.
+    public void SetReceiveDirectory(string? path)
+    {
+        ReceiveDirectory = string.IsNullOrEmpty(path) ? DefaultReceiveDirectory : path;
+        SaveSettings();
+        OnPropertyChanged(nameof(ReceiveDirectory));
+    }
+
+    /// Windows notifications (next to the clock) for received files and text, while the window isn't in front.
+    [ObservableProperty]
+    public partial bool Notifications { get; set; }
+
+    partial void OnNotificationsChanged(bool value) => SaveSettings();
+
+    /// Text copied here or received from devices, newest first. Pinned entries stay; others are capped at 20.
+    public ObservableCollection<ClipEntry> ClipHistory { get; } = new();
     public ObservableCollection<DropPeer> Devices { get; } = new();
     public ObservableCollection<DropTransfer> Transfers { get; } = new();
 
     /// Shows the pairing prompt (device name, code). Called on the UI thread.
     public Func<string, string, Task<InviteAnswer>>? InviteRequested { get; set; }
-    public event Action<string>? FileReceived;
+    /// Raised on the UI thread after a file was saved (path, device name).
+    public event Action<string, string>? FileReceived;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
@@ -199,11 +221,32 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         foreach (var t in Transfers.Where(t => !t.IsActive).ToList()) Transfers.Remove(t);
     }
 
+    /// Names of devices paired with "Always Allow".
+    public IReadOnlySet<string> PairedNames
+    {
+        get { lock (_paired) return _paired.Values.ToHashSet(); }
+    }
+
+    /// This device will ask for the pairing code again next time.
+    public void ForgetDevice(string name)
+    {
+        lock (_paired)
+            foreach (var fp in _paired.Where(p => p.Value == name).Select(p => p.Key).ToList()) _paired.Remove(fp);
+        SavePaired();
+        OnPropertyChanged(nameof(PairedNames));
+    }
+
+    public void Disconnect(string name)
+    {
+        if (_links.TryGetValue(name, out var link)) Detach(link, name);
+    }
+
     /// Every device will ask for the pairing code again.
     public void ForgetPairedDevices()
     {
         lock (_paired) _paired.Clear();
         SavePaired();
+        OnPropertyChanged(nameof(PairedNames));
     }
 
     // MARK: Discovery
@@ -509,6 +552,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         _justWritten = null;
 
         text = FitClip(text);
+        AddClip(text, "This PC");
         var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         _localClip = (text, ts);
         foreach (var link in _links.Values.ToList()) _ = SendClipAsync(link, text, ts);
@@ -532,6 +576,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         var when = ts is long ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime : DateTime.Now;
         LastClipText = text;
         LastClipCaption = $"From {peer} · {when:t}";
+        AddClip(text, peer);
         if (!ClipboardSync) return;
 
         _localClip = null;                              // don't send an older PC copy back on the next connect
@@ -554,6 +599,45 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         var package = new DataPackage();
         package.SetText(LastClipText);
         Clipboard.SetContent(package);
+    }
+
+    private void AddClip(string text, string from)
+    {
+        if (ClipHistory.FirstOrDefault() is { } top && top.Text == text) return;
+        var old = ClipHistory.FirstOrDefault(c => c.Text == text);
+        var pinned = old?.Pinned ?? false;
+        if (old is not null) ClipHistory.Remove(old);
+        ClipHistory.Insert(0, new ClipEntry { Text = text, From = from, Pinned = pinned });
+        while (ClipHistory.Count(c => !c.Pinned) > 20) ClipHistory.Remove(ClipHistory.Last(c => !c.Pinned));
+    }
+
+    /// Puts a history entry on this PC's clipboard (not sent to devices).
+    public void CopyClip(string id)
+    {
+        if (ClipHistory.FirstOrDefault(c => c.Id == id) is not { } clip) return;
+        _justWritten = clip.Text;
+        var package = new DataPackage();
+        package.SetText(clip.Text);
+        Clipboard.SetContent(package);
+    }
+
+    public void PinClip(string id)
+    {
+        if (ClipHistory.FirstOrDefault(c => c.Id == id) is not { } clip) return;
+        clip.Pinned = !clip.Pinned;
+        var i = ClipHistory.IndexOf(clip);
+        ClipHistory.RemoveAt(i);
+        ClipHistory.Insert(i, clip);                     // tell the UI
+    }
+
+    public void DeleteClip(string id)
+    {
+        if (ClipHistory.FirstOrDefault(c => c.Id == id) is { } clip) ClipHistory.Remove(clip);
+    }
+
+    public void ClearClips()
+    {
+        foreach (var c in ClipHistory.Where(c => !c.Pinned).ToList()) ClipHistory.Remove(c);
     }
 
     private static string FitClip(string text)
@@ -619,8 +703,11 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
     private async Task SendFileAsync(string path, string peer)
     {
-        var transfer = new DropTransfer(Path.GetFileName(path), peer, sending: true);
+        long size = 0;
+        try { size = new FileInfo(path).Length; } catch { }
+        var transfer = new DropTransfer(Path.GetFileName(path), peer, sending: true, size) { FilePath = path };
         Transfers.Insert(0, transfer);
+        _ = LoadThumbnailAsync(transfer, path);
 
         if (!_links.TryGetValue(peer, out var link)) { transfer.Fail("Not connected."); return; }
 
@@ -640,9 +727,31 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            transfer.Fail(ex.Message);
+            transfer.Fail(transfer.Cancellation.IsCancellationRequested ? "Cancelled." : ex.Message);
             Detach(link, peer);
         }
+    }
+
+    /// Stops a transfer. The protocol has no cancel message, so the connection is closed (the other side
+    /// discards the partial file) and opened again right away; paired devices reconnect silently.
+    public void CancelTransfer(DropTransfer transfer)
+    {
+        if (!transfer.IsActive) return;
+        transfer.Cancellation.Cancel();
+        transfer.Fail("Cancelled.");
+        if (_links.TryGetValue(transfer.Peer, out var link)) Detach(link, transfer.Peer);
+        _ = ReconnectAsync(transfer.Peer);
+    }
+
+    private async Task ReconnectAsync(string name)
+    {
+        await Task.Delay(1000);
+        if (!_links.ContainsKey(name) && _endpoints.ContainsKey(name)) Invite(Peer(name));
+    }
+
+    private static async Task LoadThumbnailAsync(DropTransfer transfer, string path)
+    {
+        if (await Thumbnails.ForFileAsync(path) is { } thumb) transfer.Thumbnail = thumb;
     }
 
     /// offer → ready/reject → data… → end(sha256) → done/failed
@@ -663,6 +772,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         long lastReport = -1000;
         while (sent < size)
         {
+            transfer.Cancellation.Token.ThrowIfCancellationRequested();
             var n = await file.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, size - sent)));
             if (n == 0) throw new EndOfStreamException("The file got shorter while sending.");
             hash.AppendData(buffer, 0, n);
@@ -672,7 +782,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             {
                 lastReport = clock.ElapsedMilliseconds;
                 var f = (double)sent / size;
-                _ui.TryEnqueue(() => transfer.Fraction = f);
+                _ui.TryEnqueue(() => transfer.Report(f));
             }
         }
 
@@ -730,7 +840,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
                             incoming.LastReport = incoming.Clock.ElapsedMilliseconds;
                             var f = (double)incoming.Received / Math.Max(incoming.Size, 1);
                             var t = incoming.Transfer;
-                            _ui.TryEnqueue(() => t.Fraction = f);
+                            _ui.TryEnqueue(() => t.Report(f));
                         }
                         break;
                     }
@@ -797,7 +907,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             await link.SendAsync(FrameKind.Reject, new WireHeader { Id = id, Reason = $"Not enough free space on {DeviceName}." });
             _ui.TryEnqueue(() =>
             {
-                var t = new DropTransfer(name, peer, sending: false);
+                var t = new DropTransfer(name, peer, sending: false, size);
                 Transfers.Insert(0, t);
                 t.Fail("Not enough free space.");
             });
@@ -815,7 +925,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
         var transfer = await OnUiAsync(() =>
         {
-            var t = new DropTransfer(name, peer, sending: false);
+            var t = new DropTransfer(name, peer, sending: false, size);
             Transfers.Insert(0, t);
             return Task.FromResult(t);
         });
@@ -847,8 +957,10 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         {
             _ui.TryEnqueue(() =>
             {
+                file.Transfer.FilePath = saved;
                 file.Transfer.Complete();
-                FileReceived?.Invoke(saved!);
+                _ = LoadThumbnailAsync(file.Transfer, saved!);
+                FileReceived?.Invoke(saved!, file.Transfer.Peer);
             });
             await link.SendAsync(FrameKind.Done, new WireHeader { Id = file.Id });
         }
@@ -917,6 +1029,8 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         public bool AllowPowerControl { get; set; }
         public bool AllowScreenshots { get; set; }
         public int TempAlert { get; set; } = 85;
+        public bool Notifications { get; set; } = true;
+        public string? ReceiveDirectory { get; set; }
     }
 
     private Settings LoadSettings()
@@ -934,7 +1048,8 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new Settings
             {
                 ClipboardSync = ClipboardSync, AllowPowerControl = AllowPowerControl,
-                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert,
+                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications,
+                ReceiveDirectory = ReceiveDirectory == DefaultReceiveDirectory ? null : ReceiveDirectory,
             }));
         }
         catch { }

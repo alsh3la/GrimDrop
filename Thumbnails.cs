@@ -1,0 +1,26 @@
+using Windows.Storage;
+using Windows.Storage.FileProperties;
+
+namespace Drop;
+
+/// Explorer's thumbnail for a file (a preview for images and videos, the app icon for .exe, the type icon otherwise),
+/// as a data: URL for the web UI.
+public static class Thumbnails
+{
+    public static async Task<string?> ForFileAsync(string path, uint size = 48, bool preview = true)
+    {
+        try
+        {
+            var file = await StorageFile.GetFileFromPathAsync(path);
+            using var thumb = await file.GetThumbnailAsync(preview ? ThumbnailMode.SingleItem : ThumbnailMode.ListView,
+                                                           size, ThumbnailOptions.UseCurrentScale);
+            if (thumb is null || thumb.Size == 0 || thumb.Size > 512 * 1024) return null;
+            using var stream = thumb.AsStreamForRead();
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var type = string.IsNullOrEmpty(thumb.ContentType) ? "image/png" : thumb.ContentType;
+            return $"data:{type};base64,{Convert.ToBase64String(memory.ToArray())}";
+        }
+        catch { return null; }
+    }
+}
