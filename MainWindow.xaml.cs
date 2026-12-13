@@ -180,6 +180,18 @@ public sealed partial class MainWindow : Window
         if (File.Exists(path)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
 
+    /// Account card: choose a picture for the sidebar. Returns true when one was chosen.
+    public async Task<bool> PickProfilePictureAsync()
+    {
+        var picker = new FileOpenPicker();
+        foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".heic" }) picker.FileTypeFilter.Add(ext);
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        var file = await picker.PickSingleFileAsync();
+        if (file is null) return false;
+        Profile.SetCustomPicture(file.Path);
+        return true;
+    }
+
     public async Task PickReceiveFolderAsync()
     {
         var picker = new FolderPicker();

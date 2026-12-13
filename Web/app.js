@@ -351,7 +351,7 @@ $("devices").addEventListener("contextmenu", (e) => {
 
 function render(s) {
   state = s;
-  $("device-name").textContent = s.device;
+  renderAccount(s);
   const dir = s.receiveDir.replace(/^.*\\(Downloads\\.*)$/i, "$1");
   $("receive-dir").textContent = dir;
   $("receive-dir-2").textContent = s.receiveDir;
@@ -573,6 +573,42 @@ document.querySelector('[data-page="boost"]').addEventListener("click", () => {
   if (Date.now() - lastScanClick > 20000 && !boost?.busy) { lastScanClick = Date.now(); send("gbScan"); }
 });
 
+// MARK: Account card
+
+let profile = { name: null, picture: null, custom: false };
+
+function renderAccount(s) {
+  $("account-name").textContent = profile.name || s.device;
+  const connected = (s.devices || []).filter((d) => d.connected).length;
+  $("account-dot").className = connected ? "avatar-dot ok" : "avatar-dot";
+  $("account-sub").textContent = s.device;
+  $("account").title = `${s.device} · ` + (connected ? `${connected} device${connected > 1 ? "s" : ""} connected` : "No device connected");
+  const initials = (profile.name || s.device || "?").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  $("avatar").innerHTML = profile.picture ? `<img alt="" src="${esc(profile.picture)}">` : `<span>${esc(initials)}</span>`;
+}
+
+$("account").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const r = $("account").getBoundingClientRect();
+  menu.innerHTML = `<div class="menu-title">${esc(profile.name || "")}${state ? " · " + esc(state.device) : ""}</div>
+    <button data-act="profilePick">Choose picture…</button>
+    ${profile.custom ? '<button data-act="profileReset">Use Windows picture</button>' : ""}
+    <hr>
+    <button data-act="go-home">Home</button>
+    <button data-act="go-settings">Settings</button>`;
+  menu.querySelectorAll("button").forEach((x) =>
+    (x.onclick = () => {
+      const act = x.dataset.act;
+      if (act.startsWith("go-")) goTo(act.slice(3)); else send(act);
+      hideMenu();
+    })
+  );
+  menu.classList.remove("hidden");
+  menu.style.left = r.left + "px";
+  menu.style.top = r.bottom + 6 + "px";
+  menu.style.minWidth = r.width + "px";
+});
+
 // MARK: Maintenance
 
 let maint = null;
@@ -669,6 +705,7 @@ function onMessage(msg) {
   else if (msg.type === "thumb") { thumbs.set(msg.id, msg.src); if (state) { renderTransfers(state.transfers || []); renderHome(state); } }
   else if (msg.type === "stats") renderStats(msg.stats || {});
   else if (msg.type === "maint") renderMaint(msg);
+  else if (msg.type === "profile") { profile = msg; if (state) renderAccount(state); }
 }
 
 if (wv) {
@@ -722,6 +759,7 @@ if (wv) {
     onMessage({ type: "stats", stats: { cpu: 18 + 14 * Math.sin(i / 6) + (i % 7), ram: (12 + i / 30) * 2 ** 30, ramTotal: 31.9 * 2 ** 30,
       gpuName: "NVIDIA GeForce RTX 3060", gpu: i > 30 ? 92 + (i % 5) : 12 + (i % 9), gpuTemp: i > 30 ? 60 + i / 10 : 44, gpuPower: 158,
       fan: 54, vram: 8.6 * 2 ** 30, vramTotal: 12 * 2 ** 30, uptime: 13200 } });
+  onMessage({ type: "profile", name: "RS", picture: null, custom: false });
   onMessage({
     type: "maint", busy: null, result: "Freed 3.4 GB.", scanned: "9:58 PM", autoDays: 7, lastRun: "13 Dec, 9:58 PM",
     lastRestorePoint: "13 Dec 2026, 10:01 PM", restoreAgeDays: 0, freedTotal: 3.4 * 2 ** 30,
