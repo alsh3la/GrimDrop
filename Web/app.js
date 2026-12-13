@@ -633,6 +633,98 @@ $("account").addEventListener("click", (e) => {
   menu.style.minWidth = r.width + "px";
 });
 
+// MARK: Microphone
+
+let mic = null;
+let recording = false;
+
+/** KeyboardEvent.code → Windows virtual-key code (what RegisterHotKey wants). */
+function virtualKey(code) {
+  let m;
+  if ((m = /^Key([A-Z])$/.exec(code))) return m[1].charCodeAt(0);
+  if ((m = /^Digit(\d)$/.exec(code))) return 0x30 + Number(m[1]);
+  if ((m = /^F(\d{1,2})$/.exec(code))) return 0x6f + Number(m[1]);
+  if ((m = /^Numpad(\d)$/.exec(code))) return 0x60 + Number(m[1]);
+  return {
+    Space: 0x20, Pause: 0x13, ScrollLock: 0x91, Insert: 0x2d, Delete: 0x2e, Home: 0x24, End: 0x23, PageUp: 0x21, PageDown: 0x22,
+    ArrowLeft: 0x25, ArrowUp: 0x26, ArrowRight: 0x27, ArrowDown: 0x28, Backquote: 0xc0, Minus: 0xbd, Equal: 0xbb,
+    BracketLeft: 0xdb, BracketRight: 0xdd, Backslash: 0xdc, Semicolon: 0xba, Quote: 0xde, Comma: 0xbc, Period: 0xbe, Slash: 0xbf,
+    NumpadAdd: 0x6b, NumpadSubtract: 0x6d, NumpadMultiply: 0x6a, NumpadDivide: 0x6f, NumpadDecimal: 0x6e,
+  }[code] || 0;
+}
+
+function keyName(e) {
+  const c = e.code;
+  if (/^Key[A-Z]$/.test(c)) return c.slice(3);
+  if (/^Digit\d$/.test(c)) return c.slice(5);
+  if (/^Numpad\d$/.test(c)) return "Num " + c.slice(6);
+  return { Space: "Space", Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\",
+    Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", ScrollLock: "Scroll Lock", PageUp: "Page Up",
+    PageDown: "Page Down", ArrowLeft: "Left", ArrowUp: "Up", ArrowRight: "Right", ArrowDown: "Down" }[c] || c.replace(/^Numpad/, "Num ");
+}
+
+function stopRecording() {
+  recording = false;
+  $("mic-hotkey").classList.remove("recording");
+  $("mic-change").textContent = "Change";
+  if (mic) renderMic(mic);
+}
+
+window.addEventListener("keydown", (e) => {
+  if (!recording) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === "Escape") { send("micRecording", { on: false }); stopRecording(); return; }
+  if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;     // wait for the main key
+  const vk = virtualKey(e.code);
+  const mods = (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.shiftKey ? 4 : 0) | (e.metaKey ? 8 : 0);
+  const standalone = /^F\d|^Pause$|^ScrollLock$|^Insert$|^Numpad/.test(e.code);
+  if (!vk || (!mods && !standalone)) {
+    $("mic-hotkey-sub").textContent = "Use Ctrl, Alt, Shift or Win with a key — or an F key, Pause, Scroll Lock or a number-pad key on its own.";
+    return;
+  }
+  const label = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Win", keyName(e)].filter(Boolean).join(" + ");
+  send("micHotkey", { mods, vk, label });
+  stopRecording();
+}, true);
+
+function renderMic(m) {
+  mic = m;
+  $("mic-state").textContent = m.count === 0 ? "No microphone found" : m.muted ? "Microphone is muted" : "Microphone is on";
+  const t = $("mic-toggle");
+  t.textContent = m.muted ? "Unmute" : "Mute";
+  t.classList.toggle("mic-muted", !!m.muted);
+  t.disabled = m.count === 0;
+  if (!recording) {
+    $("mic-hotkey").textContent = m.hotkey || "None";
+    $("mic-hotkey").classList.toggle("none", !m.hotkey);
+    $("mic-hotkey-sub").textContent = m.error || "Works everywhere, even in games. Click Change, then press the keys you want.";
+  }
+  $("mic-clear").classList.toggle("hidden", !m.hotkey);
+  document.querySelectorAll(".switch[data-mic]").forEach((sw) => (sw.checked = !!m[sw.dataset.mic]));
+  if (document.activeElement !== $("mic-position")) $("mic-position").value = m.badgePosition || "top";
+  $("q-mic-label").textContent = m.muted ? "Unmute microphone" : "Mute microphone";
+  $("q-mic").classList.toggle("muted", !!m.muted);
+}
+
+$("mic-toggle").onclick = () => send("micToggle");
+$("q-mic").onclick = () => send("micToggle");
+$("mic-clear").onclick = () => send("micClearHotkey");
+$("mic-change").onclick = () => {
+  if (recording) { send("micRecording", { on: false }); stopRecording(); return; }
+  recording = true;
+  send("micRecording", { on: true });
+  $("mic-hotkey").textContent = "Press keys…";
+  $("mic-hotkey").classList.add("recording");
+  $("mic-hotkey").classList.remove("none");
+  $("mic-change").textContent = "Cancel";
+  $("mic-hotkey-sub").textContent = "Press the shortcut now. Esc cancels.";
+};
+document.querySelectorAll(".switch[data-mic]").forEach((sw) =>
+  sw.addEventListener("change", () => send("micSet", { key: sw.dataset.mic, value: sw.checked }))
+);
+$("mic-position").addEventListener("change", (e) => send("micSet", { key: "badgePosition", value: e.target.value }));
+
 // MARK: Git
 
 let git = null;
@@ -871,6 +963,7 @@ function onMessage(msg) {
   else if (msg.type === "stats") renderStats(msg.stats || {});
   else if (msg.type === "maint") renderMaint(msg);
   else if (msg.type === "git") renderGit(msg);
+  else if (msg.type === "mic") renderMic(msg);
   else if (msg.type === "drag") {
     overlay.classList.toggle("hidden", !msg.on);
     zone.classList.toggle("over", !!msg.on);
@@ -931,6 +1024,7 @@ if (wv) {
       gpuName: "NVIDIA GeForce RTX 3060", gpu: i > 30 ? 92 + (i % 5) : 12 + (i % 9), gpuTemp: i > 30 ? 60 + i / 10 : 44, gpuPower: 158,
       fan: 54, vram: 8.6 * 2 ** 30, vramTotal: 12 * 2 ** 30, uptime: 13200 } });
   onMessage({ type: "profile", name: "RS", picture: null, custom: false });
+  onMessage({ type: "mic", muted: true, count: 2, hotkey: "Ctrl + Alt + M", error: null, allMics: true, badge: true, badgePosition: "top", sound: true });
   onMessage({
     type: "git", busy: null, result: "Fetched 6 repositories · 2 can be pulled · 2 with local changes.", gitVersion: "2.47.1.windows.1",
     checkedAt: "11:08 PM", autoFetch: true, hidden: 1, roots: ["D:\\Projects", "C:\\Users\\rs\\source\\repos"],
