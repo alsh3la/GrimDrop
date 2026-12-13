@@ -65,6 +65,8 @@ public sealed partial class MainWindow : Window
         Session.ClipReceived += (peer, text) =>
             Notify($"Text from {peer}", text.ReplaceLineEndings(" "), ShowWindow);
 
+        Session.Boost.Notice += (title, text) => Notify(title, text, ShowWindow);
+
         _bridge = new WebBridge(this, Web, Session);
         Session.InviteRequested = async (name, code) =>
         {

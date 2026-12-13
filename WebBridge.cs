@@ -48,7 +48,7 @@ public sealed class WebBridge : IDisposable
         _statsTimer.IsRepeating = true;
         _statsTimer.Tick += (_, _) => _ = PushStatsAsync();
 
-        _boost = new GameBoost(window.DispatcherQueue);
+        _boost = session.Boost;
         _boost.Changed += PushBoost;
         _session.PropertyChanged += OnChanged;
         _session.Devices.CollectionChanged += OnCollectionChanged;
@@ -158,6 +158,25 @@ public sealed class WebBridge : IDisposable
                     await _boost.CloseAsync(ids, force: msg?["force"]?.GetValue<bool>() ?? false);
                     break;
                 case "gbReopen": await _boost.ReopenAsync(); break;
+                case "gbBoostNow": await _boost.BoostNowAsync(); break;
+                case "gbRestorePlan": await _boost.RestorePowerPlanAsync(); break;
+                case "gbAddGame": _boost.AddGameFromScan(Str(msg, "id")); break;
+                case "gbRemoveGame": _boost.RemoveGame(Str(msg, "path")); break;
+                case "gbGameApps":
+                    var gameIds = msg?["ids"] is JsonArray arr
+                        ? arr.Select(n => n?.GetValue<string>()).OfType<string>().ToList()
+                        : null;
+                    _boost.SetGameApps(Str(msg, "path"), gameIds);
+                    break;
+                case "gbSet":
+                    var flag = msg?["value"]?.GetValue<bool>() ?? false;
+                    switch (Str(msg, "key"))
+                    {
+                        case "auto": _boost.AutoBoost = flag; break;
+                        case "autoReopen": _boost.AutoReopen = flag; break;
+                        case "highPerf": _boost.HighPerformance = flag; break;
+                    }
+                    break;
                 case "gbForget": _boost.ForgetClosed(); break;
                 case "pickFiles": await _window.PickFilesAsync(); break;
                 case "pickFolder": await _window.PickFolderAsync(); break;
@@ -322,6 +341,19 @@ public sealed class WebBridge : IDisposable
                 memory = a.Memory, cpu = a.Cpu, processes = a.Processes, window = a.HasWindow, icon = a.Icon,
             }),
             closed = _boost.Closed.Select(c => new { name = c.Name, canReopen = c.CanReopen, memory = c.Memory }),
+            auto = _boost.AutoBoost,
+            autoReopen = _boost.AutoReopen,
+            highPerf = _boost.HighPerformance,
+            planSwitched = _boost.PowerPlanSwitched,
+            powerNote = _boost.PowerNote,
+            activeGame = _boost.ActiveGame,
+            games = _boost.Games.Select(g => new
+            {
+                path = g.Path,
+                name = g.Name,
+                close = g.Close?.Count,
+                playing = string.Equals(g.Path, _boost.ActiveGamePath, StringComparison.OrdinalIgnoreCase),
+            }),
         });
     }
 

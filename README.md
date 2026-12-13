@@ -69,3 +69,13 @@ Child processes of other programs are never ended, so a game started by a launch
 **Reopen** starts the closed apps again, with their startup flags from the Run key when they have one (e.g. tray apps
 start minimized). Store/Windows apps aren't reopened: Windows starts them itself when needed. The list is saved in
 `%LOCALAPPDATA%\Drop\gameboost.json`, so Reopen still works after restarting Drop.
+
+### Automatic boost and games
+- **Boost when a game starts** (off by default): every 4 s Drop checks the app in front. A game in your list, or a
+  full-screen app from a game folder (Steam `steamapps\common`, Epic, Riot, Xbox, Rockstar, EA, Ubisoft, GOG, Call of Duty…),
+  triggers a boost: the game's own list of apps, or the recommended ones. The game itself is never closed.
+- **Reopen apps when the game closes**: when that game's process exits, the closed apps come back.
+- **High performance power plan**: `powercfg /setactive SCHEME_MIN` while boosted; the previous plan is saved in
+  `gameboost-settings.json` and restored on Reopen (or with *Restore now*), even after Drop restarts.
+- **Games**: found automatically or added from running apps. *Use ticked apps* saves the ticked apps as that game's list.
+- **boost** `{id, name: boost|reopen}` → `done{id, text}`: the same from a paired device (Grim › PC), only with Power control on.

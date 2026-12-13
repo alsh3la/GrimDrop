@@ -133,8 +133,11 @@ $("error-close").onclick = () => send("dismissError");
 $("forget").onclick = () => {
   if (confirm("Forget all paired devices? Each one must confirm the code again.")) send("forgetPaired");
 };
-document.querySelectorAll(".switch").forEach((s) =>
+document.querySelectorAll(".switch[data-key]").forEach((s) =>
   s.addEventListener("change", () => send("set", { key: s.dataset.key, value: s.checked }))
+);
+document.querySelectorAll(".switch[data-gb]").forEach((s) =>
+  s.addEventListener("change", () => send("gbSet", { key: s.dataset.gb, value: s.checked }))
 );
 
 $("temp-alert").addEventListener("change", (e) => send("set", { key: "tempAlert", value: Number(e.target.value) }));
@@ -358,7 +361,7 @@ function render(s) {
   $("error").classList.toggle("hidden", !s.error);
   $("error-text").textContent = s.error || "";
 
-  document.querySelectorAll(".switch").forEach((sw) => {
+  document.querySelectorAll(".switch[data-key]").forEach((sw) => {
     const v = !!s[sw.dataset.key];
     if (sw.checked !== v) sw.checked = v;
   });
@@ -470,8 +473,63 @@ function renderBoost(b) {
       updateBoostButton();
     })
   );
+  renderGames(b, opt);
   updateBoostButton();
 }
+
+function renderGames(b, opt) {
+  document.querySelectorAll(".switch[data-gb]").forEach((sw) => {
+    const v = !!b[sw.dataset.gb];
+    if (sw.checked !== v) sw.checked = v;
+  });
+  $("gb-playing").classList.toggle("hidden", !b.activeGame);
+  $("gb-playing-text").textContent = b.activeGame
+    ? `Playing ${b.activeGame}` + (b.auto ? "" : " · automatic boost is off")
+    : "";
+  $("gb-plan-row").classList.toggle("hidden", !b.planSwitched);
+  if (b.powerNote) $("gb-power-note").textContent = b.powerNote;
+
+  const games = b.games || [];
+  $("gb-games-empty").classList.toggle("hidden", games.length > 0);
+  $("gb-games").innerHTML = games
+    .map((g) => `<div class="game-row" data-path="${esc(g.path)}">
+      <span class="app-icon">${esc(g.name.charAt(0).toUpperCase())}</span>
+      <span class="app-body">
+        <div class="app-name">${esc(g.name)}</div>
+        <div class="app-sub">${g.close == null ? "Closes the recommended apps" : `Closes ${g.close} chosen app${g.close === 1 ? "" : "s"}`}</div>
+      </span>
+      ${g.playing ? '<span class="app-tag playing">Playing</span>' : ""}
+      <div class="btn-row">
+        <button class="btn small" data-act="ticked" title="Save the apps ticked below as this game's list">Use ticked apps</button>
+        ${g.close == null ? "" : '<button class="btn small" data-act="recommended">Recommended</button>'}
+        <button class="icon-btn" data-act="remove" title="Remove">${icons.trash}</button>
+      </div>
+    </div>`)
+    .join("");
+
+  const known = new Set(games.map((g) => g.path.toLowerCase()));
+  const candidates = opt.filter((a) => a.window && !known.has(a.id));
+  const select = $("gb-add-game");
+  select.innerHTML = `<option value="">${candidates.length ? "Add a running app as a game…" : "Start a game to add it"}</option>`
+    + candidates.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+  select.disabled = candidates.length === 0;
+}
+
+$("gb-games").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  const row = e.target.closest(".game-row");
+  if (!el || !row) return;
+  const path = row.dataset.path;
+  if (el.dataset.act === "ticked") {
+    const ids = (boost?.apps || []).filter((a) => selected.has(a.id) && a.kind !== "kept").map((a) => a.id);
+    send("gbGameApps", { path, ids });
+  } else if (el.dataset.act === "recommended") send("gbGameApps", { path, ids: null });
+  else if (el.dataset.act === "remove") send("gbRemoveGame", { path });
+});
+$("gb-add-game").addEventListener("change", (e) => {
+  if (e.target.value) send("gbAddGame", { id: e.target.value });
+});
+$("gb-restore-plan").onclick = () => send("gbRestorePlan");
 
 function updateBoostButton() {
   if (!boost) return;
@@ -572,6 +630,12 @@ if (wv) {
       { id: "c:\\explorer.exe", name: "Windows Explorer", category: "Windows", kind: "kept", memory: 160 * 2 ** 20, cpu: 0.4, processes: 1, window: true },
     ],
     closed: [{ name: "Spotify", canReopen: true, memory: 300 * 2 ** 20 }, { name: "Widgets", canReopen: false, memory: 90 * 2 ** 20 }],
+    auto: true, autoReopen: true, highPerf: true, planSwitched: true, activeGame: "Grand Theft Auto V",
+    powerNote: "High performance power plan on until you reopen your apps.",
+    games: [
+      { path: "c:\\gta5.exe", name: "Grand Theft Auto V", close: 4, playing: true },
+      { path: "c:\\cod.exe", name: "Call of Duty", close: null, playing: false },
+    ],
   });
   for (let i = 0; i < 60; i++)
     onMessage({ type: "stats", stats: { cpu: 18 + 14 * Math.sin(i / 6) + (i % 7), ram: (12 + i / 30) * 2 ** 30, ramTotal: 31.9 * 2 ** 30,
