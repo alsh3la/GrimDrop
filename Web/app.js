@@ -42,6 +42,8 @@ document.querySelectorAll(".switch").forEach((s) =>
   s.addEventListener("change", () => send("set", { key: s.dataset.key, value: s.checked }))
 );
 
+$("temp-alert").addEventListener("change", (e) => send("set", { key: "tempAlert", value: Number(e.target.value) }));
+
 // MARK: Drag & drop (whole window)
 
 let dragDepth = 0;
@@ -165,6 +167,13 @@ function render(s) {
     $("clip-text").textContent = s.lastClip.text || "";
   }
 
+  const alertValue = String(s.tempAlert ?? 0);
+  const select = $("temp-alert");
+  if (document.activeElement !== select && select.value !== alertValue) {
+    if (![...select.options].some((o) => o.value === alertValue)) select.add(new Option(`${alertValue} °C`, alertValue));
+    select.value = alertValue;
+  }
+
   $("last-power-row").classList.toggle("hidden", !s.lastPower);
   $("last-power").textContent = s.lastPower || "";
 
@@ -220,7 +229,7 @@ if (wv) {
     ],
     clipboardSync: true,
     lastClip: { text: "https://github.com/alsh3la/GrimDrop/pull/1", caption: "From RS iPhone · 7:12 PM" },
-    allowPower: true, lastPower: "Sleep · from RS iPhone · 7:15 PM", startWithWindows: true,
+    allowPower: true, allowShots: false, tempAlert: 85, lastPower: "Sleep · from RS iPhone · 7:15 PM", startWithWindows: true,
   });
   if (location.hash === "#pair") onMessage({ type: "invite", id: "x", name: "RS iPhone", code: "482 917" });
   if (location.hash.startsWith("#page-")) document.querySelector(`[data-page="${location.hash.slice(6)}"]`)?.click();

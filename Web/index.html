@@ -160,6 +160,36 @@
           </div>
         </div>
 
+        <div class="section-label">Monitoring</div>
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="row-title">PC status</div>
+              <div class="row-sub">Paired devices can see CPU, RAM and GPU usage, GPU temperature and VRAM in Grim.</div>
+            </div>
+          </div>
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Screenshots</div>
+              <div class="row-sub">Paired devices can ask for a screenshot of this PC. Not while it's locked.</div>
+            </div>
+            <input type="checkbox" class="switch" data-key="allowShots">
+          </label>
+          <div class="row">
+            <div>
+              <div class="row-title">GPU temperature alert</div>
+              <div class="row-sub">Paired devices get a notification at this temperature (at most every 10 min).</div>
+            </div>
+            <select class="select" id="temp-alert">
+              <option value="0">Off</option>
+              <option value="75">75 °C</option>
+              <option value="80">80 °C</option>
+              <option value="85">85 °C</option>
+              <option value="90">90 °C</option>
+            </select>
+          </div>
+        </div>
+
         <div class="section-label">Pairing</div>
         <div class="card">
           <div class="row">
