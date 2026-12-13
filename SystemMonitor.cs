@@ -37,13 +37,20 @@ public static class SystemMonitor
             stats.Cpu = CpuPercent();
             ReadGpu(stats);
         }
-        var mem = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
-        if (GlobalMemoryStatusEx(ref mem))
+        var (used, total) = Memory();
+        if (total > 0)
         {
-            stats.RamTotal = (long)mem.TotalPhys;
-            stats.Ram = (long)(mem.TotalPhys - mem.AvailPhys);
+            stats.RamTotal = total;
+            stats.Ram = used;
         }
         return stats;
+    }
+
+    /// Physical memory in use and installed, in bytes (0, 0 if Windows doesn't answer).
+    public static (long Used, long Total) Memory()
+    {
+        var mem = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        return GlobalMemoryStatusEx(ref mem) ? ((long)(mem.TotalPhys - mem.AvailPhys), (long)mem.TotalPhys) : (0, 0);
     }
 
     public static double? GpuTemperature()

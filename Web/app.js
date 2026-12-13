@@ -184,6 +184,126 @@ function render(s) {
     : (s.devices || []).length ? "Not connected" : "Searching on this network…";
 }
 
+// MARK: Game Boost
+
+let boost = null;
+const selected = new Set();
+let lastScan = null;
+
+function size(bytes) {
+  if (!bytes) return "0 MB";
+  return bytes >= 1 << 30 ? (bytes / (1 << 30)).toFixed(1) + " GB" : Math.round(bytes / (1 << 20)) + " MB";
+}
+
+function appRow(a, kept) {
+  const letter = esc((a.name || "?").trim().charAt(0).toUpperCase());
+  const icon = a.icon ? `<img alt="" src="${esc(a.icon)}">` : letter;
+  const bits = [a.category];
+  if (a.cpu >= 0.5) bits.push(`${a.cpu.toFixed(a.cpu < 10 ? 1 : 0)}% CPU`);
+  if (a.processes > 1) bits.push(`${a.processes} processes`);
+  if (!a.window && !kept) bits.push("background");
+  const sub = a.note ? `${bits.join(" · ")} — ${a.note}` : bits.join(" · ");
+  const still = (boost.stillOpen || []).includes(a.id);
+  return `<label class="app-row${kept ? " kept" : ""}" title="${esc(a.name)}">
+    ${kept ? "" : `<input type="checkbox" data-id="${esc(a.id)}"${selected.has(a.id) ? " checked" : ""}>`}
+    <span class="app-icon">${icon}</span>
+    <span class="app-body">
+      <div class="app-name">${esc(a.name)}</div>
+      <div class="app-sub">${esc(sub)}</div>
+    </span>
+    ${still ? '<span class="app-tag still">Still open</span>' : ""}
+    <span class="app-mem">${size(a.memory)}</span>
+  </label>`;
+}
+
+function renderBoost(b) {
+  boost = b;
+  const apps = b.apps || [];
+  const rec = apps.filter((a) => a.kind === "recommended");
+  const opt = apps.filter((a) => a.kind === "optional");
+  const kept = apps.filter((a) => a.kind === "kept");
+
+  // New scan: start with the recommended apps ticked, keep ticks that still exist.
+  if (b.scanned && b.scanned !== lastScan) {
+    const ids = new Set(apps.map((a) => a.id));
+    [...selected].forEach((id) => { if (!ids.has(id)) selected.delete(id); });
+    if (lastScan === null) rec.forEach((a) => selected.add(a.id));
+    lastScan = b.scanned;
+  }
+
+  const pct = b.ramTotal ? Math.round((b.ramUsed / b.ramTotal) * 100) : 0;
+  $("gb-ram").textContent = b.ramTotal ? `${size(b.ramUsed)} / ${size(b.ramTotal)} · ${pct}%` : "–";
+  const bar = $("gb-ram-bar");
+  bar.style.width = pct + "%";
+  bar.className = pct >= 85 ? "hot" : pct >= 70 ? "warn" : "";
+  const recMem = rec.reduce((n, a) => n + a.memory, 0);
+  $("gb-summary").textContent = !b.scanned
+    ? "Scan to see what's running."
+    : `Scanned at ${b.scanned} · ${rec.length} recommended (${size(recMem)}) · ${b.system} Windows/service processes not shown`;
+
+  $("gb-busy").classList.toggle("hidden", !b.busy);
+  $("gb-busy-text").textContent = b.busy || "";
+  $("gb-result").classList.toggle("hidden", !b.result);
+  $("gb-result-text").textContent = b.result || "";
+  $("gb-force").classList.toggle("hidden", !(b.stillOpen || []).length);
+  $("gb-scan").disabled = !!b.busy;
+
+  const closed = b.closed || [];
+  $("gb-closed").classList.toggle("hidden", closed.length === 0);
+  if (closed.length) {
+    const reopenable = closed.filter((c) => c.canReopen).length;
+    $("gb-closed-title").textContent = `${closed.length} app${closed.length > 1 ? "s" : ""} closed · ${size(closed.reduce((n, c) => n + c.memory, 0))}`;
+    $("gb-closed-names").textContent = closed.map((c) => c.name).join(", ")
+      + (reopenable < closed.length ? " — Windows reopens its own apps when needed" : "");
+    $("gb-reopen").disabled = !!b.busy || reopenable === 0;
+  }
+
+  $("gb-rec-head").classList.toggle("hidden", rec.length === 0);
+  $("gb-opt-head").classList.toggle("hidden", opt.length === 0);
+  $("gb-rec").innerHTML = rec.map((a) => appRow(a, false)).join("");
+  $("gb-opt").innerHTML = opt.map((a) => appRow(a, false)).join("");
+  $("gb-kept").innerHTML = kept.map((a) => appRow(a, true)).join("");
+  $("gb-kept-box").classList.toggle("hidden", kept.length === 0);
+  $("gb-kept-label").textContent = `Always kept (${kept.length}) — Windows, security, drivers, anti-cheat, remote access`;
+  document.querySelectorAll("#page-boost input[data-id]").forEach((c) =>
+    c.addEventListener("change", () => {
+      if (c.checked) selected.add(c.dataset.id); else selected.delete(c.dataset.id);
+      updateBoostButton();
+    })
+  );
+  updateBoostButton();
+}
+
+function updateBoostButton() {
+  if (!boost) return;
+  const apps = (boost.apps || []).filter((a) => selected.has(a.id) && a.kind !== "kept");
+  const mem = apps.reduce((n, a) => n + a.memory, 0);
+  $("gb-boost").disabled = !!boost.busy || apps.length === 0;
+  $("gb-boost-label").textContent = apps.length ? `Close ${apps.length} · ~${size(mem)}` : "Boost";
+}
+
+$("gb-scan").onclick = () => send("gbScan");
+$("gb-boost").onclick = () => {
+  const ids = (boost?.apps || []).filter((a) => selected.has(a.id) && a.kind !== "kept").map((a) => a.id);
+  if (ids.length) send("gbClose", { ids, force: false });
+};
+$("gb-force").onclick = () => {
+  const ids = boost?.stillOpen || [];
+  const names = (boost?.apps || []).filter((a) => ids.includes(a.id)).map((a) => a.name).join(", ");
+  if (ids.length && confirm(`Force close ${names}? Unsaved work in them will be lost.`)) send("gbClose", { ids, force: true });
+};
+$("gb-reopen").onclick = () => send("gbReopen");
+$("gb-forget").onclick = () => send("gbForget");
+$("gb-select-rec").onclick = () => {
+  (boost?.apps || []).filter((a) => a.kind === "recommended").forEach((a) => selected.add(a.id));
+  renderBoost(boost);
+};
+// Scan when the page opens (if the last scan is older than 20 s).
+let lastScanClick = 0;
+document.querySelector('[data-page="boost"]').addEventListener("click", () => {
+  if (Date.now() - lastScanClick > 20000 && !boost?.busy) { lastScanClick = Date.now(); send("gbScan"); }
+});
+
 // MARK: Pairing
 
 function showNextInvite() {
@@ -208,6 +328,7 @@ function onMessage(msg) {
   if (!msg) return;
   if (msg.type === "state") render(msg);
   else if (msg.type === "invite") { invites.push(msg); showNextInvite(); }
+  else if (msg.type === "boost") renderBoost(msg);
 }
 
 if (wv) {
@@ -230,6 +351,21 @@ if (wv) {
     clipboardSync: true,
     lastClip: { text: "https://github.com/alsh3la/GrimDrop/pull/1", caption: "From RS iPhone · 7:12 PM" },
     allowPower: true, allowShots: false, tempAlert: 85, lastPower: "Sleep · from RS iPhone · 7:15 PM", startWithWindows: true,
+  });
+  onMessage({
+    type: "boost", busy: null, scanned: "9:15 PM", result: "Closed 3 apps, freed 2.4 GB of RAM.",
+    ramUsed: 14.2 * 2 ** 30, ramTotal: 31.9 * 2 ** 30, system: 142, stillOpen: ["c:\\word.exe"],
+    apps: [
+      { id: "c:\\chrome.exe", name: "Google Chrome", category: "Browser", note: "Open tabs come back if the browser restores your last session.", kind: "recommended", memory: 2.1 * 2 ** 30, cpu: 3.2, processes: 24, window: true },
+      { id: "c:\\onedrive.exe", name: "Microsoft OneDrive", category: "Cloud sync", kind: "recommended", memory: 180 * 2 ** 20, cpu: 0.1, processes: 1, window: false },
+      { id: "c:\\widgets.exe", name: "Widgets", category: "Windows extra", note: "Windows starts it again when needed.", kind: "recommended", memory: 95 * 2 ** 20, cpu: 0, processes: 2, window: false },
+      { id: "c:\\gta5.exe", name: "Grand Theft Auto V", category: "App", kind: "optional", memory: 6.4 * 2 ** 30, cpu: 31, processes: 1, window: true },
+      { id: "c:\\discord.exe", name: "Discord", category: "Chat", kind: "optional", memory: 520 * 2 ** 20, cpu: 0.8, processes: 6, window: true },
+      { id: "c:\\word.exe", name: "Microsoft Word", category: "App", kind: "optional", memory: 310 * 2 ** 20, cpu: 0, processes: 1, window: true },
+      { id: "c:\\nvcontainer.exe", name: "NVIDIA Container", category: "Drivers & hardware", kind: "kept", memory: 90 * 2 ** 20, cpu: 0.2, processes: 3, window: false },
+      { id: "c:\\explorer.exe", name: "Windows Explorer", category: "Windows", kind: "kept", memory: 160 * 2 ** 20, cpu: 0.4, processes: 1, window: true },
+    ],
+    closed: [{ name: "Spotify", canReopen: true, memory: 300 * 2 ** 20 }, { name: "Widgets", canReopen: false, memory: 90 * 2 ** 20 }],
   });
   if (location.hash === "#pair") onMessage({ type: "invite", id: "x", name: "RS iPhone", code: "482 917" });
   if (location.hash.startsWith("#page-")) document.querySelector(`[data-page="${location.hash.slice(6)}"]`)?.click();

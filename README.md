@@ -52,3 +52,20 @@ it with sample data. WebView2 Runtime ships with Windows 11.
 - **alert** `{name, text}`: PC → paired devices, no reply. Sent when the GPU reaches **GPU temperature alert**
   (default 85 °C, at most every 10 minutes).
 
+
+## Game Boost
+Sidebar › **Game Boost** scans the apps running in your Windows session and groups them per program:
+- **Recommended to close** (ticked): browsers, cloud sync (OneDrive, Dropbox, iCloud…), work apps (Teams, Zoom, Slack…),
+  background helpers (Adobe, Java updater…) and Windows extras (Widgets, Phone Link…).
+- **Other apps** (not ticked): everything else you run, including games, chat (Discord), music and launchers (Steam, Epic…).
+- **Always kept** (can't be ticked): anything in `C:\Windows`, services and other sessions, security software, drivers and
+  hardware tools (NVIDIA, Realtek, ASUS, Logitech…), anti-cheat, remote access (Sunshine, Tailscale, Parsec…),
+  gaming tools (Afterburner, RTSS, Lossless Scaling, OBS) and Drop itself.
+
+**Close** asks each app to close normally first (like clicking ✕). Background-only processes that don't exit are ended.
+Apps with a window that stay open (maybe asking to save) are left alone and marked *Still open*; **Force close** ends them.
+Child processes of other programs are never ended, so a game started by a launcher keeps running.
+
+**Reopen** starts the closed apps again, with their startup flags from the Run key when they have one (e.g. tray apps
+start minimized). Store/Windows apps aren't reopened: Windows starts them itself when needed. The list is saved in
+`%LOCALAPPDATA%\Drop\gameboost.json`, so Reopen still works after restarting Drop.
