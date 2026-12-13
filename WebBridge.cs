@@ -25,6 +25,8 @@ public sealed class WebBridge : IDisposable
     private readonly ConcurrentDictionary<string, TaskCompletionSource<InviteAnswer>> _invites = new();
     private readonly HashSet<INotifyPropertyChanged> _watched = new();
     private bool _ready;
+    private readonly DispatcherQueueTimer _statsTimer;
+    private bool _statsBusy;
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -39,6 +41,12 @@ public sealed class WebBridge : IDisposable
         _flush.Interval = TimeSpan.FromMilliseconds(60);
         _flush.IsRepeating = false;
         _flush.Tick += (_, _) => PushState();
+
+        // Home page: live PC status every 2 s while the page is open.
+        _statsTimer = window.DispatcherQueue.CreateTimer();
+        _statsTimer.Interval = TimeSpan.FromSeconds(2);
+        _statsTimer.IsRepeating = true;
+        _statsTimer.Tick += (_, _) => _ = PushStatsAsync();
 
         _boost = new GameBoost(window.DispatcherQueue);
         _boost.Changed += PushBoost;
@@ -135,6 +143,14 @@ public sealed class WebBridge : IDisposable
                         .Where(p => !string.IsNullOrEmpty(p))
                         .ToList() ?? [];
                     if (paths.Count > 0) _session.Send(paths);
+                    break;
+                case "watchStats":
+                    if (msg?["on"]?.GetValue<bool>() == true)
+                    {
+                        if (!_statsTimer.IsRunning) _statsTimer.Start();
+                        await PushStatsAsync();
+                    }
+                    else _statsTimer.Stop();
                     break;
                 case "gbScan": await _boost.ScanAsync(); break;
                 case "gbClose":
@@ -272,6 +288,19 @@ public sealed class WebBridge : IDisposable
         });
     }
 
+    private async Task PushStatsAsync()
+    {
+        if (!_ready || _statsBusy) return;
+        _statsBusy = true;
+        try
+        {
+            var stats = await Task.Run(SystemMonitor.Read);
+            Post(new { type = "stats", stats });
+        }
+        catch { }
+        finally { _statsBusy = false; }
+    }
+
     /// Game Boost has its own message (with icons), sent only when it changes.
     private void PushBoost()
     {
@@ -309,6 +338,7 @@ public sealed class WebBridge : IDisposable
     public void Dispose()
     {
         _flush.Stop();
+        _statsTimer.Stop();
         _boost.Changed -= PushBoost;
         _session.PropertyChanged -= OnChanged;
         _session.Devices.CollectionChanged -= OnCollectionChanged;
