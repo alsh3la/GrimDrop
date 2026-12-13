@@ -22,7 +22,105 @@ document.querySelectorAll(".nav-item").forEach((b) =>
   })
 );
 
+// MARK: Home
+
+const hist = { cpu: [], gpu: [], ram: [], temp: [] };
+const HISTORY = 60;                 // 2 minutes at one sample per 2 s
+
+function goTo(page) { document.querySelector(`[data-page="${page}"]`)?.click(); }
+
+function watchStats() {
+  const onHome = !$("page-home").classList.contains("hidden");
+  send("watchStats", { on: onHome && !document.hidden });
+}
+document.addEventListener("visibilitychange", watchStats);
+document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", watchStats));
+
+function spark(id, values, max, level = "") {
+  const svg = $(id);
+  svg.setAttribute("class", "spark" + (level ? " " + level : ""));
+  if (values.length < 2) { svg.innerHTML = ""; return; }
+  const step = 120 / (HISTORY - 1);
+  const x0 = 120 - (values.length - 1) * step;
+  const pts = values.map((v, i) => `${(x0 + i * step).toFixed(2)},${(32 - Math.min(v / max, 1) * 30 - 1).toFixed(2)}`);
+  svg.innerHTML = `<polygon class="area" points="${x0.toFixed(2)},32 ${pts.join(" ")} 120,32"/><polyline class="line" points="${pts.join(" ")}"/>`;
+}
+
+function push(list, v) { list.push(v); if (list.length > HISTORY) list.shift(); }
+function level(v, warn, hot) { return v >= hot ? "hot" : v >= warn ? "warn" : ""; }
+
+function renderStats(st) {
+  const gb = (b) => (b / 2 ** 30).toFixed(1);
+  if (st.cpu != null) {
+    push(hist.cpu, st.cpu);
+    $("st-cpu").textContent = Math.round(st.cpu) + "%";
+    spark("sp-cpu", hist.cpu, 100, level(st.cpu, 80, 95));
+    $("st-cpu-sub").textContent = st.uptime ? `Up ${duration(st.uptime)}` : "\u00a0";
+  }
+  if (st.ram != null && st.ramTotal) {
+    const pct = (st.ram / st.ramTotal) * 100;
+    push(hist.ram, pct);
+    $("st-ram").textContent = Math.round(pct) + "%";
+    spark("sp-ram", hist.ram, 100, level(pct, 75, 90));
+    $("st-ram-sub").textContent = `${gb(st.ram)} of ${gb(st.ramTotal)} GB in use`;
+  }
+  if (st.gpu != null) {
+    push(hist.gpu, st.gpu);
+    $("st-gpu").textContent = Math.round(st.gpu) + "%";
+    $("st-gpu-name").textContent = (st.gpuName || "GPU").replace(/^NVIDIA (GeForce )?/, "");
+    spark("sp-gpu", hist.gpu, 100);
+    const bits = [];
+    if (st.vram != null && st.vramTotal) bits.push(`VRAM ${gb(st.vram)} / ${gb(st.vramTotal)} GB`);
+    if (st.gpuPower != null) bits.push(`${Math.round(st.gpuPower)} W`);
+    $("st-gpu-sub").textContent = bits.join(" · ") || "\u00a0";
+  } else {
+    $("st-gpu").textContent = "–";
+    $("st-gpu-sub").textContent = "No NVIDIA GPU found";
+  }
+  if (st.gpuTemp != null) {
+    push(hist.temp, st.gpuTemp);
+    const lv = level(st.gpuTemp, 75, 85);
+    $("st-temp").textContent = Math.round(st.gpuTemp) + "°C";
+    $("st-temp").className = "stat-value " + lv;
+    spark("sp-temp", hist.temp, 100, lv);
+    const peak = Math.max(...hist.temp);
+    $("st-temp-sub").textContent = `Peak ${Math.round(peak)}°C` + (st.fan != null ? ` · fan ${Math.round(st.fan)}%` : "");
+  }
+}
+
+function renderHome(s) {
+  $("home-title").textContent = s.device;
+  const devs = s.devices || [];
+  $("home-devices-empty").classList.toggle("hidden", devs.length > 0);
+  $("home-devices").innerHTML = devs
+    .map((d) => `<div class="home-dev">
+      <span class="device-icon">${deviceIcon(d.name)}</span>
+      <span class="home-dev-name">${esc(d.name)}</span>
+      <span class="home-dev-status"><span class="${d.connected ? "dot ok" : d.connecting ? "dot busy" : "dot"}"></span>${d.connected ? "Connected" : d.connecting ? "Connecting…" : "Nearby"}</span>
+    </div>`)
+    .join("");
+  const recent = (s.transfers || []).filter((t) => t.state === "done").slice(0, 5);
+  $("home-recent-empty").classList.toggle("hidden", recent.length > 0);
+  $("home-recent").innerHTML = recent
+    .map((t) => {
+      const thumb = thumbs.get(t.id);
+      return `<div class="transfer" data-id="${t.id}">
+        ${thumb ? `<img class="t-thumb" alt="" src="${esc(thumb)}">` : `<span class="t-icon${t.sending ? "" : " recv"}">${t.sending ? icons.up : icons.down}</span>`}
+        <div class="t-body">
+          <div class="t-name${t.hasFile ? " link-name" : ""}" data-act="open">${esc(t.name)}</div>
+          <div class="t-status">${esc(t.status)}${t.size ? " · " + size2(t.size) : ""}</div>
+        </div>
+        <div class="t-actions">${t.hasFile ? `<button class="icon-btn" data-act="show" title="Show in folder">${icons.folder}</button>` : ""}</div>
+      </div>`;
+    })
+    .join("");
+}
+
 // MARK: Controls
+
+$("q-send").onclick = () => send("pickFiles");
+$("q-boost").onclick = () => goTo("boost");
+$("q-folder").onclick = () => send("openFolder");
 
 $("pick-files").onclick = () => send("pickFiles");
 $("pick-folder").onclick = () => send("pickFolder");
@@ -172,7 +270,7 @@ function renderTransfers(transfers) {
   list.querySelectorAll(".bar > i").forEach((i) => (i.style.width = i.dataset.pct + "%"));
 }
 
-$("transfers").addEventListener("click", (e) => {
+const onTransferClick = (e) => {
   const el = e.target.closest("[data-act]");
   const row = e.target.closest(".transfer");
   if (!el || !row) return;
@@ -180,7 +278,9 @@ $("transfers").addEventListener("click", (e) => {
   if (el.dataset.act === "cancel") send("cancelTransfer", { id });
   else if (el.dataset.act === "show") send("showTransfer", { id });
   else if (el.dataset.act === "open" && el.classList.contains("link-name")) send("openTransfer", { id });
-});
+};
+$("transfers").addEventListener("click", onTransferClick);
+$("home-recent").addEventListener("click", onTransferClick);
 
 function renderClips(clips) {
   $("clips-empty").classList.toggle("hidden", clips.length > 0);
@@ -247,6 +347,7 @@ function render(s) {
 
   renderDevices(s.devices || []);
   renderTransfers(s.transfers || []);
+  renderHome(s);
 
   zone.classList.toggle("idle", !s.ready);
   $("drop-title").textContent = s.ready ? "Drop files here" : "Connect to a device first";
@@ -427,12 +528,14 @@ function onMessage(msg) {
   if (msg.type === "state") render(msg);
   else if (msg.type === "invite") { invites.push(msg); showNextInvite(); }
   else if (msg.type === "boost") renderBoost(msg);
-  else if (msg.type === "thumb") { thumbs.set(msg.id, msg.src); if (state) renderTransfers(state.transfers || []); }
+  else if (msg.type === "thumb") { thumbs.set(msg.id, msg.src); if (state) { renderTransfers(state.transfers || []); renderHome(state); } }
+  else if (msg.type === "stats") renderStats(msg.stats || {});
 }
 
 if (wv) {
   wv.addEventListener("message", (e) => onMessage(e.data));
   send("ready");
+  watchStats();
 } else {
   // Preview in a normal browser: sample data.
   onMessage({
@@ -470,6 +573,10 @@ if (wv) {
     ],
     closed: [{ name: "Spotify", canReopen: true, memory: 300 * 2 ** 20 }, { name: "Widgets", canReopen: false, memory: 90 * 2 ** 20 }],
   });
+  for (let i = 0; i < 60; i++)
+    onMessage({ type: "stats", stats: { cpu: 18 + 14 * Math.sin(i / 6) + (i % 7), ram: (12 + i / 30) * 2 ** 30, ramTotal: 31.9 * 2 ** 30,
+      gpuName: "NVIDIA GeForce RTX 3060", gpu: i > 30 ? 92 + (i % 5) : 12 + (i % 9), gpuTemp: i > 30 ? 60 + i / 10 : 44, gpuPower: 158,
+      fan: 54, vram: 8.6 * 2 ** 30, vramTotal: 12 * 2 ** 30, uptime: 13200 } });
   if (location.hash === "#pair") onMessage({ type: "invite", id: "x", name: "RS iPhone", code: "482 917" });
   if (location.hash.startsWith("#page-")) document.querySelector(`[data-page="${location.hash.slice(6)}"]`)?.click();
 }

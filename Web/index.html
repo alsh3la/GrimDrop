@@ -12,7 +12,11 @@
     <!-- Sidebar -->
     <aside class="sidebar">
       <nav class="nav">
-        <button class="nav-item active" data-page="send">
+        <button class="nav-item active" data-page="home">
+          <svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg>
+          <span>Home</span>
+        </button>
+        <button class="nav-item" data-page="send">
           <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
           <span>Send</span>
         </button>
@@ -56,7 +60,66 @@
       </div>
 
       <!-- Send -->
-      <section class="page" id="page-send">
+      <section class="page" id="page-home">
+        <header class="page-head">
+          <h1 id="home-title">This PC</h1>
+          <p id="home-sub">Live status, your devices and recent files.</p>
+        </header>
+
+        <div class="stat-grid">
+          <div class="card stat">
+            <div class="stat-head"><span class="stat-label">CPU</span><span class="stat-value" id="st-cpu">–</span></div>
+            <svg class="spark" id="sp-cpu" viewBox="0 0 120 32" preserveAspectRatio="none"></svg>
+            <div class="stat-sub" id="st-cpu-sub">&nbsp;</div>
+          </div>
+          <div class="card stat">
+            <div class="stat-head"><span class="stat-label" id="st-gpu-name">GPU</span><span class="stat-value" id="st-gpu">–</span></div>
+            <svg class="spark" id="sp-gpu" viewBox="0 0 120 32" preserveAspectRatio="none"></svg>
+            <div class="stat-sub" id="st-gpu-sub">&nbsp;</div>
+          </div>
+          <div class="card stat">
+            <div class="stat-head"><span class="stat-label">Memory</span><span class="stat-value" id="st-ram">–</span></div>
+            <svg class="spark" id="sp-ram" viewBox="0 0 120 32" preserveAspectRatio="none"></svg>
+            <div class="stat-sub" id="st-ram-sub">&nbsp;</div>
+          </div>
+          <div class="card stat">
+            <div class="stat-head"><span class="stat-label">GPU temperature</span><span class="stat-value" id="st-temp">–</span></div>
+            <svg class="spark" id="sp-temp" viewBox="0 0 120 32" preserveAspectRatio="none"></svg>
+            <div class="stat-sub" id="st-temp-sub">&nbsp;</div>
+          </div>
+        </div>
+
+        <div class="home-row">
+          <div>
+            <div class="section-label">Devices</div>
+            <div class="card list" id="home-devices"></div>
+            <div class="card clip-empty" id="home-devices-empty">No devices yet. Open Grim on your iPhone or Grim Finder on your Mac, on the same Wi-Fi.</div>
+          </div>
+          <div>
+            <div class="section-label">Quick actions</div>
+            <div class="card quick">
+              <button class="quick-btn" id="q-send">
+                <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+                <span>Send files</span>
+              </button>
+              <button class="quick-btn" id="q-boost">
+                <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+                <span>Game Boost</span>
+              </button>
+              <button class="quick-btn" id="q-folder">
+                <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                <span>Received files</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">Recent files</div>
+        <div class="card list" id="home-recent"></div>
+        <div class="card clip-empty" id="home-recent-empty">Files you send or receive show up here.</div>
+      </section>
+
+      <section class="page hidden" id="page-send">
         <header class="page-head">
           <h1>Send</h1>
           <p>Files go to your connected iPhone or Mac over the same Wi-Fi, end-to-end encrypted.</p>
