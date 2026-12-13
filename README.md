@@ -1,0 +1,30 @@
+# Drop for Windows
+
+Windows port of Grim's Mac Drop: it sends files between an iPhone, a Mac and a PC on the same Wi-Fi.
+It's a WinUI 3 app built with Windows App SDK 2.x and .NET 10. It runs unpackaged and self-contained.
+
+## Run
+Open `Drop.csproj` in Visual Studio 2026, choose **x64**, and press F5.
+
+The first time it runs, Windows Firewall will ask about Drop. Allow it on **Private networks**.
+Your Wi-Fi network profile must also be set to **Private**, or Bonjour won't be found.
+
+## How it maps to the Swift code
+| Swift | Windows |
+|---|---|
+| `DropSession` (MultipeerConnectivity) | `DropSession.cs` (DNS-SD + TCP) |
+| `MCPeerID` | `DropPeer` |
+| `DropTransfer` | `DropTransfer` (observable) |
+| `pendingInvite` alert | `ContentDialog` (Always Allow / Allow Once / Decline) |
+| `LibraryDropView` | `MainWindow.xaml` |
+| Documents/Mac Drop | `%USERPROFILE%\Downloads\Drop` |
+| trusted peers (UserDefaults) | `%LOCALAPPDATA%\Drop\trusted.json` |
+| folder → `LibraryZip` | folder → `ZipFile.CreateFromDirectory` |
+
+## Protocol v2 (identical in `DropSession.swift`)
+- **Discovery:** Bonjour `_grimdrop._tcp`. Apple devices can also use peer-to-peer Wi-Fi with each other.
+- **Hello** (plaintext, both ways): `[1][len u32][{"name","v":2,"e":ephemeral,"s":identity}]`. Keys are P-256 X9.63, base64.
+- **Keys:** `HKDF-SHA256(ee‖es‖se, SHA256("grimdrop2"‖Ei‖Si‖Er‖Sr), "grimdrop2 keys", 68)`, giving one key for each direction plus the 6-digit code.
+- **Records:** `[len u32][AES-256-GCM ciphertext][tag]`. The nonce is `0000‖counter u64`. The plaintext is `[kind][JSON]` or `[5][bytes]`.
+- **Flow:** accept/decline → offer → ready/reject (free-space check) → data… → end{sha256} → done/failed. Each side sends a ping every 5 s and drops the connection after 20 s of silence.
+- **Pairing:** the first connection shows the same code on both devices. "Always Allow" pins the other device's identity key in `%LOCALAPPDATA%\Drop\paired.json`. This PC's own key is in `identity.bin`, protected with DPAPI.
