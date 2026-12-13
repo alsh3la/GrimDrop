@@ -231,7 +231,7 @@ public sealed class Maintenance
                     {
                         var (size, count) = RecycleBin();
                         item.Size = size;
-                        item.Files = count;
+                        item.Files = (int)Math.Min(count, int.MaxValue);
                         continue;
                     }
                     long total = 0;
