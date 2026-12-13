@@ -79,3 +79,20 @@ start minimized). Store/Windows apps aren't reopened: Windows starts them itself
   `gameboost-settings.json` and restored on Reopen (or with *Restore now*), even after Drop restarts.
 - **Games**: found automatically or added from running apps. *Use ticked apps* saves the ticked apps as that game's list.
 - **boost** `{id, name: boost|reopen}` → `done{id, text}`: the same from a paired device (Grim › PC), only with Power control on.
+
+## Maintenance
+Sidebar › **Maintenance** scans and cleans, with the size of each item:
+- **Temporary files**: `%TEMP%` and `C:\Windows\Temp` (where allowed); files from the last 24 h stay.
+- **Crash dumps and error reports**: `%LOCALAPPDATA%\CrashDumps`, Windows Error Reporting (per user).
+- **Browser caches**: Chrome, Edge, Brave, Vivaldi, Opera, Opera GX (every profile: Cache, Code Cache, GPUCache,
+  Service Worker caches, shader caches) and Firefox (`cache2`, `startupCache`, `thumbnails`). Only cache folders:
+  cookies, logins, history, tabs and extensions stay. Skipped while the browser is running.
+- **Discord cache** (Cache, Code Cache, GPUCache; skipped while Discord runs).
+- **Shader caches** (DirectX `D3DSCache`, NVIDIA DXCache/GLCache): off by default, games rebuild them (first-launch stutter).
+- **DNS cache** (`ipconfig /flushdns`) and **Recycle Bin** (off by default, asks first, never automatic).
+
+Files in use are skipped, links/junctions are never followed, only folder contents are removed.
+**Restore point**: creates one for C: through an elevated PowerShell (Windows asks); the once-per-24-h limit is lifted
+for that point and put back. Buttons open System Restore and System Protection.
+**Automatic cleaning**: weekly / every 2 weeks / monthly, for the ticked safe items, while Drop runs and not while a game
+is detected by Game Boost. **Windows tools**: Disk Cleanup, Storage Sense, Optimize drives, Windows Update, Startup apps.
