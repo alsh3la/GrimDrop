@@ -4,6 +4,9 @@ using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.Win32;
+using System.Security.Principal;
+using Microsoft.UI.Xaml.Input;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -94,6 +97,17 @@ public sealed partial class MainWindow : Window
             _bridge.Dispose();
             Session.Dispose();
         };
+        // Files dragged from Explorer: handled here as well as in the page, because the web view doesn't
+        // always receive drops from outside the app. Duplicates from both paths are ignored in SendDropped.
+        Web.AllowDrop = true;
+        Web.AddHandler(UIElement.DragEnterEvent, new DragEventHandler(OnDragOver), true);
+        Web.AddHandler(UIElement.DragOverEvent, new DragEventHandler(OnDragOver), true);
+        Web.AddHandler(UIElement.DragLeaveEvent, new DragEventHandler((_, _) => _bridge.ShowDrag(false)), true);
+        Web.AddHandler(UIElement.DropEvent, new DragEventHandler(OnDrop), true);
+        if (IsElevated())
+            Session.LastError = "Grim is running as administrator, so Windows blocks dragging files in from Explorer. " +
+                                "Start Grim (or Visual Studio) normally to drag and drop. The Files and Folder buttons still work.";
+
         _ = _bridge.StartAsync();
         _ = Session.StartAsync();
     }
@@ -116,6 +130,54 @@ public sealed partial class MainWindow : Window
         var page = black ? Colors.Black : ColorHelper.FromArgb(255, 0x0F, 0x14, 0x1E);
         Root.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(page);
         Web.DefaultBackgroundColor = page;
+    }
+
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = Session.IsReady ? "Send with Grim" : "Connect a device first";
+        e.DragUIOverride.IsGlyphVisible = true;
+        _bridge.ShowDrag(true);
+    }
+
+    private async void OnDrop(object sender, DragEventArgs e)
+    {
+        _bridge.ShowDrag(false);
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var deferral = e.GetDeferral();
+        try
+        {
+            var items = await e.DataView.GetStorageItemsAsync();
+            SendDropped(items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList());
+        }
+        catch (Exception ex) { Session.LastError = ex.Message; }
+        finally { deferral.Complete(); }
+    }
+
+    private string _lastDrop = "";
+    private long _lastDropTicks;
+
+    /// Sends dropped files; the same set arriving twice within 2 s (page and window both saw the drop) goes once.
+    public void SendDropped(List<string> paths)
+    {
+        if (paths.Count == 0) return;
+        var key = string.Join("|", paths.Order(StringComparer.OrdinalIgnoreCase));
+        var now = Environment.TickCount64;
+        if (key == _lastDrop && now - _lastDropTicks < 2000) return;
+        _lastDrop = key;
+        _lastDropTicks = now;
+        Session.Send(paths);
+    }
+
+    private static bool IsElevated()
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch { return false; }
     }
 
     public void ShowWindow()
