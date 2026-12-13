@@ -561,6 +561,74 @@ document.querySelector('[data-page="boost"]').addEventListener("click", () => {
   if (Date.now() - lastScanClick > 20000 && !boost?.busy) { lastScanClick = Date.now(); send("gbScan"); }
 });
 
+// MARK: Maintenance
+
+let maint = null;
+let mtChecked = null;              // Set of ticked ids (from C# until the user changes it)
+let mtScanClick = 0;
+
+function renderMaint(m) {
+  maint = m;
+  if (!mtChecked) mtChecked = new Set(m.selected || []);
+  const items = m.items || [];
+  const ticked = items.filter((i) => mtChecked.has(i.id) && !i.blocked);
+  const total = ticked.reduce((n, i) => n + (i.size || 0), 0);
+
+  $("mt-total").textContent = m.scanned ? size2(total) : "–";
+  const bits = [];
+  if (m.scanned) bits.push(`Scanned at ${m.scanned}`);
+  if (m.lastRun) bits.push(`last cleaned ${m.lastRun}`);
+  if (m.freedTotal) bits.push(`${size2(m.freedTotal)} freed so far`);
+  $("mt-summary").textContent = bits.length ? bits.join(" · ") : "Scan to see how much space caches and temporary files use.";
+  $("mt-busy").classList.toggle("hidden", !m.busy);
+  $("mt-busy-text").textContent = m.busy || "";
+  $("mt-result").classList.toggle("hidden", !m.result);
+  $("mt-result-text").textContent = m.result || "";
+  $("mt-scan").disabled = !!m.busy;
+  $("mt-rp").disabled = !!m.busy;
+  $("mt-clean").disabled = !!m.busy || ticked.length === 0;
+  $("mt-clean-label").textContent = ticked.length ? `Clean ${ticked.length}${total ? " · " + size2(total) : ""}` : "Clean";
+
+  $("mt-items").innerHTML = items
+    .map((i) => `<label class="mt-row" title="${esc(i.description)}">
+      <input type="checkbox" data-id="${esc(i.id)}"${mtChecked.has(i.id) ? " checked" : ""}>
+      <span class="app-body">
+        <div class="app-name">${esc(i.name)}</div>
+        <div class="app-sub">${esc(i.description)}</div>
+        ${i.note ? `<div class="mt-note">${esc(i.note)}</div>` : ""}
+        ${i.blocked ? `<div class="mt-blocked">${esc(i.blocked)}</div>` : ""}
+      </span>
+      <span class="app-mem">${!i.hasSize ? "" : m.scanned ? size2(i.size) : "–"}</span>
+    </label>`)
+    .join("");
+  $("mt-items").querySelectorAll("input[data-id]").forEach((c) =>
+    c.addEventListener("change", () => {
+      if (c.checked) mtChecked.add(c.dataset.id); else mtChecked.delete(c.dataset.id);
+      send("mtSelect", { ids: [...mtChecked] });
+      renderMaint(maint);
+    })
+  );
+
+  $("mt-rp-sub").textContent = m.lastRestorePoint
+    ? `Last one from Drop: ${m.lastRestorePoint}` + (m.restoreAgeDays >= 30 ? " — over a month ago, worth making a new one." : ".")
+    : "A snapshot of Windows settings, drivers and programs to go back to if an update or install breaks something. Windows asks for permission.";
+  const auto = $("mt-auto");
+  if (document.activeElement !== auto) auto.value = String(m.autoDays || 0);
+}
+
+$("mt-scan").onclick = () => send("mtScan");
+$("mt-clean").onclick = () => {
+  const ids = (maint?.items || []).filter((i) => mtChecked.has(i.id) && !i.blocked).map((i) => i.id);
+  if (ids.includes("recycle") && !confirm("Empty the Recycle Bin? This can't be undone.")) return;
+  if (ids.length) send("mtClean", { ids });
+};
+$("mt-rp").onclick = () => send("mtRestorePoint");
+$("mt-auto").addEventListener("change", (e) => send("mtAuto", { days: Number(e.target.value) }));
+document.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = () => send("mtTool", { name: b.dataset.tool })));
+document.querySelector('[data-page="maint"]').addEventListener("click", () => {
+  if (Date.now() - mtScanClick > 30000 && !maint?.busy) { mtScanClick = Date.now(); send("mtScan"); }
+});
+
 // MARK: Pairing
 
 function showNextInvite() {
@@ -588,6 +656,7 @@ function onMessage(msg) {
   else if (msg.type === "boost") renderBoost(msg);
   else if (msg.type === "thumb") { thumbs.set(msg.id, msg.src); if (state) { renderTransfers(state.transfers || []); renderHome(state); } }
   else if (msg.type === "stats") renderStats(msg.stats || {});
+  else if (msg.type === "maint") renderMaint(msg);
 }
 
 if (wv) {
@@ -641,6 +710,21 @@ if (wv) {
     onMessage({ type: "stats", stats: { cpu: 18 + 14 * Math.sin(i / 6) + (i % 7), ram: (12 + i / 30) * 2 ** 30, ramTotal: 31.9 * 2 ** 30,
       gpuName: "NVIDIA GeForce RTX 3060", gpu: i > 30 ? 92 + (i % 5) : 12 + (i % 9), gpuTemp: i > 30 ? 60 + i / 10 : 44, gpuPower: 158,
       fan: 54, vram: 8.6 * 2 ** 30, vramTotal: 12 * 2 ** 30, uptime: 13200 } });
+  onMessage({
+    type: "maint", busy: null, result: "Freed 3.4 GB.", scanned: "9:58 PM", autoDays: 7, lastRun: "13 Dec, 9:58 PM",
+    lastRestorePoint: "13 Dec 2026, 10:01 PM", restoreAgeDays: 0, freedTotal: 3.4 * 2 ** 30,
+    selected: ["temp", "crash", "browser-chrome", "browser-edge", "discord", "dns"],
+    items: [
+      { id: "temp", name: "Temporary files", description: "Your temp folder, and Windows' temp folder where allowed. Files from the last 24 hours stay (installers may still use them).", safe: true, size: 2.1 * 2 ** 30, files: 4120, hasSize: true },
+      { id: "crash", name: "Crash dumps and error reports", description: "Saved app crash dumps and Windows Error Reporting files.", safe: true, size: 380 * 2 ** 20, hasSize: true },
+      { id: "browser-chrome", name: "Google Chrome cache", description: "Cached pages, images and scripts. Cookies, logins, history and tabs stay.", safe: true, size: 1.2 * 2 ** 30, blocked: "Close Google Chrome to clean its cache.", hasSize: true },
+      { id: "browser-edge", name: "Microsoft Edge cache", description: "Cached pages, images and scripts. Cookies, logins, history and tabs stay.", safe: true, size: 420 * 2 ** 20, hasSize: true },
+      { id: "discord", name: "Discord cache", description: "Cached images and media. Your login and settings stay.", safe: true, size: 610 * 2 ** 20, hasSize: true },
+      { id: "shaders", name: "Shader caches (DirectX, NVIDIA)", description: "Compiled game shaders.", note: "Games rebuild them on the next launch, so the first minutes can stutter. Useful after a driver update or when a game glitches.", safe: false, size: 1.6 * 2 ** 30, hasSize: true },
+      { id: "dns", name: "DNS cache", description: "Forgets cached website addresses (ipconfig /flushdns). Helps when a site or game server won't load.", safe: true, hasSize: false },
+      { id: "recycle", name: "Recycle Bin", description: "Empties the Recycle Bin on every drive.", note: "Can't be undone. Never part of automatic cleaning.", safe: false, size: 800 * 2 ** 20, hasSize: true },
+    ],
+  });
   if (location.hash === "#pair") onMessage({ type: "invite", id: "x", name: "RS iPhone", code: "482 917" });
   if (location.hash.startsWith("#page-")) document.querySelector(`[data-page="${location.hash.slice(6)}"]`)?.click();
 }

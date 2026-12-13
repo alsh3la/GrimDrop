@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
     private bool _active;
 
     public DropSession Session { get; }
+    public Maintenance Maintenance { get; }
 
     public MainWindow()
     {
@@ -66,6 +67,8 @@ public sealed partial class MainWindow : Window
             Notify($"Text from {peer}", text.ReplaceLineEndings(" "), ShowWindow);
 
         Session.Boost.Notice += (title, text) => Notify(title, text, ShowWindow);
+        Maintenance = new Maintenance(DispatcherQueue, () => Session.Boost.ActiveGame is not null);
+        Maintenance.Notice += (title, text) => Notify(title, text, ShowWindow);
 
         _bridge = new WebBridge(this, Web, Session);
         Session.InviteRequested = async (name, code) =>

@@ -50,6 +50,7 @@ public sealed class WebBridge : IDisposable
 
         _boost = session.Boost;
         _boost.Changed += PushBoost;
+        _window.Maintenance.Changed += PushMaintenance;
         _session.PropertyChanged += OnChanged;
         _session.Devices.CollectionChanged += OnCollectionChanged;
         _session.Transfers.CollectionChanged += OnCollectionChanged;
@@ -119,6 +120,7 @@ public sealed class WebBridge : IDisposable
                     _ready = true;
                     PushState();
                     PushBoost();
+                    PushMaintenance();
                     foreach (var t in _session.Transfers) PushThumb(t);
                     break;
                 case "invite":
@@ -152,6 +154,18 @@ public sealed class WebBridge : IDisposable
                     }
                     else _statsTimer.Stop();
                     break;
+                case "mtScan": await _window.Maintenance.ScanAsync(); break;
+                case "mtClean":
+                    var cleanIds = msg?["ids"]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? [];
+                    _window.Maintenance.SetSelected(cleanIds);
+                    await _window.Maintenance.CleanAsync(cleanIds);
+                    break;
+                case "mtSelect":
+                    _window.Maintenance.SetSelected(msg?["ids"]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? []);
+                    break;
+                case "mtAuto": _window.Maintenance.SetAutoDays(msg?["days"]?.GetValue<int>() ?? 0); break;
+                case "mtRestorePoint": await _window.Maintenance.CreateRestorePointAsync(); break;
+                case "mtTool": Maintenance.OpenTool(Str(msg, "name")); break;
                 case "gbScan": await _boost.ScanAsync(); break;
                 case "gbClose":
                     var ids = msg?["ids"]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? [];
@@ -320,6 +334,30 @@ public sealed class WebBridge : IDisposable
         finally { _statsBusy = false; }
     }
 
+    private void PushMaintenance()
+    {
+        if (!_ready) return;
+        var m = _window.Maintenance;
+        Post(new
+        {
+            type = "maint",
+            busy = m.Busy,
+            result = m.Result,
+            scanned = m.ScannedAt?.ToString("t"),
+            autoDays = m.AutoDays,
+            lastRun = m.LastRun?.ToString("d MMM, t"),
+            lastRestorePoint = m.LastRestorePoint?.ToString("d MMM yyyy, t"),
+            restoreAgeDays = m.LastRestorePoint is { } lr ? (int)(DateTime.Now - lr).TotalDays : (int?)null,
+            freedTotal = m.FreedTotal,
+            selected = m.Selected,
+            items = m.Items.Select(i => new
+            {
+                id = i.Id, name = i.Name, description = i.Description, note = i.Note, safe = i.Safe,
+                size = i.Size, files = i.Files, blocked = i.Blocked, hasSize = i.HasSize,
+            }),
+        });
+    }
+
     /// Game Boost has its own message (with icons), sent only when it changes.
     private void PushBoost()
     {
@@ -372,6 +410,7 @@ public sealed class WebBridge : IDisposable
         _flush.Stop();
         _statsTimer.Stop();
         _boost.Changed -= PushBoost;
+        _window.Maintenance.Changed -= PushMaintenance;
         _session.PropertyChanged -= OnChanged;
         _session.Devices.CollectionChanged -= OnCollectionChanged;
         _session.Transfers.CollectionChanged -= OnCollectionChanged;
