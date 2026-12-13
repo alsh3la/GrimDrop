@@ -233,6 +233,41 @@
           </label>
         </div>
 
+        <div class="section-label">Text from the screen</div>
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="row-title">Grab text</div>
+              <div class="row-sub">Drag over any text on the screen — a picture, a game, a video — and it's copied. Read by Windows, offline.</div>
+            </div>
+            <button class="btn small primary" id="grab-now">Grab text</button>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-title">Shortcut</div>
+              <div class="row-sub" id="grab-hotkey-sub">Works everywhere. Click Change, then press the keys you want.</div>
+            </div>
+            <div class="btn-row">
+              <kbd class="hotkey" id="grab-hotkey">Ctrl + Alt + T</kbd>
+              <button class="btn small" id="grab-change">Change</button>
+              <button class="btn small" id="grab-clear-hotkey">Remove</button>
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-title">Languages</div>
+              <div class="row-sub" id="grab-langs">–</div>
+            </div>
+            <button class="btn small hidden" id="grab-arabic">Add Arabic</button>
+          </div>
+        </div>
+        <div id="grab-status" class="boost-busy hidden"><span id="grab-status-text"></span></div>
+        <div class="section-row hidden" id="grabs-head">
+          <div class="section-label">Recent grabs</div>
+          <button class="link" id="grabs-clear">Clear</button>
+        </div>
+        <div class="card list" id="grabs"></div>
+
         <div class="section-row" id="clips-head">
           <div class="section-label">History</div>
           <button class="link" id="clips-clear">Clear</button>

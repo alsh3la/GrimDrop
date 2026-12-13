@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     public Maintenance Maintenance { get; }
     public GitDashboard Git { get; }
     public Microphone Mic { get; }
+    public TextGrab Grab { get; }
 
     public MainWindow()
     {
@@ -69,6 +70,13 @@ public sealed partial class MainWindow : Window
         Mic = new Microphone(DispatcherQueue, WindowNative.GetWindowHandle(this));
         _tray.ToggleMicRequested += Mic.Toggle;
         _tray.IsMicMuted = () => Mic.IsMuted;
+        Grab = new TextGrab(DispatcherQueue, WindowNative.GetWindowHandle(this));
+        Grab.Notice += (title, text) => Notify(title, text, ShowWindow);
+        Grab.HideWindow = async hide =>
+        {
+            if (hide) { AppWindow.Hide(); await Task.Delay(250); }    // let the window disappear before the screen freezes
+            else ShowWindow();
+        };
         _tray.IsClipboardSyncOn = () => Session.ClipboardSync;
         AppWindow.Closing += (sender, args) =>
         {
@@ -98,6 +106,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             Mic.Dispose();
+            Grab.Dispose();
             _tray.Dispose();
             _bridge.Dispose();
             Session.Dispose();
