@@ -130,3 +130,8 @@ doesn't lock the index (`GIT_OPTIONAL_LOCKS=0`). Settings in `%LOCALAPPDATA%\Gri
   *Add Arabic* installs `Language.OCR~~~ar-SA` (Windows asks for permission). Recent grabs keep the picture
   (copy, save to Pictures\Grim) in memory only.
 Shortcuts are recorded in the page (press the keys); one already used by another app is refused with a message.
+
+### What runs as administrator
+Only two actions, and only after Windows asks: **Create restore point** runs `Scripts\CreateRestorePoint.ps1`
+(a plain file next to Grim.exe, readable by anyone), and **Add Arabic** runs Windows' `dism.exe` to add the
+Arabic OCR feature. Grim never runs encoded or hidden commands.
