@@ -228,6 +228,7 @@ public sealed class TextGrab : IDisposable
             (_config.Modifiers, _config.Key, _config.Label) = old;
             Register();
             HotkeyError = $"{label} is already used by another app. Pick another shortcut.";
+            Log.Warn("shortcut", HotkeyError);
             Changed?.Invoke();
             return false;
         }

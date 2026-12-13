@@ -21,6 +21,12 @@ public sealed class DropLink : IDisposable
     public bool IsOutgoing { get; }
     /// Identity fingerprint of the other device, set by the handshake.
     public string? Fingerprint { get; private set; }
+
+    /// What the other device said it understands; null for older versions (no list = unknown).
+    public List<string>? PeerCaps { get; private set; }
+
+    /// True when the other device understands `cap`, or didn't say (older version).
+    public bool Supports(string cap) => PeerCaps is null || PeerCaps.Contains(cap);
     public bool IsClosed => Volatile.Read(ref _disposed) == 1;
 
     private DropLink(Stream input, Stream output, IDisposable owner, bool outgoing)
@@ -53,6 +59,7 @@ public sealed class DropLink : IDisposable
             V = Wire.Version,
             E = Convert.ToBase64String(DropCrypto.PublicBytes(ephemeral)),
             S = Convert.ToBase64String(identityPublic),
+            Caps = Wire.Capabilities,
         });
 
         WireHeader theirs;
@@ -76,6 +83,7 @@ public sealed class DropLink : IDisposable
         _cipher = new DropCipher(keys.Send, keys.Receive);
         Interlocked.Exchange(ref _lastReceived, Environment.TickCount64);
         Fingerprint = DropCrypto.Fingerprint(peerS);
+        PeerCaps = theirs.Caps;
         return new Handshake(theirs.Name, Fingerprint, keys.Code);
     }
 

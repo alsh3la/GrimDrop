@@ -290,6 +290,7 @@ public sealed class Maintenance
         _state.FreedTotal += freed;
         Save();
         var result = $"Freed {Size(freed)}." + (notes.Count > 0 ? " " + string.Join(" ", notes.Distinct()) : "");
+        Log.Info("maintenance", (automatic ? "Automatic cleaning: " : "Cleaning: ") + result);
         Set(() => { Result = result; Busy = null; });
         if (automatic && freed > 0) Notice?.Invoke("Grim maintenance", $"Automatic cleaning freed {Size(freed)}.");
         await ScanAsync();
@@ -423,6 +424,7 @@ public sealed class Maintenance
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { result = "Cancelled."; }
         catch (Exception ex) { result = ex.Message; }
+        Log.Info("maintenance", $"Restore point: {result}");
         Set(() => { Result = result; Busy = null; });
     }
 

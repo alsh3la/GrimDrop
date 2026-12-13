@@ -90,12 +90,14 @@ public partial class DropTransfer(string name, string peer, bool sending, long s
         Fraction = 1;
         Speed = 0;
         State = TransferState.Done;
+        Log.Info("transfer", $"{(IsSending ? "Sent" : "Received")} “{Name}” ({Size:N0} bytes) {(IsSending ? "to" : "from")} {Peer}");
     }
 
     /// The first reason wins (a cancel isn't replaced by "Connection closed").
     public void Fail(string message)
     {
         if (State == TransferState.Failed) return;
+        Log.Warn("transfer", $"“{Name}” {(IsSending ? "to" : "from")} {Peer} failed: {message}");
         Error = message;
         Speed = 0;
         State = TransferState.Failed;

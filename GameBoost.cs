@@ -275,6 +275,7 @@ public sealed partial class GameBoost
             if (closed.Count > 0) parts.Add($"Closed {closed.Count} app{(closed.Count > 1 ? "s" : "")}, freed {Gb(freed)} of RAM.");
             if (stillOpen.Count > 0) parts.Add($"{stillOpen.Count} still open (may be asking to save). Use Force close if you're sure.");
             if (failed.Count > 0) parts.Add($"Couldn't close {string.Join(", ", failed)} (it may run as administrator).");
+            Log.Info("boost", parts.Count > 0 ? string.Join(" ", parts) : "Nothing to close.");
             Set(() =>
             {
                 Closed = all;

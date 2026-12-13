@@ -172,6 +172,7 @@ public sealed class GitDashboard
         if (!status.Ok)
         {
             repo.Error = Short(status.Error, "Couldn't read this repository.");
+            Log.Warn("git", $"{repo.Name}: {repo.Error}");
             return;
         }
         repo.Error = null;
@@ -272,6 +273,7 @@ public sealed class GitDashboard
             var parts = new List<string> { $"Pulled {pulled}." };
             if (skipped > 0) parts.Add($"{skipped} skipped (local changes).");
             if (failed > 0) parts.Add($"{failed} need attention.");
+            Log.Info("git", $"Pull all: {string.Join(" ", parts)}");
             Set(() => { Result = string.Join(" ", parts); Busy = null; });
         }
     }
