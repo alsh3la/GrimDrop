@@ -682,3 +682,12 @@ body { font-size: 13.5px; letter-spacing: .005em; }
 .btn.mic-muted { background: linear-gradient(120deg, #ff4d5e, #d92d48); border: 0; color: #fff; }
 .quick-btn.muted svg { color: #ff6b78; }
 .quick-btn.muted { color: #ff8b95; }
+
+/* Text grab */
+.grab-row { display: flex; gap: 14px; padding: 12px 16px; align-items: flex-start; }
+.grab-row + .grab-row { border-top: 1px solid var(--border); }
+.grab-row img { width: 132px; max-height: 76px; object-fit: cover; object-position: left top; border-radius: 8px; border: 1px solid var(--border); flex: none; background: #000; }
+.grab-text { white-space: pre-wrap; word-break: break-word; user-select: text; font-size: 13px; max-height: 60px; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.grab-text.empty { color: var(--text-3); font-style: italic; }
+.grab-text[dir="rtl"] { text-align: right; }

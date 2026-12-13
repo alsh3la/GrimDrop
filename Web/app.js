@@ -214,6 +214,7 @@ const icons = {
   folder: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
   pin: '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5"/></svg>',
+  image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
 };
 
@@ -636,7 +637,8 @@ $("account").addEventListener("click", (e) => {
 // MARK: Microphone
 
 let mic = null;
-let recording = false;
+let recording = null;          // "mic" | "grab" while a shortcut is being recorded
+let grab = null;
 
 /** KeyboardEvent.code → Windows virtual-key code (what RegisterHotKey wants). */
 function virtualKey(code) {
@@ -664,27 +666,51 @@ function keyName(e) {
 }
 
 function stopRecording() {
-  recording = false;
-  $("mic-hotkey").classList.remove("recording");
-  $("mic-change").textContent = "Change";
+  const target = recording;
+  recording = null;
+  if (!target) return;
+  $(`${target}-hotkey`).classList.remove("recording");
+  $(`${target}-change`).textContent = "Change";
   if (mic) renderMic(mic);
+  if (grab) renderGrab(grab);
+}
+
+function startRecording(target) {
+  if (recording) { send(`${recording}Recording`, { on: false }); stopRecording(); return; }
+  recording = target;
+  send("micRecording", { on: true });
+  send("grabRecording", { on: true });
+  $(`${target}-hotkey`).textContent = "Press keys…";
+  $(`${target}-hotkey`).classList.add("recording");
+  $(`${target}-hotkey`).classList.remove("none");
+  $(`${target}-change`).textContent = "Cancel";
+  $(`${target}-hotkey-sub`).textContent = "Press the shortcut now. Esc cancels.";
+}
+
+function cancelRecording() {
+  send("micRecording", { on: false });
+  send("grabRecording", { on: false });
+  stopRecording();
 }
 
 window.addEventListener("keydown", (e) => {
   if (!recording) return;
   e.preventDefault();
   e.stopPropagation();
-  if (e.key === "Escape") { send("micRecording", { on: false }); stopRecording(); return; }
+  if (e.key === "Escape") { cancelRecording(); return; }
   if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;     // wait for the main key
   const vk = virtualKey(e.code);
   const mods = (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.shiftKey ? 4 : 0) | (e.metaKey ? 8 : 0);
   const standalone = /^F\d|^Pause$|^ScrollLock$|^Insert$|^Numpad/.test(e.code);
   if (!vk || (!mods && !standalone)) {
-    $("mic-hotkey-sub").textContent = "Use Ctrl, Alt, Shift or Win with a key — or an F key, Pause, Scroll Lock or a number-pad key on its own.";
+    $(`${recording}-hotkey-sub`).textContent = "Use Ctrl, Alt, Shift or Win with a key — or an F key, Pause, Scroll Lock or a number-pad key on its own.";
     return;
   }
   const label = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Win", keyName(e)].filter(Boolean).join(" + ");
-  send("micHotkey", { mods, vk, label });
+  const target = recording;
+  send(`${target}Hotkey`, { mods, vk, label });
+  // The other shortcut was paused for recording; turn it back on.
+  send(target === "mic" ? "grabRecording" : "micRecording", { on: false });
   stopRecording();
 }, true);
 
@@ -710,16 +736,58 @@ function renderMic(m) {
 $("mic-toggle").onclick = () => send("micToggle");
 $("q-mic").onclick = () => send("micToggle");
 $("mic-clear").onclick = () => send("micClearHotkey");
-$("mic-change").onclick = () => {
-  if (recording) { send("micRecording", { on: false }); stopRecording(); return; }
-  recording = true;
-  send("micRecording", { on: true });
-  $("mic-hotkey").textContent = "Press keys…";
-  $("mic-hotkey").classList.add("recording");
-  $("mic-hotkey").classList.remove("none");
-  $("mic-change").textContent = "Cancel";
-  $("mic-hotkey-sub").textContent = "Press the shortcut now. Esc cancels.";
-};
+$("mic-change").onclick = () => (recording ? cancelRecording() : startRecording("mic"));
+
+// MARK: Text grab
+
+function renderGrab(g) {
+  grab = g;
+  if (recording !== "grab") {
+    $("grab-hotkey").textContent = g.hotkey || "None";
+    $("grab-hotkey").classList.toggle("none", !g.hotkey);
+    $("grab-hotkey-sub").textContent = g.error || "Works everywhere. Click Change, then press the keys you want.";
+  }
+  $("grab-clear-hotkey").classList.toggle("hidden", !g.hotkey);
+  $("grab-langs").textContent = (g.languages || []).length
+    ? g.languages.join(", ") + (g.hasArabic ? "" : " — add Arabic to read Arabic text.")
+    : "No OCR language installed in Windows.";
+  $("grab-arabic").classList.toggle("hidden", !!g.hasArabic);
+  $("grab-status").classList.toggle("hidden", !g.status);
+  $("grab-status-text").textContent = g.status || "";
+  const items = g.history || [];
+  $("grabs-head").classList.toggle("hidden", items.length === 0);
+  $("grabs").innerHTML = items
+    .map((h) => {
+      const rtl = /[\u0600-\u06FF]/.test(h.text || "");
+      return `<div class="grab-row" data-id="${esc(h.id)}">
+        <img alt="" src="${esc(h.thumb)}">
+        <div class="clip-body">
+          <div class="grab-text${h.text ? "" : " empty"}"${rtl ? ' dir="rtl"' : ""}>${h.text ? esc(h.text) : "No text found"}</div>
+          <div class="clip-meta">${esc(h.time)}${h.text ? " · " + esc(h.language) : ""}</div>
+        </div>
+        <div class="clip-actions">
+          ${h.text ? `<button class="icon-btn" data-act="grabCopy" title="Copy text">${icons.copy}</button>` : ""}
+          <button class="icon-btn" data-act="grabCopyImage" title="Copy picture">${icons.image}</button>
+          <button class="icon-btn" data-act="grabSave" title="Save picture to Pictures\\Grim">${icons.down}</button>
+          <button class="icon-btn" data-act="grabDelete" title="Delete">${icons.trash}</button>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+$("grab-now").onclick = () => send("grabNow");
+$("grab-change").onclick = () => (recording ? cancelRecording() : startRecording("grab"));
+$("grab-clear-hotkey").onclick = () => send("grabClearHotkey");
+$("grab-arabic").onclick = () => send("grabArabic");
+$("grabs-clear").onclick = () => send("grabClear");
+$("grabs").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  const row = e.target.closest(".grab-row");
+  if (!el || !row) return;
+  send(el.dataset.act, { id: row.dataset.id });
+  if (el.dataset.act === "grabCopy") { el.innerHTML = icons.check; setTimeout(() => (el.innerHTML = icons.copy), 1000); }
+});
 document.querySelectorAll(".switch[data-mic]").forEach((sw) =>
   sw.addEventListener("change", () => send("micSet", { key: sw.dataset.mic, value: sw.checked }))
 );
@@ -964,6 +1032,7 @@ function onMessage(msg) {
   else if (msg.type === "maint") renderMaint(msg);
   else if (msg.type === "git") renderGit(msg);
   else if (msg.type === "mic") renderMic(msg);
+  else if (msg.type === "grab") renderGrab(msg);
   else if (msg.type === "drag") {
     overlay.classList.toggle("hidden", !msg.on);
     zone.classList.toggle("over", !!msg.on);
@@ -1024,6 +1093,9 @@ if (wv) {
       gpuName: "NVIDIA GeForce RTX 3060", gpu: i > 30 ? 92 + (i % 5) : 12 + (i % 9), gpuTemp: i > 30 ? 60 + i / 10 : 44, gpuPower: 158,
       fan: 54, vram: 8.6 * 2 ** 30, vramTotal: 12 * 2 ** 30, uptime: 13200 } });
   onMessage({ type: "profile", name: "RS", picture: null, custom: false });
+  onMessage({ type: "grab", hotkey: "Ctrl + Alt + T", error: null, status: null, languages: ["English (United States)"], hasArabic: false,
+    history: [{ id: "1", text: "Get-NetAdapter Ethernet | ft Name, LinkSpeed", language: "English (United States)", thumb: "", time: "11:41 PM" },
+              { id: "2", text: "", language: "", thumb: "", time: "11:40 PM" }] });
   onMessage({ type: "mic", muted: true, count: 2, hotkey: "Ctrl + Alt + M", error: null, allMics: true, badge: true, badgePosition: "top", sound: true });
   onMessage({
     type: "git", busy: null, result: "Fetched 6 repositories · 2 can be pulled · 2 with local changes.", gitVersion: "2.47.1.windows.1",

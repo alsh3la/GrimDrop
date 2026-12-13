@@ -53,6 +53,7 @@ public sealed class WebBridge : IDisposable
         _window.Maintenance.Changed += PushMaintenance;
         _window.Git.Changed += PushGit;
         _window.Mic.Changed += PushMic;
+        _window.Grab.Changed += PushGrab;
         _session.PropertyChanged += OnChanged;
         _session.Devices.CollectionChanged += OnCollectionChanged;
         _session.Transfers.CollectionChanged += OnCollectionChanged;
@@ -125,6 +126,7 @@ public sealed class WebBridge : IDisposable
                     PushMaintenance();
                     PushGit();
                     PushMic();
+                    PushGrab();
                     await PushProfileAsync();
                     foreach (var t in _session.Transfers) PushThumb(t);
                     break;
@@ -161,6 +163,19 @@ public sealed class WebBridge : IDisposable
                     break;
                 case "profilePick": if (await _window.PickProfilePictureAsync()) await PushProfileAsync(); break;
                 case "profileReset": Profile.ClearCustomPicture(); await PushProfileAsync(); break;
+                case "grabNow": await _window.Grab.GrabAsync(fromButton: true); break;
+                case "grabRecording": _window.Grab.Pause(msg?["on"]?.GetValue<bool>() ?? false); break;
+                case "grabHotkey":
+                    _window.Grab.Pause(false);
+                    _window.Grab.SetHotkey(msg?["mods"]?.GetValue<uint>() ?? 0, msg?["vk"]?.GetValue<uint>() ?? 0, Str(msg, "label"));
+                    break;
+                case "grabClearHotkey": _window.Grab.ClearHotkey(); break;
+                case "grabCopy": _window.Grab.CopyText(Str(msg, "id")); break;
+                case "grabCopyImage": await _window.Grab.CopyImageAsync(Str(msg, "id")); break;
+                case "grabSave": if (_window.Grab.SaveImage(Str(msg, "id")) is { } saved) MainWindow.ShowInFolder(saved); break;
+                case "grabDelete": _window.Grab.Delete(Str(msg, "id")); break;
+                case "grabClear": _window.Grab.Clear(); break;
+                case "grabArabic": await _window.Grab.AddArabicAsync(); break;
                 case "micToggle": _window.Mic.Toggle(); break;
                 case "micRecording": _window.Mic.Pause(msg?["on"]?.GetValue<bool>() ?? false); break;
                 case "micHotkey":
@@ -396,6 +411,22 @@ public sealed class WebBridge : IDisposable
 
     private bool _dragShown;
 
+    private void PushGrab()
+    {
+        if (!_ready) return;
+        var g = _window.Grab;
+        Post(new
+        {
+            type = "grab",
+            hotkey = g.Settings.Key == 0 ? null : g.Settings.Label,
+            error = g.HotkeyError,
+            status = g.Status,
+            languages = TextGrab.Languages,
+            hasArabic = TextGrab.HasArabic,
+            history = g.History.Select(h => new { id = h.Id, text = h.Text, language = h.Language, thumb = h.Thumbnail, time = h.Time.ToString("t") }),
+        });
+    }
+
     private void PushMic()
     {
         if (!_ready) return;
@@ -512,6 +543,7 @@ public sealed class WebBridge : IDisposable
         _window.Maintenance.Changed -= PushMaintenance;
         _window.Git.Changed -= PushGit;
         _window.Mic.Changed -= PushMic;
+        _window.Grab.Changed -= PushGrab;
         _session.PropertyChanged -= OnChanged;
         _session.Devices.CollectionChanged -= OnCollectionChanged;
         _session.Transfers.CollectionChanged -= OnCollectionChanged;

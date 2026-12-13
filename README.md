@@ -121,3 +121,12 @@ bin, obj, Pods…): branch, commits to pull (↓) and to push (↑), local chang
 - **Fetch every 30 minutes** (optional) notifies you when something can be pulled.
 Uses the installed Git (PATH or Git for Windows); never asks for passwords (`GIT_TERMINAL_PROMPT=0`), and status
 doesn't lock the index (`GIT_OPTIONAL_LOCKS=0`). Settings in `%LOCALAPPDATA%\Grim\git.json`.
+
+## Microphone and text grab
+- **Settings › Microphone**: global shortcut (default Ctrl+Alt+M) mutes every active microphone through Core Audio
+  (the same mute as Windows), with an on-screen "Mic muted" badge and an optional sound. Also in the tray menu and Home.
+- **Clipboard › Text from the screen**: global shortcut (default Ctrl+Alt+T) freezes the screen; drag over text and
+  Windows OCR (offline, `Windows.Media.Ocr`) copies it. Every installed OCR language is tried and the best reading kept.
+  *Add Arabic* installs `Language.OCR~~~ar-SA` (Windows asks for permission). Recent grabs keep the picture
+  (copy, save to Pictures\Grim) in memory only.
+Shortcuts are recorded in the page (press the keys); one already used by another app is refused with a message.
