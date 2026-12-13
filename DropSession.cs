@@ -43,6 +43,8 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     private (string Text, long Ts)? _localClip;     // last text copied on this PC, sent to devices that connect
     private string? _justWritten;                   // text we put on the clipboard ourselves (don't echo it back)
     private const int MaxClipBytes = 200_000;
+    private readonly Timer _alertTimer;
+    private DateTime _lastTempAlert = DateTime.MinValue;
 
     public DropSession(DispatcherQueue ui)
     {
@@ -59,6 +61,9 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         var settings = LoadSettings();
         ClipboardSync = settings.ClipboardSync;
         AllowPowerControl = settings.AllowPowerControl;
+        AllowScreenshots = settings.AllowScreenshots;
+        TempAlert = settings.TempAlert;
+        _alertTimer = new Timer(OnAlertTick, null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(10));
 
         Devices.CollectionChanged += (_, _) => Refresh();
         Transfers.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasTransfers));
@@ -102,6 +107,18 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     public partial bool AllowPowerControl { get; set; }
 
     partial void OnAllowPowerControlChanged(bool value) => SaveSettings();
+
+    /// Paired devices may ask for a screenshot of this PC.
+    [ObservableProperty]
+    public partial bool AllowScreenshots { get; set; }
+
+    partial void OnAllowScreenshotsChanged(bool value) => SaveSettings();
+
+    /// Paired devices get an alert when the GPU reaches this temperature (°C). 0 = off.
+    [ObservableProperty]
+    public partial int TempAlert { get; set; }
+
+    partial void OnTempAlertChanged(int value) => SaveSettings();
 
     /// Last power command, shown in the window.
     [ObservableProperty]
@@ -169,6 +186,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     public void Dispose()
     {
         Clipboard.ContentChanged -= OnClipboardChanged;
+        _alertTimer.Dispose();
         try { _watcher?.Stop(); } catch { }
         _service = null;
         _listener?.Dispose();
@@ -389,6 +407,74 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         await Task.Delay(1500);
         try { PowerControl.Run(action); }
         catch (Exception ex) { _ui.TryEnqueue(() => LastError = $"{PowerControl.Describe(action)} failed: {ex.Message}"); }
+    }
+
+    private bool IsTrusted(DropLink link) => link.Fingerprint is { } fp && IsPaired(fp);
+
+    // MARK: Monitoring
+
+    private async Task HandleStatsAsync(DropLink link, WireHeader h)
+    {
+        if (h.Id is not { } id) return;
+        if (!IsTrusted(link))
+        {
+            await link.SendAsync(FrameKind.Failed, new WireHeader { Id = id, Reason = "Pair this device with “Always Allow” first." });
+            return;
+        }
+        var stats = await Task.Run(SystemMonitor.Read);
+        await link.SendAsync(FrameKind.Done, new WireHeader { Id = id, Stats = stats });
+    }
+
+    private async Task HandleShotAsync(DropLink link, string peer, WireHeader h)
+    {
+        if (h.Id is not { } id) return;
+        string? refusal =
+            !IsTrusted(link) ? "Pair this device with “Always Allow” first."
+            : !AllowScreenshots ? $"Screenshots are off on {DeviceName}. Turn them on in Drop › Settings."
+            : ScreenCapture.IsLocked() ? $"{DeviceName} is locked. Unlock it first."
+            : null;
+
+        string path;
+        if (refusal is null)
+        {
+            try { path = await ScreenCapture.CaptureAsync(); }
+            catch (Exception ex) { refusal = ex.Message; path = ""; }
+        }
+        else path = "";
+
+        if (refusal is not null)
+        {
+            await link.SendAsync(FrameKind.Failed, new WireHeader { Id = id, Reason = refusal });
+            return;
+        }
+
+        await link.SendAsync(FrameKind.Done, new WireHeader { Id = id, Name = Path.GetFileName(path) });
+        _ui.TryEnqueue(async () =>
+        {
+            try { await Enqueue(peer, () => SendFileAsync(path, peer)); }
+            finally { TryDelete(path); }
+        });
+    }
+
+    /// Every 10 s: if the GPU is at or above the alert temperature, tell paired devices (at most every 10 min).
+    private void OnAlertTick(object? _)
+    {
+        var limit = TempAlert;
+        if (limit <= 0 || DateTime.UtcNow - _lastTempAlert < TimeSpan.FromMinutes(10)) return;
+        if (SystemMonitor.GpuTemperature() is not { } temp || temp < limit) return;
+        _ui.TryEnqueue(() =>
+        {
+            var targets = _links.Values.Where(IsTrusted).ToList();
+            if (targets.Count == 0) return;
+            _lastTempAlert = DateTime.UtcNow;
+            var alert = new WireHeader { Name = "GPU is hot", Text = $"{DeviceName}: GPU at {temp:0}°C (alert at {limit}°C)." };
+            foreach (var target in targets) _ = SendQuietlyAsync(target, FrameKind.Alert, alert);
+        });
+    }
+
+    private static async Task SendQuietlyAsync(DropLink link, FrameKind kind, WireHeader header)
+    {
+        try { await link.SendAsync(kind, header); } catch { }
     }
 
     private void Detach(DropLink link, string name)
@@ -671,6 +757,14 @@ public sealed partial class DropSession : ObservableObject, IDisposable
                         await HandlePowerAsync(link, peer, message.Header);
                         break;
 
+                    case FrameKind.Stats:
+                        await HandleStatsAsync(link, message.Header);
+                        break;
+
+                    case FrameKind.Shot:
+                        await HandleShotAsync(link, peer, message.Header);
+                        break;
+
                     case FrameKind.Ready or FrameKind.Reject or FrameKind.Done or FrameKind.Failed:
                         if (message.Header.Id is { } replyId) link.Deliver(replyId, message.Kind, message.Header);
                         break;
@@ -821,6 +915,8 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     {
         public bool ClipboardSync { get; set; } = true;
         public bool AllowPowerControl { get; set; }
+        public bool AllowScreenshots { get; set; }
+        public int TempAlert { get; set; } = 85;
     }
 
     private Settings LoadSettings()
@@ -835,7 +931,11 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_settingsFile)!);
-            File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new Settings { ClipboardSync = ClipboardSync, AllowPowerControl = AllowPowerControl }));
+            File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new Settings
+            {
+                ClipboardSync = ClipboardSync, AllowPowerControl = AllowPowerControl,
+                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert,
+            }));
         }
         catch { }
     }

@@ -43,3 +43,12 @@ it with sample data. WebView2 Runtime ships with Windows 11.
   Wake-on-LAN magic packet later (MACs of the active wired/Wi-Fi adapters, wired first, plus the subnet broadcast).
 - Older Drop versions ignore both kinds.
 
+## Monitoring (v2 extension)
+- **stats** `{id}` → `done{id, stats}` with `stats` = `{cpu, ram, ramTotal, gpuName, gpu, gpuTemp, gpuPower, fan, vram, vramTotal, uptime}`
+  (%, bytes, °C, W, seconds; missing values are left out). Paired devices only. GPU values come from NVIDIA's `nvml.dll`;
+  Windows has no CPU temperature API without a driver, so there is none.
+- **shot** `{id}` → `done{id, name}`, then the JPEG of every monitor arrives as a normal file transfer.
+  Needs **Screenshots** on in Drop (off by default); refused while the PC is locked.
+- **alert** `{name, text}`: PC → paired devices, no reply. Sent when the GPU reaches **GPU temperature alert**
+  (default 85 °C, at most every 10 minutes).
+

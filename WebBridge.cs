@@ -139,11 +139,19 @@ public sealed class WebBridge : IDisposable
                 case "forgetPaired": _session.ForgetPairedDevices(); break;
                 case "set":
                     var key = msg?["key"]?.GetValue<string>();
-                    var on = msg?["value"]?.GetValue<bool>() ?? false;
+                    var value = msg?["value"];
+                    if (key == "tempAlert")
+                    {
+                        _session.TempAlert = int.TryParse(value?.ToString(), out var limit) ? Math.Clamp(limit, 0, 100) : 0;
+                        Schedule();
+                        break;
+                    }
+                    var on = value?.GetValue<bool>() ?? false;
                     switch (key)
                     {
                         case "clipboardSync": _session.ClipboardSync = on; break;
                         case "allowPower": _session.AllowPowerControl = on; break;
+                        case "allowShots": _session.AllowScreenshots = on; break;
                         case "startWithWindows": _window.StartWithWindows = on; break;
                     }
                     Schedule();
@@ -205,6 +213,8 @@ public sealed class WebBridge : IDisposable
             clipboardSync = s.ClipboardSync,
             lastClip = s.HasLastClip ? new { text = s.LastClipText, caption = s.LastClipCaption } : null,
             allowPower = s.AllowPowerControl,
+            allowShots = s.AllowScreenshots,
+            tempAlert = s.TempAlert,
             lastPower = s.LastPowerCommand,
             startWithWindows = _window.StartWithWindows,
         });
