@@ -388,32 +388,20 @@ public sealed class Maintenance
     {
         if (Busy is not null) return;
         Set(() => { Busy = "Creating a restore point… (accept the Windows prompt)"; Result = null; });
-        const string script = """
-            $ErrorActionPreference = 'Stop'
-            $k = 'HKLM:\Software\Microsoft\Windows NT\CurrentVersion\SystemRestore'
-            $name = 'SystemRestorePointCreationFrequency'
-            try {
-              $old = (Get-ItemProperty $k -Name $name -ErrorAction SilentlyContinue).$name
-              Set-ItemProperty $k -Name $name -Value 0 -Type DWord
-              try { Checkpoint-Computer -Description 'Grim maintenance' -RestorePointType MODIFY_SETTINGS }
-              finally {
-                if ($null -eq $old) { Remove-ItemProperty $k -Name $name -ErrorAction SilentlyContinue }
-                else { Set-ItemProperty $k -Name $name -Value $old -Type DWord }
-              }
-              exit 0
-            } catch {
-              if ("$_" -match 'disabled|turned off|0x80070422|0x81000001') { exit 2 }
-              exit 1
-            }
-            """;
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        // A plain script file next to Grim.exe (Scripts\CreateRestorePoint.ps1), so anyone can read what runs as admin.
+        var script = Path.Combine(AppContext.BaseDirectory, "Scripts", "CreateRestorePoint.ps1");
+        if (!File.Exists(script))
+        {
+            Set(() => { Result = "The restore-point script is missing from Grim's folder. Reinstall or rebuild Grim."; Busy = null; });
+            return;
+        }
         string result;
         try
         {
             var code = await Task.Run(() =>
             {
                 using var p = Process.Start(new ProcessStartInfo("powershell.exe",
-                    $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {encoded}")
+                    $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\"")
                 {
                     UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
                 });

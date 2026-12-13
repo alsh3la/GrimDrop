@@ -195,8 +195,9 @@ public sealed class TextGrab : IDisposable
         {
             var code = await Task.Run(() =>
             {
-                using var p = Process.Start(new ProcessStartInfo("powershell.exe",
-                    "-NoProfile -NonInteractive -WindowStyle Hidden -Command \"Get-WindowsCapability -Online -Name 'Language.OCR~~~ar-SA*' | Add-WindowsCapability -Online | Out-Null\"")
+                // Windows' own DISM tool adds the optional feature; no script involved.
+                using var p = Process.Start(new ProcessStartInfo("dism.exe",
+                    "/Online /Add-Capability /CapabilityName:Language.OCR~~~ar-SA~0.0.1.0 /NoRestart /Quiet")
                 {
                     UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
                 });
@@ -204,8 +205,9 @@ public sealed class TextGrab : IDisposable
                 p.WaitForExit(TimeSpan.FromMinutes(10));
                 return p.HasExited ? p.ExitCode : -1;
             });
-            Status = code == 0 && HasArabic ? "Arabic OCR is installed."
-                : code == 0 ? "Installed. Restart Grim to use Arabic OCR."
+            var ok = code is 0 or 3010;                     // 3010: installed, restart pending
+            Status = ok && HasArabic ? "Arabic OCR is installed."
+                : ok ? "Installed. Restart Grim (or Windows) to use Arabic OCR."
                 : "Couldn't install Arabic OCR. Check your internet connection and try again.";
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { Status = "Cancelled."; }
