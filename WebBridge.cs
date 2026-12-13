@@ -20,6 +20,7 @@ public sealed class WebBridge : IDisposable
     private readonly MainWindow _window;
     private readonly WebView2 _web;
     private readonly DropSession _session;
+    private readonly GameBoost _boost;
     private readonly DispatcherQueueTimer _flush;
     private readonly ConcurrentDictionary<string, TaskCompletionSource<InviteAnswer>> _invites = new();
     private readonly HashSet<INotifyPropertyChanged> _watched = new();
@@ -39,6 +40,8 @@ public sealed class WebBridge : IDisposable
         _flush.IsRepeating = false;
         _flush.Tick += (_, _) => PushState();
 
+        _boost = new GameBoost(window.DispatcherQueue);
+        _boost.Changed += PushBoost;
         _session.PropertyChanged += OnChanged;
         _session.Devices.CollectionChanged += OnCollectionChanged;
         _session.Transfers.CollectionChanged += OnCollectionChanged;
@@ -106,6 +109,7 @@ public sealed class WebBridge : IDisposable
                 case "ready":
                     _ready = true;
                     PushState();
+                    PushBoost();
                     break;
                 case "invite":
                     var name = msg?["name"]?.GetValue<string>();
@@ -130,6 +134,13 @@ public sealed class WebBridge : IDisposable
                         .ToList() ?? [];
                     if (paths.Count > 0) _session.Send(paths);
                     break;
+                case "gbScan": await _boost.ScanAsync(); break;
+                case "gbClose":
+                    var ids = msg?["ids"]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? [];
+                    await _boost.CloseAsync(ids, force: msg?["force"]?.GetValue<bool>() ?? false);
+                    break;
+                case "gbReopen": await _boost.ReopenAsync(); break;
+                case "gbForget": _boost.ForgetClosed(); break;
                 case "pickFiles": await _window.PickFilesAsync(); break;
                 case "pickFolder": await _window.PickFolderAsync(); break;
                 case "openFolder": _window.OpenReceiveFolder(); break;
@@ -220,6 +231,30 @@ public sealed class WebBridge : IDisposable
         });
     }
 
+    /// Game Boost has its own message (with icons), sent only when it changes.
+    private void PushBoost()
+    {
+        if (!_ready) return;
+        Post(new
+        {
+            type = "boost",
+            busy = _boost.Busy,
+            scanned = _boost.ScannedAt?.ToString("t"),
+            result = _boost.Result,
+            ramUsed = _boost.RamUsed,
+            ramTotal = _boost.RamTotal,
+            system = _boost.SystemCount,
+            stillOpen = _boost.StillOpen,
+            apps = _boost.Apps.Select(a => new
+            {
+                id = a.Id, name = a.Name, category = a.Category, note = a.Note,
+                kind = a.Kind.ToString().ToLowerInvariant(),
+                memory = a.Memory, cpu = a.Cpu, processes = a.Processes, window = a.HasWindow, icon = a.Icon,
+            }),
+            closed = _boost.Closed.Select(c => new { name = c.Name, canReopen = c.CanReopen, memory = c.Memory }),
+        });
+    }
+
     private void Post(object message)
     {
         void Send()
@@ -233,6 +268,7 @@ public sealed class WebBridge : IDisposable
     public void Dispose()
     {
         _flush.Stop();
+        _boost.Changed -= PushBoost;
         _session.PropertyChanged -= OnChanged;
         _session.Devices.CollectionChanged -= OnCollectionChanged;
         _session.Transfers.CollectionChanged -= OnCollectionChanged;
