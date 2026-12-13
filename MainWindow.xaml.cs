@@ -39,9 +39,12 @@ public sealed partial class MainWindow : Window
 
         // Windows 11 draws a dark 1 px frame around the window; tint it to match the page.
         var hwnd = WindowNative.GetWindowHandle(this);
-        int dark = 1, border = 0x00352D2C;              // COLORREF 0x00BBGGRR → #2C2D35
+        // With the content extended into the title bar, Windows still paints a 1 px caption strip along the top
+        // edge in its own (near-black) caption colour; paint it the page colour instead.
+        int dark = 1, border = 0x00352D2C, caption = 0x00241E1D;   // COLORREF 0x00BBGGRR → #2C2D35, #1D1E24
         DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int));
         DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref border, sizeof(int));
+        DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref caption, sizeof(int));
 
         AppWindow.Resize(new SizeInt32(980, 680));
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Drop.ico");
@@ -86,7 +89,7 @@ public sealed partial class MainWindow : Window
         _ = Session.StartAsync();
     }
 
-    private const int DwmwaUseImmersiveDarkMode = 20, DwmwaBorderColor = 34;
+    private const int DwmwaUseImmersiveDarkMode = 20, DwmwaBorderColor = 34, DwmwaCaptionColor = 35;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
