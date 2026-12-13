@@ -111,3 +111,13 @@ download files; folders arrive zipped.
 - **fetch** `{id, name: path}` → `done{id, name}`, then the file as a normal transfer.
 Paths are resolved and must stay inside an allowed place; hidden/system files and links/junctions are never listed or
 followed. Long folders are cut to fit one record (the reply says so).
+
+## Git
+Sidebar › **Git** lists every repository under your project folders (searched 4 levels deep, skipping node_modules,
+bin, obj, Pods…): branch, commits to pull (↓) and to push (↑), local changes and the last commit.
+- **Fetch all** asks every remote for news; **Pull all** then pulls the repositories that are behind and clean.
+  Pull is always `git pull --ff-only`: no merge commits, local changes are never touched, diverged branches are reported.
+- Per repository (⋯): Pull, Fetch, VS Code, Visual Studio (when there's a .sln/.slnx), Terminal, Explorer, GitHub, Hide.
+- **Fetch every 30 minutes** (optional) notifies you when something can be pulled.
+Uses the installed Git (PATH or Git for Windows); never asks for passwords (`GIT_TERMINAL_PROMPT=0`), and status
+doesn't lock the index (`GIT_OPTIONAL_LOCKS=0`). Settings in `%LOCALAPPDATA%\Grim\git.json`.

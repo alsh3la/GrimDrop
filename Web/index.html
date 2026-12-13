@@ -44,6 +44,10 @@
           <svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-6 6a1.4 1.4 0 0 0 2 2l6-6a4 4 0 0 0 5.4-5.4l-2.5 2.5-2-.5-.5-2z"/></svg>
           <span>Maintenance</span>
         </button>
+        <button class="nav-item" data-page="git">
+          <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 8.2v7.6M18 10.2c0 4-6 3-10.6 6.4"/></svg>
+          <span>Git</span>
+        </button>
         <button class="nav-item" data-page="settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
           <span>Settings</span>
@@ -375,6 +379,68 @@
           <button class="quick-btn" data-tool="optimize"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Optimize drives<small>TRIM for SSDs, defrag for hard drives</small></span></button>
           <button class="quick-btn" data-tool="update"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/></svg><span>Windows Update<small>Check for updates and drivers</small></span></button>
           <button class="quick-btn" data-tool="startup"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg><span>Startup apps<small>Choose what starts with Windows</small></span></button>
+        </div>
+      </section>
+
+      <!-- Git -->
+      <section class="page hidden" id="page-git">
+        <header class="page-head">
+          <h1>Git</h1>
+          <p>Every repository in your project folders: branch, new commits on the remote and local changes. Pull is fast-forward only, so it never creates merges or touches your changes.</p>
+        </header>
+
+        <div class="card boost-hero">
+          <div class="boost-ram">
+            <div class="boost-ram-head"><span class="row-title" id="git-title">Repositories</span><span class="mono" id="git-version"></span></div>
+            <div class="row-sub" id="git-summary">Add a folder with your projects to start.</div>
+          </div>
+          <div class="boost-actions">
+            <button class="btn" id="git-fetch">
+              <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/></svg>
+              <span>Fetch all</span>
+            </button>
+            <button class="btn primary" id="git-pull">
+              <svg viewBox="0 0 24 24"><path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5"/><path d="M5 20h14"/></svg>
+              <span id="git-pull-label">Pull all</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="git-busy" class="boost-busy hidden"><span class="spinner"></span><span id="git-busy-text"></span></div>
+        <div id="git-result" class="boost-result hidden"><span id="git-result-text"></span></div>
+
+        <div class="section-row">
+          <div class="git-filters" id="git-filters">
+            <button class="chip active" data-filter="all">All</button>
+            <button class="chip" data-filter="behind">Can pull</button>
+            <button class="chip" data-filter="dirty">Local changes</button>
+            <button class="chip" data-filter="ahead">Not pushed</button>
+          </div>
+          <input class="search" id="git-search" placeholder="Search" spellcheck="false">
+        </div>
+        <div class="card list" id="git-repos"></div>
+        <div class="card clip-empty hidden" id="git-empty"></div>
+
+        <div class="section-label">Project folders</div>
+        <div class="card">
+          <div class="list" id="git-roots"></div>
+          <div class="row">
+            <div>
+              <div class="row-title">Add a folder</div>
+              <div class="row-sub">Grim looks for repositories up to 4 levels deep (skips node_modules, bin, obj, Pods…).</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn small hidden" id="git-unhide">Show hidden</button>
+              <button class="btn small primary" id="git-add-root">Add folder…</button>
+            </div>
+          </div>
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Fetch every 30 minutes</div>
+              <div class="row-sub">Checks the remotes in the background and notifies you when there's something to pull.</div>
+            </div>
+            <input type="checkbox" class="switch" id="git-auto">
+          </label>
         </div>
       </section>
 

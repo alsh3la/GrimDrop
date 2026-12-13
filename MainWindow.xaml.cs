@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
 
     public DropSession Session { get; }
     public Maintenance Maintenance { get; }
+    public GitDashboard Git { get; }
 
     public MainWindow()
     {
@@ -78,6 +79,8 @@ public sealed partial class MainWindow : Window
         Session.Boost.Notice += (title, text) => Notify(title, text, ShowWindow);
         Maintenance = new Maintenance(DispatcherQueue, () => Session.Boost.ActiveGame is not null);
         Maintenance.Notice += (title, text) => Notify(title, text, ShowWindow);
+        Git = new GitDashboard(DispatcherQueue);
+        Git.Notice += (title, text) => Notify(title, text, ShowWindow);
 
         _bridge = new WebBridge(this, Web, Session);
         Session.InviteRequested = async (name, code) =>
@@ -199,6 +202,15 @@ public sealed partial class MainWindow : Window
         if (file is null) return false;
         Profile.SetCustomPicture(file.Path);
         return true;
+    }
+
+    /// A folder chosen by the user, or null.
+    public async Task<string?> PickAnyFolderAsync()
+    {
+        var picker = new FolderPicker();
+        picker.FileTypeFilter.Add("*");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return (await picker.PickSingleFolderAsync())?.Path;
     }
 
     public async Task PickReceiveFolderAsync()

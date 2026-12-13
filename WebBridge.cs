@@ -51,6 +51,7 @@ public sealed class WebBridge : IDisposable
         _boost = session.Boost;
         _boost.Changed += PushBoost;
         _window.Maintenance.Changed += PushMaintenance;
+        _window.Git.Changed += PushGit;
         _session.PropertyChanged += OnChanged;
         _session.Devices.CollectionChanged += OnCollectionChanged;
         _session.Transfers.CollectionChanged += OnCollectionChanged;
@@ -121,6 +122,7 @@ public sealed class WebBridge : IDisposable
                     PushState();
                     PushBoost();
                     PushMaintenance();
+                    PushGit();
                     await PushProfileAsync();
                     foreach (var t in _session.Transfers) PushThumb(t);
                     break;
@@ -157,6 +159,19 @@ public sealed class WebBridge : IDisposable
                     break;
                 case "profilePick": if (await _window.PickProfilePictureAsync()) await PushProfileAsync(); break;
                 case "profileReset": Profile.ClearCustomPicture(); await PushProfileAsync(); break;
+                case "gitRefresh": await _window.Git.RefreshAsync(); break;
+                case "gitFetchAll": await _window.Git.RefreshAsync(fetch: true); break;
+                case "gitPullAll": await _window.Git.PullAllAsync(); break;
+                case "gitFetch": await _window.Git.FetchAsync(Str(msg, "path")); break;
+                case "gitPull": await _window.Git.PullAsync(Str(msg, "path")); break;
+                case "gitOpen": _window.Git.Open(Str(msg, "path"), Str(msg, "how")); break;
+                case "gitHide": _window.Git.Hide(Str(msg, "path")); break;
+                case "gitUnhide": await _window.Git.UnhideAllAsync(); break;
+                case "gitAuto": _window.Git.SetAutoFetch(msg?["on"]?.GetValue<bool>() ?? false); break;
+                case "gitRemoveRoot": await _window.Git.RemoveRootAsync(Str(msg, "path")); break;
+                case "gitAddRoot":
+                    if (await _window.PickAnyFolderAsync() is { } gitRoot) await _window.Git.AddRootAsync(gitRoot);
+                    break;
                 case "mtScan": await _window.Maintenance.ScanAsync(); break;
                 case "mtClean":
                     var cleanIds = msg?["ids"]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? [];
@@ -357,6 +372,31 @@ public sealed class WebBridge : IDisposable
         Post(new { type = "profile", name, picture, custom = Profile.HasCustomPicture });
     }
 
+    private void PushGit()
+    {
+        if (!_ready) return;
+        var g = _window.Git;
+        Post(new
+        {
+            type = "git",
+            busy = g.Busy,
+            result = g.Result,
+            gitVersion = g.GitVersion,
+            gitMissing = g.GitMissing,
+            checkedAt = g.CheckedAt?.ToString("t"),
+            autoFetch = g.AutoFetch,
+            hidden = g.HiddenCount,
+            roots = g.Roots,
+            repos = g.Repos.Select(r => new
+            {
+                path = r.Path, name = r.Name, branch = r.Branch, upstream = r.Upstream,
+                ahead = r.Ahead, behind = r.Behind, changed = r.Changed, untracked = r.Untracked, conflicts = r.Conflicts,
+                lastCommit = r.LastCommit, lastWhen = r.LastWhen, web = r.WebUrl is not null, sln = r.Solution is not null,
+                error = r.Error, busy = r.Busy, note = r.Note,
+            }),
+        });
+    }
+
     private void PushMaintenance()
     {
         if (!_ready) return;
@@ -434,6 +474,7 @@ public sealed class WebBridge : IDisposable
         _statsTimer.Stop();
         _boost.Changed -= PushBoost;
         _window.Maintenance.Changed -= PushMaintenance;
+        _window.Git.Changed -= PushGit;
         _session.PropertyChanged -= OnChanged;
         _session.Devices.CollectionChanged -= OnCollectionChanged;
         _session.Transfers.CollectionChanged -= OnCollectionChanged;
