@@ -1,4 +1,4 @@
-// Drop web UI. Talks to WebBridge.cs through WebView2:
+// Grim (Drop) web UI. Talks to WebBridge.cs through WebView2:
 //   receive: {type:"state", ...} | {type:"invite", id, name, code}
 //   send:    {cmd:"...", ...}; dropped files via postMessageWithAdditionalObjects.
 "use strict";
@@ -7,7 +7,7 @@ const wv = window.chrome && window.chrome.webview;
 const $ = (id) => document.getElementById(id);
 let state = null;
 
-// Theme: applied before the first state arrives (remembered), then whatever Drop's settings say.
+// Theme: applied before the first state arrives (remembered), then whatever Grim's settings say.
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme === "black" ? "black" : "dark";
   try { localStorage.setItem("theme", theme); } catch {}
@@ -658,7 +658,7 @@ function renderMaint(m) {
   );
 
   $("mt-rp-sub").textContent = m.lastRestorePoint
-    ? `Last one from Drop: ${m.lastRestorePoint}` + (m.restoreAgeDays >= 30 ? " — over a month ago, worth making a new one." : ".")
+    ? `Last one from Grim: ${m.lastRestorePoint}` + (m.restoreAgeDays >= 30 ? " — over a month ago, worth making a new one." : ".")
     : "A snapshot of Windows settings, drivers and programs to go back to if an update or install breaks something. Windows asks for permission.";
   const auto = $("mt-auto");
   if (document.activeElement !== auto) auto.value = String(m.autoDays || 0);
@@ -715,7 +715,7 @@ if (wv) {
 } else {
   // Preview in a normal browser: sample data.
   onMessage({
-    type: "state", device: "RS-GAMING-PC", receiveDir: "C:\\Users\\rs\\Downloads\\Drop", ready: true, error: null,
+    type: "state", device: "RS-GAMING-PC", receiveDir: "C:\\Users\\rs\\Downloads\\Grim", ready: true, error: null,
     devices: [
       { name: "RS iPhone", connected: true, connecting: false, paired: true },
       { name: "RS’s MacBook Pro", connected: false, connecting: true },

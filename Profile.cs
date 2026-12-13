@@ -4,11 +4,11 @@ using Windows.System;
 
 namespace Drop;
 
-/// The account card at the top of the sidebar: the Windows user's name and picture, or a picture chosen in Drop.
+/// The account card at the top of the sidebar: the Windows user's name and picture, or a picture chosen in Grim.
 public static class Profile
 {
     private static string CustomFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Drop", "Avatar");
+        AppPaths.File("Avatar");
 
     private static string? CustomPicture =>
         Directory.Exists(CustomFolder) ? Directory.EnumerateFiles(CustomFolder).FirstOrDefault() : null;
@@ -30,7 +30,7 @@ public static class Profile
         return Environment.UserName;
     }
 
-    /// data: URL of the picture: the one chosen in Drop, else the Windows account picture, else null (initials).
+    /// data: URL of the picture: the one chosen in Grim, else the Windows account picture, else null (initials).
     public static async Task<string?> PictureAsync()
     {
         if (CustomPicture is { } custom) return await Thumbnails.ForFileAsync(custom, 96);

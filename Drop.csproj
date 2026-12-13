@@ -5,9 +5,9 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>Drop</RootNamespace>
-    <AssemblyName>Drop</AssemblyName>
+    <AssemblyName>Grim</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\Drop.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\Grim.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>preview</LangVersion>
@@ -23,8 +23,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="Assets\Drop.ico" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Assets\Drop.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Grim.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Grim.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Web UI (WebView2), served from https://drop.app/ -->
     <Content Include="Web\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
@@ -50,11 +50,11 @@
     <EnableMsixTooling>true</EnableMsixTooling>
   </PropertyGroup>
 
-  <!-- After every Release build: Drop-x64.zip (folder copy) next to the project folder.
-       One-file Drop.exe: right-click the project > Publish (FolderProfile) > Drop-Single-x64\Drop.exe -->
+  <!-- After every Release build: Grim-x64.zip (folder copy) next to the project folder.
+       One-file Grim.exe: right-click the project > Publish (FolderProfile) > publish folder\Grim.exe -->
   <Target Name="ZipRelease" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' And '$(PublishSingleFile)' != 'true'">
-    <ZipDirectory SourceDirectory="$(OutDir)" DestinationFile="$(MSBuildProjectDirectory)\..\Drop-$(Platform).zip" Overwrite="true" />
-    <Message Importance="high" Text="Drop zipped: $(MSBuildProjectDirectory)\..\Drop-$(Platform).zip" />
+    <ZipDirectory SourceDirectory="$(OutDir)" DestinationFile="$(MSBuildProjectDirectory)\..\Grim-$(Platform).zip" Overwrite="true" />
+    <Message Importance="high" Text="Grim zipped: $(MSBuildProjectDirectory)\..\Grim-$(Platform).zip" />
   </Target>
 
 

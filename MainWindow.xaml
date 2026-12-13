@@ -14,7 +14,7 @@
 
         <Grid x:Name="AppTitleBar" Height="36" VerticalAlignment="Top" Background="Transparent">
             <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center" Margin="12,0,140,0">
-                <Image Source="ms-appx:///Assets/Drop.png" Width="22" Height="22" />
+                <Image Source="ms-appx:///Assets/Grim.png" Width="22" Height="22" />
                 <TextBlock Text="Grim" Foreground="#F5F5F7" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
                 <TextBlock x:Name="TitleDevice" Foreground="#92929C" FontSize="12" VerticalAlignment="Center" Margin="2,1,0,0" />
             </StackPanel>

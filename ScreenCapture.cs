@@ -24,7 +24,7 @@ public static class ScreenCapture
         if (w <= 0 || h <= 0) throw new InvalidOperationException("No screen to capture.");
         var pixels = Grab(x, y, w, h);
 
-        var dir = Path.Combine(Path.GetTempPath(), "Drop-Screenshots");
+        var dir = Path.Combine(Path.GetTempPath(), "Grim-Screenshots");
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, $"PC Screenshot {DateTime.Now:yyyy-MM-dd HH.mm.ss}.jpg");
 

@@ -104,10 +104,10 @@ internal sealed class TrayIcon : IDisposable
     private void ShowMenu()
     {
         var menu = CreatePopupMenu();
-        AppendMenu(menu, 0, (UIntPtr)MenuOpen, "Open Drop");
+        AppendMenu(menu, 0, (UIntPtr)MenuOpen, "Open Grim");
         AppendMenu(menu, IsClipboardSyncOn?.Invoke() == true ? 0x8u /* MF_CHECKED */ : 0u, (UIntPtr)MenuClipboard, "Clipboard sync");
         AppendMenu(menu, 0x800 /* MF_SEPARATOR */, UIntPtr.Zero, null);
-        AppendMenu(menu, 0, (UIntPtr)MenuQuit, "Quit Drop");
+        AppendMenu(menu, 0, (UIntPtr)MenuQuit, "Quit Grim");
 
         GetCursorPos(out var point);
         SetForegroundWindow(_hwnd);                         // lets the menu close when clicking elsewhere
