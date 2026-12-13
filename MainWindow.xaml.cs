@@ -109,11 +109,11 @@ public sealed partial class MainWindow : Window
     {
         var black = Session.Theme == "black";
         var hwnd = WindowNative.GetWindowHandle(this);
-        int border = black ? 0x00201C1C : 0x00352D2C;   // COLORREF 0x00BBGGRR → #1C1C20 / #2C2D35
-        int caption = black ? 0x00000000 : 0x00241E1D;  // #000000 / #1D1E24
+        int border = black ? 0x00201C1C : 0x00382A22;   // COLORREF 0x00BBGGRR → #1C1C20 / #222A38
+        int caption = black ? 0x00000000 : 0x001E140F;  // #000000 / #0F141E
         DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref border, sizeof(int));
         DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref caption, sizeof(int));
-        var page = black ? Colors.Black : ColorHelper.FromArgb(255, 0x1D, 0x1E, 0x24);
+        var page = black ? Colors.Black : ColorHelper.FromArgb(255, 0x0F, 0x14, 0x1E);
         Root.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(page);
         Web.DefaultBackgroundColor = page;
     }

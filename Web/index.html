@@ -77,6 +77,52 @@
           <p id="home-sub">Live status, your devices and recent files.</p>
         </header>
 
+        <div class="rig">
+          <svg width="0" height="0" class="defs" aria-hidden="true">
+            <defs>
+              <linearGradient id="grad-brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2f8cff"/><stop offset="1" stop-color="#8a5cff"/></linearGradient>
+              <linearGradient id="grad-warn" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffb020"/><stop offset="1" stop-color="#ff7a1a"/></linearGradient>
+              <linearGradient id="grad-hot" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff6a3d"/><stop offset="1" stop-color="#ff3b5c"/></linearGradient>
+            </defs>
+          </svg>
+          <div class="gauges">
+            <div class="gauge" id="g-gpu">
+              <svg viewBox="0 0 120 120">
+                <path class="g-track" d="M24.6 95.4 A50 50 0 1 1 95.4 95.4"/>
+                <path class="g-fill" id="g-gpu-arc" d="M24.6 95.4 A50 50 0 1 1 95.4 95.4" pathLength="100" stroke-dasharray="0 100"/>
+              </svg>
+              <div class="g-center"><span class="g-value" id="g-gpu-v">–</span><span class="g-unit">%</span></div>
+              <div class="g-label" id="g-gpu-name">GPU</div>
+            </div>
+            <div class="gauge" id="g-temp">
+              <svg viewBox="0 0 120 120">
+                <path class="g-track" d="M24.6 95.4 A50 50 0 1 1 95.4 95.4"/>
+                <path class="g-fill" id="g-temp-arc" d="M24.6 95.4 A50 50 0 1 1 95.4 95.4" pathLength="100" stroke-dasharray="0 100"/>
+              </svg>
+              <div class="g-center"><span class="g-value" id="g-temp-v">–</span><span class="g-unit">°C</span></div>
+              <div class="g-label" id="g-temp-label">GPU temperature</div>
+            </div>
+            <div class="gauge" id="g-cpu">
+              <svg viewBox="0 0 120 120">
+                <path class="g-track" d="M24.6 95.4 A50 50 0 1 1 95.4 95.4"/>
+                <path class="g-fill" id="g-cpu-arc" d="M24.6 95.4 A50 50 0 1 1 95.4 95.4" pathLength="100" stroke-dasharray="0 100"/>
+              </svg>
+              <div class="g-center"><span class="g-value" id="g-cpu-v">–</span><span class="g-unit">%</span></div>
+              <div class="g-label" id="g-cpu-label">CPU</div>
+            </div>
+          </div>
+          <div class="rig-side">
+            <div class="meter"><div class="meter-head"><span>Memory</span><b id="m-ram">–</b></div><div class="bar big"><i id="m-ram-bar"></i></div></div>
+            <div class="meter"><div class="meter-head"><span>Video memory</span><b id="m-vram">–</b></div><div class="bar big"><i id="m-vram-bar"></i></div></div>
+            <div class="rig-facts">
+              <div><span>Power</span><b id="f-power">–</b></div>
+              <div><span>Fan</span><b id="f-fan">–</b></div>
+              <div><span>Up for</span><b id="f-up">–</b></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">Last 2 minutes</div>
         <div class="stat-grid">
           <div class="card stat">
             <div class="stat-head"><span class="stat-label">CPU</span><span class="stat-value" id="st-cpu">–</span></div>

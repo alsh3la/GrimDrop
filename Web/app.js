@@ -56,8 +56,32 @@ function spark(id, values, max, level = "") {
 function push(list, v) { list.push(v); if (list.length > HISTORY) list.shift(); }
 function level(v, warn, hot) { return v >= hot ? "hot" : v >= warn ? "warn" : ""; }
 
+function gaugeSet(id, value, max, lv = "") {
+  const arc = $(`g-${id}-arc`);
+  const pct = value == null ? 0 : Math.max(0, Math.min(value / max, 1)) * 100;
+  arc.setAttribute("stroke-dasharray", `${pct.toFixed(1)} 100`);
+  arc.setAttribute("stroke", lv === "hot" ? "url(#grad-hot)" : lv === "warn" ? "url(#grad-warn)" : "url(#grad-brand)");
+  $(`g-${id}`).className = "gauge" + (lv ? " " + lv : "");
+  $(`g-${id}-v`).textContent = value == null ? "–" : Math.round(value);
+}
+
 function renderStats(st) {
   const gb = (b) => (b / 2 ** 30).toFixed(1);
+  gaugeSet("gpu", st.gpu, 100);
+  gaugeSet("temp", st.gpuTemp, 100, st.gpuTemp == null ? "" : level(st.gpuTemp, 75, 85));
+  gaugeSet("cpu", st.cpu, 100, st.cpu == null ? "" : level(st.cpu, 80, 95));
+  $("g-gpu-name").textContent = (st.gpuName || "GPU").replace(/^NVIDIA (GeForce )?/, "");
+  if (st.ram != null && st.ramTotal) {
+    $("m-ram").textContent = `${gb(st.ram)} / ${gb(st.ramTotal)} GB`;
+    $("m-ram-bar").style.width = (st.ram / st.ramTotal) * 100 + "%";
+  }
+  if (st.vram != null && st.vramTotal) {
+    $("m-vram").textContent = `${gb(st.vram)} / ${gb(st.vramTotal)} GB`;
+    $("m-vram-bar").style.width = (st.vram / st.vramTotal) * 100 + "%";
+  }
+  $("f-power").textContent = st.gpuPower != null ? `${Math.round(st.gpuPower)} W` : "–";
+  $("f-fan").textContent = st.fan != null ? `${Math.round(st.fan)}%` : "–";
+  $("f-up").textContent = st.uptime ? duration(st.uptime) : "–";
   if (st.cpu != null) {
     push(hist.cpu, st.cpu);
     $("st-cpu").textContent = Math.round(st.cpu) + "%";

@@ -1,44 +1,51 @@
-/* Drop — dark UI in the style of Reims-Go (tokens adapted from its dark theme, Apache-2.0). */
+/* Grim — gaming-companion skin. Fonts: Barlow / Barlow Condensed (SIL OFL, Web/fonts). */
+@font-face { font-family: "Barlow"; font-weight: 400; src: url("fonts/barlow-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 500; src: url("fonts/barlow-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; src: url("fonts/barlow-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 500; src: url("fonts/barlow-condensed-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; src: url("fonts/barlow-condensed-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; src: url("fonts/barlow-condensed-latin-700-normal.woff2") format("woff2"); }
 :root {
   color-scheme: dark;
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Barlow", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Barlow Condensed", "Bahnschrift", "Segoe UI Variable Display", sans-serif;
   --font-mono: "Cascadia Mono", Consolas, monospace;
 
-  --surface-sidebar: #17181d;
-  --surface-canvas: #1d1e24;
-  --surface-1: #23242b;
-  --surface-card: #2a2b34;
-  --surface-raised: #2a2b34;      /* menus, dialogs, select lists */
+  --surface-sidebar: #0a0e16;
+  --surface-canvas: #0f141e;
+  --surface-1: #182030;
+  --surface-card: #141b28;
+  --surface-raised: #1d2636;      /* menus, dialogs, select lists */
+  --grad: linear-gradient(120deg, #2f8cff, #8a5cff);
   --surface-input: rgba(0, 0, 0, 0.28);
   --surface-hover: rgba(255, 255, 255, 0.068);
   --surface-active: rgba(255, 255, 255, 0.11);
-  --border: rgba(255, 255, 255, 0.085);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  --border: rgba(150, 175, 230, 0.10);
+  --border-strong: rgba(150, 175, 230, 0.2);
   --highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.18);
   --shadow-overlay: 0 20px 48px rgba(0, 0, 0, 0.54), 0 0 0 1px rgba(255, 255, 255, 0.09);
   --scrim: rgba(0, 0, 0, 0.58);
 
-  --text: #f5f5f7;
-  --text-2: #c2c2ca;
-  --text-3: #92929c;
+  --text: #eef2fb;
+  --text-2: #b4bed2;
+  --text-3: #7b869c;
 
-  --accent: #0a84ff;
-  --accent-hover: #2492ff;
-  --accent-soft: rgba(10, 132, 255, 0.2);
-  --accent-soft-text: #64b0ff;
+  --accent: #3b82ff;
+  --accent-hover: #5a96ff;
+  --accent-soft: rgba(59, 130, 255, 0.16);
+  --accent-soft-text: #8db4ff;
   --ok: #30d158;
   --busy: #ffd60a;
   --danger: #ff453a;
   --danger-soft: rgba(255, 69, 58, 0.15);
   --danger-text: #ff8b83;
-  --track: rgba(255, 255, 255, 0.14);
+  --track: rgba(150, 175, 230, 0.13);
 
   --r-sm: 6px;
   --r-md: 8px;
-  --r-lg: 12px;
-  --r-xl: 16px;
+  --r-lg: 14px;
+  --r-xl: 18px;
 }
 
 /* Black theme: pure black canvas for OLED screens. */
@@ -538,3 +545,107 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .repo-actions .icon-btn svg { width: 16px; height: 16px; }
 .root-row { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
 .root-row .mono { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+
+
+/* ===== Gaming skin overrides ===== */
+body { font-size: 13.5px; letter-spacing: .005em; }
+.sidebar { background: linear-gradient(180deg, #0c111b, #080b12); border-right-color: rgba(150, 175, 230, 0.08); }
+.nav-item { position: relative; height: 38px; font: 600 15.5px/1 var(--font-display); letter-spacing: .02em; color: var(--text-3); }
+.nav-item svg { width: 19px; height: 19px; }
+.nav-item:hover { color: var(--text); background: rgba(150, 175, 230, 0.06); }
+.nav-item.active {
+  color: #fff;
+  background: linear-gradient(90deg, rgba(59, 130, 255, 0.22), rgba(138, 92, 255, 0.06) 70%, transparent);
+}
+.nav-item.active::before {
+  content: ""; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0;
+  background: var(--grad); box-shadow: 0 0 12px rgba(59, 130, 255, 0.8);
+}
+.nav-item.active svg { color: #8db4ff; filter: drop-shadow(0 0 6px rgba(59, 130, 255, 0.6)); }
+.side-label { font: 600 13px/1 var(--font-display); letter-spacing: .04em; text-transform: none; color: var(--text-3); }
+
+.main {
+  background:
+    radial-gradient(900px 380px at 85% -120px, rgba(138, 92, 255, 0.12), transparent 70%),
+    radial-gradient(700px 300px at 10% -140px, rgba(47, 140, 255, 0.12), transparent 70%),
+    var(--surface-canvas);
+}
+.page-head h1 { font: 700 34px/1.05 var(--font-display); letter-spacing: .01em; }
+.page-head p { font-size: 14px; max-width: 64ch; }
+.section-label { font: 600 16px/1.2 var(--font-display); letter-spacing: .02em; text-transform: none; color: var(--text-2); }
+
+.card {
+  background: linear-gradient(180deg, rgba(150, 175, 230, 0.045), transparent 40%), var(--surface-card);
+  border-color: rgba(150, 175, 230, 0.10);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.btn { font: 600 14.5px/1 var(--font-display); letter-spacing: .03em; border-radius: 9px; }
+.btn.small { font-size: 13.5px; }
+.btn.primary {
+  background: var(--grad); border: 0;
+  box-shadow: 0 6px 18px rgba(59, 130, 255, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+}
+.btn.primary:hover { filter: brightness(1.12); background: var(--grad); }
+.bar > i { background: var(--grad); }
+.bar.big { height: 8px; }
+.switch:checked { background: var(--grad); }
+.row-title, .app-name, .repo-name { font-family: var(--font-sans); font-weight: 600; }
+.mono, .t-pct, .app-mem { font-family: var(--font-display); font-weight: 600; letter-spacing: .03em; font-size: 14px; }
+
+/* Home: the rig panel */
+.rig {
+  display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 22px; align-items: center;
+  padding: 22px 24px; margin-bottom: 22px; border-radius: 22px; position: relative; overflow: hidden;
+  background:
+    radial-gradient(420px 220px at 18% 0%, rgba(47, 140, 255, 0.18), transparent 70%),
+    radial-gradient(420px 240px at 70% 110%, rgba(138, 92, 255, 0.16), transparent 70%),
+    #111827;
+  border: 1px solid rgba(120, 150, 255, 0.22);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+}
+.rig .defs { position: absolute; width: 0; height: 0; }
+.gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gauge { position: relative; text-align: center; }
+.gauge svg { width: 100%; height: auto; max-width: 150px; display: block; margin: 0 auto; overflow: visible; stroke: none; }
+.g-track, .g-fill { fill: none; stroke-width: 9; stroke-linecap: round; }
+.g-track { stroke: rgba(150, 175, 230, 0.12); }
+.g-fill { stroke: url(#grad-brand); filter: drop-shadow(0 0 6px rgba(59, 130, 255, 0.55)); transition: stroke-dasharray .6s cubic-bezier(.3, .7, .3, 1); }
+.gauge.warn .g-fill { filter: drop-shadow(0 0 6px rgba(255, 160, 30, 0.55)); }
+.gauge.hot .g-fill { filter: drop-shadow(0 0 7px rgba(255, 70, 80, 0.65)); }
+.g-center { position: absolute; left: 0; right: 0; top: 34%; display: flex; justify-content: center; align-items: baseline; gap: 2px; }
+.g-value { font: 700 38px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.g-unit { font: 600 15px/1 var(--font-display); color: var(--text-3); }
+.gauge.warn .g-value { color: #ffc35a; } .gauge.hot .g-value { color: #ff7b86; }
+.g-label { margin-top: -6px; font: 600 15px/1.2 var(--font-display); letter-spacing: .03em; color: var(--text-2); }
+.rig-side { display: flex; flex-direction: column; gap: 16px; }
+.meter-head { display: flex; justify-content: space-between; align-items: baseline; font: 600 15px/1 var(--font-display); color: var(--text-2); }
+.meter-head b { color: var(--text); font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+.rig-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 4px; border-top: 1px solid rgba(150, 175, 230, 0.12); }
+.rig-facts div { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; }
+.rig-facts span { font-size: 12px; color: var(--text-3); }
+.rig-facts b { font: 700 20px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.stat { padding: 12px 14px 10px; }
+.stat-value { font: 700 22px/1 var(--font-display); }
+.spark { height: 30px; }
+.spark .line { stroke: #39c8ff; }
+.spark .area { fill: rgba(57, 200, 255, 0.10); }
+
+/* Hero panels on Game Boost / Maintenance / Git */
+.boost-hero {
+  border-radius: 20px; border-color: rgba(120, 150, 255, 0.2);
+  background:
+    radial-gradient(500px 200px at 0% 0%, rgba(47, 140, 255, 0.14), transparent 70%),
+    radial-gradient(400px 200px at 100% 100%, rgba(138, 92, 255, 0.12), transparent 70%),
+    #111827;
+}
+.boost-ram-head .row-title { font: 700 22px/1 var(--font-display); letter-spacing: .01em; }
+.badge, .chip { font-family: var(--font-display); font-size: 13px; letter-spacing: .02em; }
+.chip.active { background: var(--grad); color: #fff; box-shadow: 0 4px 14px rgba(59, 130, 255, 0.3); }
+.repo-name { font-size: 15px; }
+.account { background: linear-gradient(135deg, rgba(47, 140, 255, 0.14), rgba(138, 92, 255, 0.10)); border-color: rgba(120, 150, 255, 0.22); }
+.account-name { font: 700 17px/1.1 var(--font-display); letter-spacing: .02em; }
+.avatar { background: var(--grad); }
+.statusbar { background: #080b12; }
+
+@media (prefers-reduced-motion: reduce) { .g-fill { transition: none; } }
