@@ -102,3 +102,12 @@ Files in use are skipped, links/junctions are never followed, only folder conten
 for that point and put back. Buttons open System Restore and System Protection.
 **Automatic cleaning**: weekly / every 2 weeks / monthly, for the ticked safe items, while Drop runs and not while a game
 is detected by Game Boost. **Windows tools**: Disk Cleanup, Storage Sense, Optimize drives, Windows Update, Startup apps.
+
+## Browsing this PC from Grim
+Settings › **Files** › *Let paired devices browse files* (off by default). Grim on iPhone can then open Desktop, Downloads,
+Documents, Pictures, Videos, Music and the received-files folder (plus every drive with *Include every drive*) and
+download files; folders arrive zipped.
+- **list** `{id, name: path}` → `done{id, path, entries:[{n, d, s, m, p?}], text?}`; `name` empty = the allowed places.
+- **fetch** `{id, name: path}` → `done{id, name}`, then the file as a normal transfer.
+Paths are resolved and must stay inside an allowed place; hidden/system files and links/junctions are never listed or
+followed. Long folders are cut to fit one record (the reply says so).

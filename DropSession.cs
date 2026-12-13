@@ -65,6 +65,8 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         TempAlert = settings.TempAlert;
         Notifications = settings.Notifications;
         Theme = settings.Theme is "black" ? "black" : "dark";
+        AllowFiles = settings.AllowFiles;
+        FilesEverywhere = settings.FilesEverywhere;
         if (settings.ReceiveDirectory is { Length: > 0 } dir && Directory.Exists(dir)) ReceiveDirectory = dir;
         Boost = new GameBoost(ui);
         _alertTimer = new Timer(OnAlertTick, null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(10));
@@ -99,6 +101,17 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     public partial string Theme { get; set; }
 
     partial void OnThemeChanged(string value) => SaveSettings();
+
+    /// Paired devices may browse and download this PC's files (user folders, or every drive with FilesEverywhere).
+    [ObservableProperty]
+    public partial bool AllowFiles { get; set; }
+
+    partial void OnAllowFilesChanged(bool value) => SaveSettings();
+
+    [ObservableProperty]
+    public partial bool FilesEverywhere { get; set; }
+
+    partial void OnFilesEverywhereChanged(bool value) => SaveSettings();
 
     /// Text copied here or received from devices, newest first. Pinned entries stay; others are capped at 20.
     public ObservableCollection<ClipEntry> ClipHistory { get; } = new();
@@ -543,6 +556,63 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         await link.SendAsync(FrameKind.Done, new WireHeader { Id = id, Text = result });
     }
 
+    // MARK: Browsing this PC's files
+
+    private string? FilesRefusal(DropLink link) =>
+        !IsTrusted(link) ? "Pair this device with “Always Allow” first."
+        : !AllowFiles ? $"File access is off on {DeviceName}. Turn it on in Grim › Settings."
+        : null;
+
+    private async Task HandleListAsync(DropLink link, WireHeader h)
+    {
+        if (h.Id is not { } id) return;
+        if (FilesRefusal(link) is { } refusal)
+        {
+            await link.SendAsync(FrameKind.Failed, new WireHeader { Id = id, Reason = refusal });
+            return;
+        }
+        try
+        {
+            var roots = PcFiles.Roots(FilesEverywhere, ReceiveDirectory);
+            if (string.IsNullOrEmpty(h.Name))
+            {
+                await link.SendAsync(FrameKind.Done, new WireHeader { Id = id, Path = "", Entries = roots });
+                return;
+            }
+            if (PcFiles.Resolve(h.Name, roots) is not { } folder || !Directory.Exists(folder))
+            {
+                await link.SendAsync(FrameKind.Failed, new WireHeader { Id = id, Reason = "That folder isn't available." });
+                return;
+            }
+            var (entries, note) = await Task.Run(() => PcFiles.List(folder));
+            await link.SendAsync(FrameKind.Done, new WireHeader { Id = id, Path = folder, Entries = entries, Text = note });
+        }
+        catch (Exception ex)
+        {
+            await link.SendAsync(FrameKind.Failed, new WireHeader { Id = id, Reason = ex.Message });
+        }
+    }
+
+    private async Task HandleFetchAsync(DropLink link, string peer, WireHeader h)
+    {
+        if (h.Id is not { } id) return;
+        var refusal = FilesRefusal(link);
+        string? path = null;
+        if (refusal is null)
+        {
+            path = PcFiles.Resolve(h.Name, PcFiles.Roots(FilesEverywhere, ReceiveDirectory));
+            if (path is null || !(File.Exists(path) || Directory.Exists(path))) refusal = "That file isn't available.";
+        }
+        if (refusal is not null)
+        {
+            await link.SendAsync(FrameKind.Failed, new WireHeader { Id = id, Reason = refusal });
+            return;
+        }
+        await link.SendAsync(FrameKind.Done, new WireHeader { Id = id, Name = System.IO.Path.GetFileName(path) });
+        var target = path!;
+        _ui.TryEnqueue(() => _ = SendPathAsync(target, [peer]));     // folders are zipped first
+    }
+
     /// Every 10 s: if the GPU is at or above the alert temperature, tell paired devices (at most every 10 min).
     private void OnAlertTick(object? _)
     {
@@ -923,6 +993,14 @@ public sealed partial class DropSession : ObservableObject, IDisposable
                         await HandleBoostAsync(link, message.Header);
                         break;
 
+                    case FrameKind.List:
+                        await HandleListAsync(link, message.Header);
+                        break;
+
+                    case FrameKind.Fetch:
+                        await HandleFetchAsync(link, peer, message.Header);
+                        break;
+
                     case FrameKind.Ready or FrameKind.Reject or FrameKind.Done or FrameKind.Failed:
                         if (message.Header.Id is { } replyId) link.Deliver(replyId, message.Kind, message.Header);
                         break;
@@ -1079,6 +1157,8 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         public int TempAlert { get; set; } = 85;
         public bool Notifications { get; set; } = true;
         public string? Theme { get; set; }
+        public bool AllowFiles { get; set; }
+        public bool FilesEverywhere { get; set; }
         public string? ReceiveDirectory { get; set; }
     }
 
@@ -1097,7 +1177,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new Settings
             {
                 ClipboardSync = ClipboardSync, AllowPowerControl = AllowPowerControl,
-                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications, Theme = Theme,
+                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications, Theme = Theme, AllowFiles = AllowFiles, FilesEverywhere = FilesEverywhere,
                 ReceiveDirectory = ReceiveDirectory == DefaultReceiveDirectory ? null : ReceiveDirectory,
             }));
         }
