@@ -65,6 +65,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         TempAlert = settings.TempAlert;
         Notifications = settings.Notifications;
         if (settings.ReceiveDirectory is { Length: > 0 } dir && Directory.Exists(dir)) ReceiveDirectory = dir;
+        Boost = new GameBoost(ui);
         _alertTimer = new Timer(OnAlertTick, null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(10));
 
         Devices.CollectionChanged += (_, _) => Refresh();
@@ -94,6 +95,9 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
     /// Text copied here or received from devices, newest first. Pinned entries stay; others are capped at 20.
     public ObservableCollection<ClipEntry> ClipHistory { get; } = new();
+
+    /// Game Boost (also reachable from paired devices with Power control on).
+    public GameBoost Boost { get; }
     public ObservableCollection<DropPeer> Devices { get; } = new();
     public ObservableCollection<DropTransfer> Transfers { get; } = new();
 
@@ -499,6 +503,39 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         });
     }
 
+    private async Task HandleBoostAsync(DropLink link, WireHeader h)
+    {
+        if (h.Id is not { } id) return;
+        string? refusal =
+            !IsTrusted(link) ? "Pair this device with “Always Allow” first."
+            : !AllowPowerControl ? $"Power control is off on {DeviceName}. Turn it on in Drop › Settings."
+            : h.Name is not ("boost" or "reopen") ? $"Unknown Game Boost command “{h.Name}”."
+            : null;
+        if (refusal is not null)
+        {
+            await link.SendAsync(FrameKind.Failed, new WireHeader { Id = id, Reason = refusal });
+            return;
+        }
+
+        string result;
+        try
+        {
+            result = await OnUiAsync(async () =>
+            {
+                if (h.Name == "boost") return await Boost.BoostNowAsync();
+                var count = Boost.Closed.Count(c => c.CanReopen);
+                await Boost.ReopenAsync();
+                return Boost.Result ?? (count == 0 ? "Nothing to reopen." : "Done.");
+            });
+        }
+        catch (Exception ex)
+        {
+            await link.SendAsync(FrameKind.Failed, new WireHeader { Id = id, Reason = ex.Message });
+            return;
+        }
+        await link.SendAsync(FrameKind.Done, new WireHeader { Id = id, Text = result });
+    }
+
     /// Every 10 s: if the GPU is at or above the alert temperature, tell paired devices (at most every 10 min).
     private void OnAlertTick(object? _)
     {
@@ -873,6 +910,10 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
                     case FrameKind.Shot:
                         await HandleShotAsync(link, peer, message.Header);
+                        break;
+
+                    case FrameKind.Boost:
+                        await HandleBoostAsync(link, message.Header);
                         break;
 
                     case FrameKind.Ready or FrameKind.Reject or FrameKind.Done or FrameKind.Failed:

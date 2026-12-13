@@ -38,7 +38,7 @@ public sealed class ClosedApp
 /// Scans running apps, closes the ones that aren't needed while gaming, and reopens them afterwards.
 /// Only apps in the signed-in user's session are touched. Windows, services, security software,
 /// drivers and hardware utilities, anti-cheat and remote-access tools are never closed.
-public sealed class GameBoost
+public sealed partial class GameBoost
 {
     private readonly DispatcherQueue _ui;
     private readonly string _closedFile;
@@ -52,6 +52,7 @@ public sealed class GameBoost
         _closedFile = System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Drop", "gameboost.json");
         Closed = LoadClosed();
+        StartAuto();
     }
 
     public event Action? Changed;
@@ -230,6 +231,7 @@ public sealed class GameBoost
         if (Busy is not null || ids.Count == 0) return;
         var chosen = Apps.Where(a => ids.Contains(a.Id) && a.Kind != BoostKind.Kept).ToList();
         if (chosen.Count == 0) return;
+        if (HighPerformance && !force) await EnterHighPerformanceAsync();
         Set(() => { Busy = force ? "Force closing…" : "Closing apps…"; Result = null; });
 
         var (ramBefore, _) = Ram();
@@ -346,7 +348,9 @@ public sealed class GameBoost
 
     public async Task ReopenAsync()
     {
-        if (Busy is not null || Closed.Count == 0) return;
+        if (Busy is not null) return;
+        await RestorePowerPlanAsync();
+        if (Closed.Count == 0) return;
         Set(() => { Busy = "Reopening apps…"; Result = null; });
         var opened = 0;
         var skipped = new List<string>();

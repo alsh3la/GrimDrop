@@ -436,3 +436,13 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 }
 .quick-btn:hover { background: var(--surface-hover); }
 .quick-btn svg { color: var(--accent-soft-text); }
+
+.boost-playing {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 10px 14px;
+  border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-soft-text); font-weight: 540;
+}
+.section-row .add-game { margin-bottom: 8px; max-width: 280px; }
+.game-row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+.game-row + .game-row { border-top: 1px solid var(--border); }
+.game-row .app-body { flex: 1; min-width: 0; }
+.app-tag.playing { color: var(--accent-soft-text); border-color: transparent; background: var(--accent-soft); }

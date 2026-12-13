@@ -1,0 +1,309 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Drop;
+
+/// A game Game Boost knows: found running full screen, or added by hand.
+public sealed class GameProfile
+{
+    public required string Path { get; init; }
+    public required string Name { get; set; }
+    /// App ids (executable paths, lower case) to close for this game. null = the recommended apps.
+    public List<string>? Close { get; set; }
+}
+
+/// Auto mode, per-game lists and the power plan.
+public sealed partial class GameBoost
+{
+    private sealed class BoostSettings
+    {
+        public bool AutoBoost { get; set; }
+        public bool AutoReopen { get; set; } = true;
+        public bool HighPerformance { get; set; } = true;
+        public List<GameProfile> Games { get; set; } = [];
+        /// The plan to go back to after playing (null = nothing to restore).
+        public string? SavedPowerPlan { get; set; }
+    }
+
+    private BoostSettings _settings = new();
+    private string _settingsFile = "";
+    private Timer? _watch;
+    private int _ticking;
+    private int? _gamePid;
+
+    /// Raised on the UI thread for things worth a notification (title, text).
+    public event Action<string, string>? Notice;
+
+    public bool AutoBoost
+    {
+        get => _settings.AutoBoost;
+        set { _settings.AutoBoost = value; SaveSettings(); Set(() => { }); }
+    }
+
+    public bool AutoReopen
+    {
+        get => _settings.AutoReopen;
+        set { _settings.AutoReopen = value; SaveSettings(); Set(() => { }); }
+    }
+
+    public bool HighPerformance
+    {
+        get => _settings.HighPerformance;
+        set { _settings.HighPerformance = value; SaveSettings(); Set(() => { }); }
+    }
+
+    public IReadOnlyList<GameProfile> Games => _settings.Games;
+    public string? ActiveGame { get; private set; }
+    public string? ActiveGamePath { get; private set; }
+    public bool PowerPlanSwitched => _settings.SavedPowerPlan is not null;
+    public string? PowerNote { get; private set; }
+
+    private void StartAuto()
+    {
+        _settingsFile = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Drop", "gameboost-settings.json");
+        try { _settings = JsonSerializer.Deserialize<BoostSettings>(File.ReadAllText(_settingsFile)) ?? new(); }
+        catch { _settings = new(); }
+        _watch = new Timer(OnWatchTick, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(4));
+    }
+
+    private void SaveSettings()
+    {
+        try
+        {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_settingsFile)!);
+            File.WriteAllText(_settingsFile, JsonSerializer.Serialize(_settings));
+        }
+        catch { }
+    }
+
+    // MARK: Games
+
+    public GameProfile AddGame(string path)
+    {
+        var existing = _settings.Games.FirstOrDefault(g => string.Equals(g.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null) return existing;
+        var game = new GameProfile { Path = path, Name = Describe(path).Name };
+        _settings.Games.Add(game);
+        SaveSettings();
+        Set(() => { });
+        return game;
+    }
+
+    /// Adds an app from the last scan as a game.
+    public void AddGameFromScan(string id)
+    {
+        if (Apps.FirstOrDefault(a => a.Id == id) is { } app) AddGame(app.Path);
+    }
+
+    public void RemoveGame(string path)
+    {
+        _settings.Games.RemoveAll(g => string.Equals(g.Path, path, StringComparison.OrdinalIgnoreCase));
+        SaveSettings();
+        Set(() => { });
+    }
+
+    /// null = close the recommended apps for this game.
+    public void SetGameApps(string path, List<string>? ids)
+    {
+        if (_settings.Games.FirstOrDefault(g => string.Equals(g.Path, path, StringComparison.OrdinalIgnoreCase)) is not { } game) return;
+        game.Close = ids?.Where(id => !string.Equals(id, path, StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
+        SaveSettings();
+        Set(() => { });
+    }
+
+    // MARK: Boost now (button, iPhone, auto mode)
+
+    /// Scans, then closes the running game's list (or the recommended apps) and switches the power plan.
+    public async Task<string> BoostNowAsync()
+    {
+        if (Busy is not null) return "Game Boost is busy, try again in a moment.";
+        await ScanAsync();
+        var game = ActiveGamePath is { } p
+            ? _settings.Games.FirstOrDefault(g => string.Equals(g.Path, p, StringComparison.OrdinalIgnoreCase))
+            : null;
+        var ids = (game?.Close is { } list
+                ? Apps.Where(a => list.Contains(a.Id) && a.Kind != BoostKind.Kept)
+                : Apps.Where(a => a.Kind == BoostKind.Recommended))
+            .Where(a => !string.Equals(a.Path, ActiveGamePath, StringComparison.OrdinalIgnoreCase))
+            .Select(a => a.Id)
+            .ToList();
+        if (HighPerformance) await EnterHighPerformanceAsync();
+        if (ids.Count == 0)
+        {
+            Set(() => Result = "Nothing to close." + (PowerPlanSwitched ? " High performance power plan is on." : ""));
+            return Result!;
+        }
+        await CloseAsync(ids, force: false);
+        return Result ?? "Done.";
+    }
+
+    // MARK: Auto mode
+
+    /// Every 4 s: is a game in front (one in the list, or a full-screen app from a game folder)? Has it quit?
+    private void OnWatchTick(object? _)
+    {
+        if (Interlocked.Exchange(ref _ticking, 1) == 1) return;
+        try
+        {
+            if (_gamePid is int pid)
+            {
+                if (!IsRunning(pid)) _ui.TryEnqueue(() => _ = GameEndedAsync());
+                return;
+            }
+            if (Foreground() is not { } fg) return;
+            var known = _settings.Games.Any(g => string.Equals(g.Path, fg.Path, StringComparison.OrdinalIgnoreCase));
+            if (!known && !(fg.FullScreen && LooksLikeGame(fg.Path))) return;
+            _ui.TryEnqueue(() => _ = GameStartedAsync(fg.Pid, fg.Path));
+        }
+        catch { }
+        finally { Volatile.Write(ref _ticking, 0); }
+    }
+
+    private async Task GameStartedAsync(int pid, string path)
+    {
+        if (_gamePid is not null) return;
+        _gamePid = pid;
+        var game = AddGame(path);
+        Set(() => { ActiveGame = game.Name; ActiveGamePath = game.Path; });
+        if (!AutoBoost) return;
+        var result = await BoostNowAsync();
+        Notice?.Invoke($"Game Boost · {game.Name}", result);
+    }
+
+    private async Task GameEndedAsync()
+    {
+        if (_gamePid is null) return;
+        _gamePid = null;
+        var name = ActiveGame;
+        Set(() => { ActiveGame = null; ActiveGamePath = null; });
+        if (!AutoBoost) return;
+        if (AutoReopen && Closed.Count > 0)
+        {
+            await ReopenAsync();
+            Notice?.Invoke("Game Boost", $"{name} closed. {Result}");
+        }
+        else if (PowerPlanSwitched)
+        {
+            await RestorePowerPlanAsync();
+            Notice?.Invoke("Game Boost", $"{name} closed. Power plan restored.");
+        }
+    }
+
+    private static readonly string[] GameFolders =
+    [
+        "\\steamapps\\common\\", "\\epic games\\", "\\riot games\\", "\\xboxgames\\", "\\rockstar games\\",
+        "\\ea games\\", "\\electronic arts\\", "\\ubisoft game launcher\\games\\", "\\gog galaxy\\games\\",
+        "\\gog games\\", "\\call of duty\\", "\\battle.net\\games\\", "\\games\\", "\\windowsapps\\microsoft.minecraft",
+    ];
+
+    private static bool LooksLikeGame(string path)
+    {
+        var id = path.ToLowerInvariant();
+        if (id.StartsWith(Windir) || id == Self) return false;
+        if (!GameFolders.Any(id.Contains)) return false;
+        var (kind, category, _) = Classify(id, null);
+        return kind != BoostKind.Kept && category != "Game launcher";
+    }
+
+    private static bool IsRunning(int pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            return !p.HasExited;
+        }
+        catch { return false; }
+    }
+
+    private static (int Pid, string Path, bool FullScreen)? Foreground()
+    {
+        var hwnd = GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return null;
+        GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == 0 || pid == Environment.ProcessId) return null;
+        if (ImagePath((int)pid) is not { } path) return null;
+
+        var full = false;
+        if (GetWindowRect(hwnd, out var r))
+        {
+            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            if (GetMonitorInfo(MonitorFromWindow(hwnd, 2), ref info))
+            {
+                var m = info.Monitor;
+                full = r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom;
+            }
+        }
+        return ((int)pid, path, full);
+    }
+
+    // MARK: Power plan
+
+    private const string HighPerformanceGuid = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+    private const string UltimateGuid = "e9a42b02-d5df-448d-aa00-03f14749eb61";
+
+    private async Task EnterHighPerformanceAsync()
+    {
+        if (PowerPlanSwitched) return;
+        var note = await Task.Run(() =>
+        {
+            var current = ActivePlan();
+            if (current is null) return "Couldn't read the power plan.";
+            if (current is HighPerformanceGuid or UltimateGuid) return "Already on a high performance power plan.";
+            if (!Powercfg("/setactive SCHEME_MIN", out _)) return "This PC has no High performance power plan.";
+            _settings.SavedPowerPlan = current;
+            SaveSettings();
+            return "High performance power plan on until you reopen your apps.";
+        });
+        Set(() => PowerNote = note);
+    }
+
+    public async Task RestorePowerPlanAsync()
+    {
+        if (_settings.SavedPowerPlan is not { } saved) return;
+        var ok = await Task.Run(() => Powercfg($"/setactive {saved}", out _));
+        _settings.SavedPowerPlan = null;
+        SaveSettings();
+        Set(() => PowerNote = ok ? "Power plan restored." : "Couldn't restore the power plan; pick it in Control Panel › Power Options.");
+    }
+
+    private static string? ActivePlan()
+    {
+        if (!Powercfg("/getactivescheme", out var output)) return null;
+        var m = Regex.Match(output, "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+        return m.Success ? m.Value.ToLowerInvariant() : null;
+    }
+
+    private static bool Powercfg(string args, out string output)
+    {
+        output = "";
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("powercfg.exe", args)
+            {
+                CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+            });
+            if (p is null) return false;
+            output = p.StandardOutput.ReadToEnd();
+            if (!p.WaitForExit(5000)) return false;
+            return p.ExitCode == 0;
+        }
+        catch { return false; }
+    }
+
+    // MARK: Win32
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo { public int Size; public Rect Monitor; public Rect Work; public uint Flags; }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+}

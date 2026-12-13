@@ -13,6 +13,7 @@ namespace Drop;
 //   clip{id, text, ts} → done: clipboard text.
 //   power{id, name} → done/failed (paired + allowed only); info{name, macs, bcast}: sent by the PC on connect.
 //   stats{id} → done{id, stats}; shot{id} → done{id, name} then the JPEG as a normal file; alert{name, text}: PC → device.
+//   boost{id, name: boost|reopen} → done{id, text}: Game Boost from a paired device.
 
 public enum FrameKind : byte
 {
@@ -26,6 +27,7 @@ public enum FrameKind : byte
     Stats = 15,         // {id} → done{id, stats}. Paired devices only.
     Shot = 16,          // {id} → done{id, name}, then the screenshot as a file. Paired + allowed only.
     Alert = 17,         // PC → paired devices: {name: title, text: body}. No reply.
+    Boost = 18,         // {id, name: boost|reopen} → done{id, text: result} / failed. Paired + Power control only.
 }
 
 public sealed class WireHeader
