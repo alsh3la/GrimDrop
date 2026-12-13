@@ -52,6 +52,7 @@ public sealed class WebBridge : IDisposable
         _boost.Changed += PushBoost;
         _window.Maintenance.Changed += PushMaintenance;
         _window.Git.Changed += PushGit;
+        _window.Mic.Changed += PushMic;
         _session.PropertyChanged += OnChanged;
         _session.Devices.CollectionChanged += OnCollectionChanged;
         _session.Transfers.CollectionChanged += OnCollectionChanged;
@@ -123,6 +124,7 @@ public sealed class WebBridge : IDisposable
                     PushBoost();
                     PushMaintenance();
                     PushGit();
+                    PushMic();
                     await PushProfileAsync();
                     foreach (var t in _session.Transfers) PushThumb(t);
                     break;
@@ -159,6 +161,18 @@ public sealed class WebBridge : IDisposable
                     break;
                 case "profilePick": if (await _window.PickProfilePictureAsync()) await PushProfileAsync(); break;
                 case "profileReset": Profile.ClearCustomPicture(); await PushProfileAsync(); break;
+                case "micToggle": _window.Mic.Toggle(); break;
+                case "micRecording": _window.Mic.Pause(msg?["on"]?.GetValue<bool>() ?? false); break;
+                case "micHotkey":
+                    _window.Mic.Pause(false);
+                    _window.Mic.SetHotkey(msg?["mods"]?.GetValue<uint>() ?? 0, msg?["vk"]?.GetValue<uint>() ?? 0, Str(msg, "label"));
+                    break;
+                case "micClearHotkey": _window.Mic.ClearHotkey(); break;
+                case "micSet":
+                    var micValue = msg?["value"];
+                    _window.Mic.Set(Str(msg, "key"), new JsonElementLike(
+                        micValue is JsonValue v && v.TryGetValue<bool>(out var b) && b, micValue?.ToString() ?? ""));
+                    break;
                 case "gitRefresh": await _window.Git.RefreshAsync(); break;
                 case "gitFetchAll": await _window.Git.RefreshAsync(fetch: true); break;
                 case "gitPullAll": await _window.Git.PullAllAsync(); break;
@@ -382,6 +396,18 @@ public sealed class WebBridge : IDisposable
 
     private bool _dragShown;
 
+    private void PushMic()
+    {
+        if (!_ready) return;
+        var m = _window.Mic;
+        var c = m.Settings;
+        Post(new
+        {
+            type = "mic", muted = m.IsMuted, count = m.Count, hotkey = c.Key == 0 ? null : c.Label, error = m.HotkeyError,
+            allMics = c.AllMics, badge = c.Badge, badgePosition = c.BadgePosition, sound = c.Sound,
+        });
+    }
+
     private void PushGit()
     {
         if (!_ready) return;
@@ -485,6 +511,7 @@ public sealed class WebBridge : IDisposable
         _boost.Changed -= PushBoost;
         _window.Maintenance.Changed -= PushMaintenance;
         _window.Git.Changed -= PushGit;
+        _window.Mic.Changed -= PushMic;
         _session.PropertyChanged -= OnChanged;
         _session.Devices.CollectionChanged -= OnCollectionChanged;
         _session.Transfers.CollectionChanged -= OnCollectionChanged;

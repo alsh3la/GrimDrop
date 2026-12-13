@@ -24,6 +24,7 @@ public sealed partial class MainWindow : Window
     public DropSession Session { get; }
     public Maintenance Maintenance { get; }
     public GitDashboard Git { get; }
+    public Microphone Mic { get; }
 
     public MainWindow()
     {
@@ -65,6 +66,9 @@ public sealed partial class MainWindow : Window
         _tray.OpenRequested += ShowWindow;
         _tray.ToggleClipboardRequested += () => Session.ClipboardSync = !Session.ClipboardSync;
         _tray.QuitRequested += Quit;
+        Mic = new Microphone(DispatcherQueue, WindowNative.GetWindowHandle(this));
+        _tray.ToggleMicRequested += Mic.Toggle;
+        _tray.IsMicMuted = () => Mic.IsMuted;
         _tray.IsClipboardSyncOn = () => Session.ClipboardSync;
         AppWindow.Closing += (sender, args) =>
         {
@@ -93,6 +97,7 @@ public sealed partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            Mic.Dispose();
             _tray.Dispose();
             _bridge.Dispose();
             Session.Dispose();

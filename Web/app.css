@@ -670,3 +670,15 @@ body { font-size: 13.5px; letter-spacing: .005em; }
 :root[data-theme="black"] .nav-item.active {
   background: linear-gradient(90deg, rgba(59, 130, 255, 0.18), transparent 75%);
 }
+
+/* Microphone */
+.hotkey {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 7px;
+  font: 600 14px/1 var(--font-display); letter-spacing: .04em; color: var(--text);
+  background: var(--surface-1); border: 1px solid var(--border-strong); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+.hotkey.recording { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); color: var(--accent-soft-text); }
+.hotkey.none { color: var(--text-3); }
+.btn.mic-muted { background: linear-gradient(120deg, #ff4d5e, #d92d48); border: 0; color: #fff; }
+.quick-btn.muted svg { color: #ff6b78; }
+.quick-btn.muted { color: #ff8b95; }

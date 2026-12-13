@@ -163,6 +163,10 @@
                 <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
                 <span>Game Boost</span>
               </button>
+              <button class="quick-btn" id="q-mic">
+                <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                <span id="q-mic-label">Mute microphone</span>
+              </button>
               <button class="quick-btn" id="q-folder">
                 <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
                 <span>Received files</span>
@@ -541,6 +545,53 @@
               <div class="row-sub" id="last-power"></div>
             </div>
           </div>
+        </div>
+
+        <div class="section-label">Microphone</div>
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="row-title" id="mic-state">Microphone</div>
+              <div class="row-sub">Mutes the microphone for every app (Discord, games, browser) — the same mute as Windows' sound settings.</div>
+            </div>
+            <button class="btn small" id="mic-toggle">Mute</button>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-title">Shortcut</div>
+              <div class="row-sub" id="mic-hotkey-sub">Works everywhere, even in games. Click Change, then press the keys you want.</div>
+            </div>
+            <div class="btn-row">
+              <kbd class="hotkey" id="mic-hotkey">Ctrl + Alt + M</kbd>
+              <button class="btn small" id="mic-change">Change</button>
+              <button class="btn small" id="mic-clear">Remove</button>
+            </div>
+          </div>
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Show a badge while muted</div>
+              <div class="row-sub">A small red “Mic muted” badge on the screen you're using. Exclusive full-screen games draw over it.</div>
+            </div>
+            <input type="checkbox" class="switch" data-mic="badge">
+          </label>
+          <div class="row">
+            <div><div class="row-title">Badge position</div></div>
+            <select class="select" id="mic-position">
+              <option value="top">Top</option>
+              <option value="top-left">Top left</option>
+              <option value="top-right">Top right</option>
+              <option value="bottom-left">Bottom left</option>
+              <option value="bottom-right">Bottom right</option>
+            </select>
+          </div>
+          <label class="row switch-row">
+            <div><div class="row-title">Play a sound</div><div class="row-sub">A short low tone when muting, high when unmuting.</div></div>
+            <input type="checkbox" class="switch" data-mic="sound">
+          </label>
+          <label class="row switch-row">
+            <div><div class="row-title">All microphones</div><div class="row-sub">Off: only the default communications microphone.</div></div>
+            <input type="checkbox" class="switch" data-mic="allMics">
+          </label>
         </div>
 
         <div class="section-label">Appearance</div>
