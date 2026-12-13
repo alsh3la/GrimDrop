@@ -14,6 +14,7 @@ namespace Drop;
 //   power{id, name} → done/failed (paired + allowed only); info{name, macs, bcast}: sent by the PC on connect.
 //   stats{id} → done{id, stats}; shot{id} → done{id, name} then the JPEG as a normal file; alert{name, text}: PC → device.
 //   boost{id, name: boost|reopen} → done{id, text}: Game Boost from a paired device.
+//   list{id, name: path} → done{id, path, entries}; fetch{id, name: path} → done{id} + the file: browsing the PC's files.
 
 public enum FrameKind : byte
 {
@@ -27,6 +28,8 @@ public enum FrameKind : byte
     Stats = 15,         // {id} → done{id, stats}. Paired devices only.
     Shot = 16,          // {id} → done{id, name}, then the screenshot as a file. Paired + allowed only.
     Alert = 17,         // PC → paired devices: {name: title, text: body}. No reply.
+    List = 19,          // {id, name: folder path, "" = the allowed places} → done{id, path, entries, text?} / failed.
+    Fetch = 20,         // {id, name: path} → done{id}, then the file (folders zipped) as a normal transfer.
     Boost = 18,         // {id, name: boost|reopen} → done{id, text: result} / failed. Paired + Power control only.
 }
 
@@ -45,6 +48,8 @@ public sealed class WireHeader
     [JsonPropertyName("macs")] public List<string>? Macs { get; set; }  // "AA:BB:CC:DD:EE:FF"
     [JsonPropertyName("bcast")] public string? Bcast { get; set; }      // subnet broadcast, e.g. 192.168.1.255
     [JsonPropertyName("stats")] public PcStats? Stats { get; set; }
+    [JsonPropertyName("path")] public string? Path { get; set; }               // list reply: the folder shown
+    [JsonPropertyName("entries")] public List<FsEntry>? Entries { get; set; }  // list reply
 }
 
 public readonly record struct DropMessage(FrameKind Kind, WireHeader Header, ReadOnlyMemory<byte> Data);

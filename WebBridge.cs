@@ -236,6 +236,8 @@ public sealed class WebBridge : IDisposable
                         case "allowShots": _session.AllowScreenshots = on; break;
                         case "startWithWindows": _window.StartWithWindows = on; break;
                         case "notifications": _session.Notifications = on; break;
+                        case "allowFiles": _session.AllowFiles = on; break;
+                        case "filesEverywhere": _session.FilesEverywhere = on; break;
                     }
                     Schedule();
                     break;
@@ -325,6 +327,8 @@ public sealed class WebBridge : IDisposable
             lastClip = s.HasLastClip ? new { text = s.LastClipText, caption = s.LastClipCaption } : null,
             allowPower = s.AllowPowerControl,
             allowShots = s.AllowScreenshots,
+            allowFiles = s.AllowFiles,
+            filesEverywhere = s.FilesEverywhere,
             tempAlert = s.TempAlert,
             lastPower = s.LastPowerCommand,
             startWithWindows = _window.StartWithWindows,
