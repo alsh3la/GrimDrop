@@ -28,3 +28,12 @@ Your Wi-Fi network profile must also be set to **Private**, or Bonjour won't be 
 - **Records:** `[len u32][AES-256-GCM ciphertext][tag]`. The nonce is `0000‖counter u64`. The plaintext is `[kind][JSON]` or `[5][bytes]`.
 - **Flow:** accept/decline → offer → ready/reject (free-space check) → data… → end{sha256} → done/failed. Each side sends a ping every 5 s and drops the connection after 20 s of silence.
 - **Pairing:** the first connection shows the same code on both devices. "Always Allow" pins the other device's identity key in `%LOCALAPPDATA%\Drop\paired.json`. This PC's own key is in `identity.bin`, protected with DPAPI.
+
+## Power control (v2 extension)
+- **power** `{id, name}` with `name` = `shutdown` | `restart` | `sleep` | `lock` | `cancel` → `done` or `failed{reason}`.
+  Accepted only from devices paired with **Always Allow**, and only when **Power control** is on in Drop (off by default).
+  Shutdown/restart wait 10 s (`cancel` or `shutdown /a` stops them).
+- **info** `{name, macs, bcast}`: sent by the PC to paired devices right after connecting, so they can send a
+  Wake-on-LAN magic packet later (MACs of the active wired/Wi-Fi adapters, wired first, plus the subnet broadcast).
+- Older Drop versions ignore both kinds.
+
