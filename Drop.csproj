@@ -54,7 +54,7 @@
   </PropertyGroup>
 
   <!-- After every Release build: Grim-x64.zip (folder copy) next to the project folder.
-       One-file Grim.exe: right-click the project > Publish (FolderProfile) > publish folder\Grim.exe -->
+       One-file Grim.exe: right-click the project > Publish > Grim-Single-x64 > ..\Grim-Single-x64\Grim.exe -->
   <Target Name="ZipRelease" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' And '$(PublishSingleFile)' != 'true'">
     <ZipDirectory SourceDirectory="$(OutDir)" DestinationFile="$(MSBuildProjectDirectory)\..\Grim-$(Platform).zip" Overwrite="true" />
     <Message Importance="high" Text="Grim zipped: $(MSBuildProjectDirectory)\..\Grim-$(Platform).zip" />
