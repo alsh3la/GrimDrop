@@ -23,6 +23,8 @@ public sealed partial class GameBoost
         public bool AutoReopen { get; set; } = true;
         public bool HighPerformance { get; set; } = true;
         public List<GameProfile> Games { get; set; } = [];
+        /// Apps you said aren't games (executable paths), so Grim doesn't ask again.
+        public List<string> NotGames { get; set; } = [];
         /// The plan to go back to after playing (null = nothing to restore).
         public string? SavedPowerPlan { get; set; }
         public bool HighPriority { get; set; } = true;
@@ -85,6 +87,29 @@ public sealed partial class GameBoost
     public event Action<string?>? DisplayPresetRequested;
 
     public IReadOnlyList<GameProfile> Games => _settings.Games;
+
+    /// An app in front that has used the GPU heavily for about 30 s and isn't known: "Is this a game?"
+    public (int Pid, string Path, string Name)? Candidate { get; private set; }
+    private string? _heavyPath;
+    private int _heavyTicks;
+
+    /// Answer to the "Is this a game?" question.
+    public void AnswerCandidate(bool isGame)
+    {
+        if (Candidate is not { } c) return;
+        Candidate = null;
+        if (isGame)
+        {
+            AddGame(c.Path);
+            if (IsRunning(c.Pid)) _ = GameStartedAsync(c.Pid, c.Path);
+        }
+        else
+        {
+            _settings.NotGames.Add(c.Path);
+            SaveSettings();
+        }
+        Set(() => { });
+    }
     public string? ActiveGame { get; private set; }
     public string? ActiveGamePath { get; private set; }
     public bool PowerPlanSwitched => _settings.SavedPowerPlan is not null;
@@ -185,8 +210,12 @@ public sealed partial class GameBoost
             }
             if (Foreground() is not { } fg) return;
             var known = _settings.Games.Any(g => string.Equals(g.Path, fg.Path, StringComparison.OrdinalIgnoreCase));
-            if (!known && !(fg.FullScreen && LooksLikeGame(fg.Path))) return;
-            _ui.TryEnqueue(() => _ = GameStartedAsync(fg.Pid, fg.Path));
+            if (known || (fg.FullScreen && LooksLikeGame(fg.Path)))
+            {
+                _ui.TryEnqueue(() => _ = GameStartedAsync(fg.Pid, fg.Path));
+                return;
+            }
+            WatchGpu(fg.Pid, fg.Path);
         }
         catch { }
         finally { Volatile.Write(ref _ticking, 0); }
@@ -224,6 +253,32 @@ public sealed partial class GameBoost
             Notice?.Invoke("Game Boost", $"{name} closed. Power plan restored.");
         }
     }
+
+    /// A game outside the usual folders (or windowed): the app in front keeps the GPU busy (40%+ for ~30 s).
+    private void WatchGpu(int pid, string path)
+    {
+        var id = path.ToLowerInvariant();
+        if (Candidate is not null || id.StartsWith(Windir) || id == Self
+            || _settings.NotGames.Contains(path, StringComparer.OrdinalIgnoreCase))
+        { _heavyTicks = 0; return; }
+        var (kind, category, _) = Classify(id, null);
+        if (kind == BoostKind.Kept || category is "Browser" or "Game launcher" or "Work app" or "Chat" or "Music") { _heavyTicks = 0; return; }
+
+        var use = SystemMonitor.GpuUseByProcess().GetValueOrDefault(pid);
+        if (use < 40 || _heavyPath != path) { _heavyPath = path; _heavyTicks = use >= 40 ? 1 : 0; return; }
+        if (++_heavyTicks < 8) return;                                    // 8 × 4 s
+        _heavyTicks = 0;
+        var name = Describe(path).Name;
+        _ui.TryEnqueue(() =>
+        {
+            Candidate = (pid, path, name);
+            Set(() => { });
+            CandidateFound?.Invoke(name);
+        });
+    }
+
+    /// Raised on the UI thread with the app's name when Grim wants to ask "Is this a game?".
+    public event Action<string>? CandidateFound;
 
     private static readonly string[] GameFolders =
     [

@@ -222,6 +222,14 @@ public sealed class WebBridge : IDisposable
                 case "gitPullAll": await _window.Git.PullAllAsync(); break;
                 case "gitFetch": await _window.Git.FetchAsync(Str(msg, "path")); break;
                 case "gitPull": await _window.Git.PullAsync(Str(msg, "path")); break;
+                case "gitPush": await _window.Git.PushAsync(Str(msg, "path")); break;
+                case "gitStashPull": await _window.Git.StashPullAsync(Str(msg, "path")); break;
+                case "gitFiles":
+                    var gitPath = Str(msg, "path");
+                    var files = await _window.Git.FilesAsync(gitPath);
+                    Post(new { type = "gitFiles", path = gitPath, files = files.Select(f => new { code = f.Code, path = f.Path }) });
+                    break;
+                case "gbCandidate": _boost.AnswerCandidate(msg?["game"]?.GetValue<bool>() ?? false); break;
                 case "gitOpen": _window.Git.Open(Str(msg, "path"), Str(msg, "how")); break;
                 case "gitHide": _window.Git.Hide(Str(msg, "path")); break;
                 case "gitUnhide": await _window.Git.UnhideAllAsync(); break;
@@ -570,6 +578,7 @@ public sealed class WebBridge : IDisposable
             highPriority = _boost.HighPriority,
             keepCores = _boost.KeepCoresAwake,
             gamePreset = _boost.GamePreset,
+            candidate = _boost.Candidate?.Name,
             planSwitched = _boost.PowerPlanSwitched,
             powerNote = _boost.PowerNote,
             activeGame = _boost.ActiveGame,
@@ -578,6 +587,7 @@ public sealed class WebBridge : IDisposable
                 path = g.Path,
                 name = g.Name,
                 close = g.Close?.Count,
+                ids = g.Close,
                 playing = string.Equals(g.Path, _boost.ActiveGamePath, StringComparison.OrdinalIgnoreCase),
             }),
         });

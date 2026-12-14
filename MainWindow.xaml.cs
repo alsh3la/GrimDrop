@@ -77,6 +77,8 @@ public sealed partial class MainWindow : Window
         _tray.KeepAwakeRequested += () => { if (Awake.IsOn) Awake.Stop(); else Awake.ForMinutes(60); };
         _tray.IsAwake = () => Awake.IsOn;
         Session.Boost.DisplayPresetRequested += preset => _ = Displays.GamePresetAsync(preset);
+        Session.Boost.CandidateFound += name =>
+            Notify("Is this a game?", $"{name} is keeping the GPU busy. Open Grim › Game Boost to add it as a game.", ShowWindow);
         Grab = new TextGrab(DispatcherQueue, WindowNative.GetWindowHandle(this));
         Grab.Notice += (title, text) => Notify(title, text, ShowWindow);
         Grab.HideWindow = async hide =>
