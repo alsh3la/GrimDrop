@@ -811,3 +811,14 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px 
 .repo-file b { width: 22px; flex: none; font-weight: 600; color: #ffb340; }
 .repo-file b.new { color: var(--ok); } .repo-file b.del { color: var(--danger-text); }
 .repo-file span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Leftovers */
+.lf-intro { padding: 12px 16px 4px; }
+.lf-row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; cursor: pointer; }
+.lf-row + .lf-row { border-top: 1px solid var(--border); }
+.lf-row:hover { background: var(--surface-hover); }
+.lf-row input { flex: none; width: 16px; height: 16px; accent-color: var(--accent); }
+.lf-row .app-body { flex: 1; min-width: 0; }
+.lf-row .app-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lf-row .app-tag { margin-left: 6px; }
+#lf-status { margin-top: 10px; }

@@ -1296,6 +1296,7 @@ let mtScanClick = 0;
 
 function renderMaint(m) {
   maint = m;
+  renderLeftovers(m);
   if (!mtChecked) mtChecked = new Set(m.selected || []);
   const items = m.items || [];
   const ticked = items.filter((i) => mtChecked.has(i.id) && !i.blocked);
@@ -1344,6 +1345,47 @@ function renderMaint(m) {
 }
 
 $("mt-scan").onclick = () => send("mtScan");
+
+// Leftovers of removed programs
+const lfChecked = new Set();
+function renderLeftovers(m) {
+  const list = m.leftovers || [];
+  [...lfChecked].forEach((p) => { if (!list.some((l) => l.path === p)) lfChecked.delete(p); });
+  $("lf-list").innerHTML = list.map((l) => `<label class="lf-row" title="${esc(l.path)}">
+      <input type="checkbox" data-path="${esc(l.path)}"${lfChecked.has(l.path) ? " checked" : ""}>
+      <span class="app-body">
+        <div class="app-name">${esc(l.name)}${l.admin ? '<span class="app-tag" title="Windows asks for permission to move this one">Admin</span>' : ""}</div>
+        <div class="app-sub">${esc(l.where)} · last used ${esc(l.lastUsed)}</div>
+      </span>
+      <span class="app-mem">${size2(l.size)}</span>
+      <button class="icon-btn" data-open="${esc(l.path)}" title="Show in Explorer">${icons.folder}</button>
+    </label>`).join("");
+  const chosen = list.filter((l) => lfChecked.has(l.path));
+  $("lf-actions").classList.toggle("hidden", list.length === 0);
+  $("lf-summary").textContent = chosen.length
+    ? `${chosen.length} selected · ${size2(chosen.reduce((n, l) => n + l.size, 0))}`
+    : `${list.length} found · ${size2(list.reduce((n, l) => n + l.size, 0))}`;
+  $("lf-recycle").disabled = !!m.busy || chosen.length === 0;
+  $("lf-scan").disabled = !!m.busy;
+  $("lf-scan").textContent = m.leftoversScanned ? "Scan again" : "Find leftovers";
+  $("lf-status").classList.toggle("hidden", !m.leftoverStatus);
+  $("lf-status-text").textContent = m.leftoverStatus || "";
+}
+$("lf-scan").onclick = () => send("lfScan");
+$("lf-list").addEventListener("click", (e) => {
+  const open = e.target.closest("[data-open]");
+  if (open) { e.preventDefault(); send("lfOpen", { path: open.dataset.open }); }
+});
+$("lf-list").addEventListener("change", (e) => {
+  const c = e.target.closest("input[data-path]");
+  if (!c) return;
+  if (c.checked) lfChecked.add(c.dataset.path); else lfChecked.delete(c.dataset.path);
+  if (maint) renderLeftovers(maint);
+});
+$("lf-recycle").onclick = () => {
+  const paths = [...lfChecked];
+  if (paths.length && confirm(`Move ${paths.length} folder${paths.length > 1 ? "s" : ""} to the Recycle Bin?`)) send("lfRecycle", { paths });
+};
 $("mt-clean").onclick = () => {
   const ids = (maint?.items || []).filter((i) => mtChecked.has(i.id) && !i.blocked).map((i) => i.id);
   if (ids.includes("recycle") && !confirm("Empty the Recycle Bin? This can't be undone.")) return;
@@ -1475,7 +1517,12 @@ if (wv) {
   onMessage({
     type: "maint", busy: null, result: "Freed 3.4 GB.", scanned: "9:58 PM", autoDays: 7, lastRun: "13 Dec, 9:58 PM",
     lastRestorePoint: "13 Dec 2026, 10:01 PM", restoreAgeDays: 0, freedTotal: 3.4 * 2 ** 30,
-    selected: ["temp", "crash", "browser-chrome", "browser-edge", "discord", "dns"],
+    selected: ["temp", "crash", "browser-chrome", "browser-edge", "discord", "dns"], leftoversScanned: true,
+    leftovers: [
+      { path: "C:\\Users\\rs\\AppData\\Roaming\\Overwolf", name: "Overwolf", where: "AppData › Roaming", size: 812e6, admin: false, lastUsed: "3 Mar 2026" },
+      { path: "C:\\ProgramData\\Avast Software", name: "Avast Software", where: "ProgramData", size: 1.4e9, admin: true, lastUsed: "17 Jan 2026" },
+      { path: "C:\\Users\\rs\\AppData\\Local\\Spotify", name: "Spotify", where: "AppData › Local", size: 2.2e9, admin: false, lastUsed: "2 Sep 2026" },
+    ],
     items: [
       { id: "temp", name: "Temporary files", description: "Your temp folder, and Windows' temp folder where allowed. Files from the last 24 hours stay (installers may still use them).", safe: true, size: 2.1 * 2 ** 30, files: 4120, hasSize: true },
       { id: "crash", name: "Crash dumps and error reports", description: "Saved app crash dumps and Windows Error Reporting files.", safe: true, size: 380 * 2 ** 20, hasSize: true },

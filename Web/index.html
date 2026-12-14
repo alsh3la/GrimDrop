@@ -491,6 +491,20 @@
 
         <div class="card list" id="mt-items"></div>
 
+        <div class="section-row">
+          <div class="section-label">Leftovers from removed programs</div>
+          <button class="btn small" id="lf-scan">Find leftovers</button>
+        </div>
+        <div class="card">
+          <div class="row-sub lf-intro">Folders in AppData, ProgramData and Program Files that match no installed program and haven't been used for 30 days. Grim can't be certain what a folder is, so nothing is ticked: check each one. Everything goes to the Recycle Bin, so you can restore it.</div>
+          <div class="list" id="lf-list"></div>
+          <div class="row hidden" id="lf-actions">
+            <div class="row-sub" id="lf-summary"></div>
+            <button class="btn small primary" id="lf-recycle" disabled>Move to Recycle Bin</button>
+          </div>
+        </div>
+        <div id="lf-status" class="boost-result hidden"><span id="lf-status-text"></span></div>
+
         <div class="section-label">Restore point</div>
         <div class="card">
           <div class="row">

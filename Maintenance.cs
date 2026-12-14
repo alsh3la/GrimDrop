@@ -68,6 +68,50 @@ public sealed class Maintenance
     public event Action<string, string>? Notice;
 
     public IReadOnlyList<CleanItem> Items { get; }
+
+    // MARK: Leftovers of removed programs
+
+    public IReadOnlyList<Leftover> LeftoverList { get; private set; } = [];
+    public string? LeftoverStatus { get; private set; }
+    public bool LeftoversScanned { get; private set; }
+
+    public async Task ScanLeftoversAsync()
+    {
+        if (Busy is not null) return;
+        Set(() => { Busy = "Looking for leftovers…"; LeftoverStatus = null; });
+        try
+        {
+            var found = await Task.Run(Leftovers.Scan);
+            Set(() =>
+            {
+                LeftoverList = found;
+                LeftoversScanned = true;
+                LeftoverStatus = found.Count == 0 ? "No leftovers found." : null;
+            });
+        }
+        catch (Exception ex) { Set(() => LeftoverStatus = ex.Message); }
+        finally { Set(() => Busy = null); }
+    }
+
+    public async Task RecycleLeftoversAsync(IReadOnlyCollection<string> paths)
+    {
+        var chosen = LeftoverList.Where(l => paths.Contains(l.Path)).ToList();
+        if (Busy is not null || chosen.Count == 0) return;
+        Set(() => Busy = chosen.Any(c => c.NeedsAdmin) ? "Moving to the Recycle Bin… (accept the Windows prompt)" : "Moving to the Recycle Bin…");
+        try
+        {
+            var (deleted, failed) = await Leftovers.RecycleAsync(chosen);
+            var freed = chosen.Where(c => !Directory.Exists(c.Path)).Sum(c => c.Size);
+            Set(() =>
+            {
+                LeftoverList = LeftoverList.Where(l => Directory.Exists(l.Path)).ToList();
+                LeftoverStatus = $"Moved {deleted} folder{(deleted == 1 ? "" : "s")} ({Size(freed)}) to the Recycle Bin."
+                    + (failed.Count > 0 ? $" Couldn't move: {string.Join(", ", failed)} (in use or protected)." : "")
+                    + " Empty the Recycle Bin to free the space, or restore from it if something was still needed.";
+            });
+        }
+        finally { Set(() => Busy = null); }
+    }
     public string? Busy { get; private set; }
     public string? Result { get; private set; }
     public DateTime? ScannedAt { get; private set; }
