@@ -866,15 +866,18 @@ function renderDisplays(d) {
     box.innerHTML = `<div class="p-empty">${esc(d.status || "Looking for monitors…")}</div>`;
     return;
   }
+  const note = list.some((m) => m.software)
+    ? `<div class="row-sub disp-note">${esc(d.status || "“Software” monitors have no DDC/CI: Grim dims the picture, not the backlight. Some full-screen games reset it.")}</div>` : (d.status ? `<div class="row-sub disp-note">${esc(d.status)}</div>` : "");
   // Don't redraw a slider the user is dragging.
   if (box.contains(document.activeElement) && document.activeElement.type === "range") return;
   box.innerHTML = list.map((m) => `<div class="disp" data-id="${esc(m.id)}">
       <div class="disp-head"><span class="disp-name">${esc(m.name)}${m.primary ? " · main" : ""}</span>
+        ${m.software ? '<span class="app-tag" title="This monitor has no DDC/CI, so Grim dims the picture instead of the backlight.">Software</span>' : ""}
         ${m.input >= 0 ? `<select class="select" data-what="input">${(d.inputs || []).map((i) => `<option value="${i.code}"${i.code === m.input ? " selected" : ""}>${esc(i.name)}</option>`).join("")}${(d.inputs || []).some((i) => i.code === m.input) ? "" : `<option value="${m.input}" selected>Input ${m.input}</option>`}</select>` : ""}
       </div>
       ${m.brightness >= 0 ? `<div class="slider-row">${sunIcon}<input type="range" min="0" max="100" value="${m.brightness}" data-what="brightness" aria-label="Brightness"><b>${m.brightness}</b></div>` : ""}
       ${m.contrast >= 0 ? `<div class="slider-row">${contrastIcon}<input type="range" min="0" max="100" value="${m.contrast}" data-what="contrast" aria-label="Contrast"><b>${m.contrast}</b></div>` : ""}
-    </div>`).join("");
+    </div>`).join("") + note;
 }
 
 $("displays").addEventListener("input", (e) => {

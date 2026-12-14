@@ -12,6 +12,8 @@ public sealed class DisplayInfo
     public int Contrast { get; set; } = -1;
     public int Input { get; set; } = -1;                       // VCP 0x60 value, -1 = unknown
     public bool Primary { get; init; }
+    /// No DDC/CI: brightness is done by dimming the picture (gamma), not the monitor's backlight.
+    public bool Software { get; init; }
 }
 
 /// Brightness, contrast and input of external monitors over DDC/CI (the monitor's own settings, like its buttons),
@@ -25,6 +27,9 @@ public sealed class Displays
 
     public sealed class Presets
     {
+        /// Software brightness per display device ("\\.\DISPLAY1"), 100 = untouched.
+        public Dictionary<string, int> Software { get; set; } = new();
+
         public Dictionary<string, PresetValues> Values { get; set; } = new()
         {
             ["night"] = new() { Brightness = 15, Contrast = 45 },
@@ -61,8 +66,11 @@ public sealed class Displays
         await _gate.WaitAsync();
         try
         {
-            List = await Task.Run(Read);
-            Status = List.Count == 0 ? "No monitor answered. Turn on DDC/CI in the monitor's own menu (often under System or Other)." : null;
+            List = await Task.Run(() => Read(_presets.Software));
+            Status = List.Count == 0 ? "No monitor found." : null;
+            // Software dimming doesn't survive a restart or a display change; put it back.
+            foreach (var d in List.Where(d => d.Software && d.Brightness < 100))
+                await Task.Run(() => ApplyGamma(Device(d.Id), d.Brightness));
         }
         catch (Exception ex) { Status = ex.Message; }
         finally { _gate.Release(); }
@@ -74,6 +82,17 @@ public sealed class Displays
         await _gate.WaitAsync();
         try
         {
+            if (List.FirstOrDefault(x => x.Id == id) is { Software: true } soft)
+            {
+                if (what != "brightness") return;
+                var applied = await Task.Run(() => ApplyGamma(Device(id), value));
+                soft.Brightness = applied;
+                _presets.Software[Device(id)] = applied;
+                SavePresets();
+                Status = applied != value ? $"Windows limits software dimming on {soft.Name} to {applied}%." : null;
+                Changed?.Invoke();
+                return;
+            }
             await Task.Run(() => WithMonitor(id, handle =>
             {
                 var ok = what switch
@@ -114,8 +133,39 @@ public sealed class Displays
     {
         if (List.FirstOrDefault(d => d.Brightness >= 0) is not { } d) return;
         _presets.Values[name] = new PresetValues { Brightness = d.Brightness, Contrast = Math.Max(0, d.Contrast) };
-        try { File.WriteAllText(_file, JsonSerializer.Serialize(_presets)); } catch { }
+        SavePresets();
         Changed?.Invoke();
+    }
+
+    private void SavePresets()
+    {
+        try { File.WriteAllText(_file, JsonSerializer.Serialize(_presets)); } catch { }
+    }
+
+    private static string Device(string id) => id[..id.LastIndexOf('#')];
+
+    /// Dims the whole picture of one display through its gamma ramp (works on any monitor and on laptops).
+    /// Windows refuses ramps far from normal, so the level is raised until it's accepted; returns the level used.
+    private static int ApplyGamma(string device, int level)
+    {
+        level = Math.Clamp(level, 10, 100);
+        var dc = CreateDC("DISPLAY", device, null, IntPtr.Zero);
+        if (dc == IntPtr.Zero) return 100;
+        try
+        {
+            for (var l = level; l <= 100; l += 5)
+            {
+                var ramp = new ushort[3 * 256];
+                for (var i = 0; i < 256; i++)
+                {
+                    var v = (ushort)Math.Min(65535, i * 257 * l / 100);
+                    ramp[i] = ramp[256 + i] = ramp[512 + i] = v;
+                }
+                if (SetDeviceGammaRamp(dc, ramp)) return l;
+            }
+            return 100;
+        }
+        finally { DeleteDC(dc); }
     }
 
     /// Game started: remember the current values and apply the preset. null: put them back.
@@ -140,14 +190,29 @@ public sealed class Displays
 
     // MARK: DDC/CI
 
-    private static List<DisplayInfo> Read()
+    private static List<DisplayInfo> Read(Dictionary<string, int> software)
     {
         var result = new List<DisplayInfo>();
         foreach (var (monitor, device, primary) in Monitors())
         {
-            if (!GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, out var count) || count == 0) continue;
+            var before = result.Count;
+            ReadDdc(monitor, device, primary, result);
+            if (result.Count == before)
+                result.Add(new DisplayInfo
+                {
+                    Id = $"{device}#0", Name = Friendly(device, ""), Primary = primary, Software = true,
+                    Brightness = software.GetValueOrDefault(device, 100),
+                });
+        }
+        return result;
+    }
+
+    private static void ReadDdc(IntPtr monitor, string device, bool primary, List<DisplayInfo> result)
+    {
+        {
+            if (!GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, out var count) || count == 0) return;
             var physical = new PhysicalMonitor[count];
-            if (!GetPhysicalMonitorsFromHMONITOR(monitor, count, physical)) continue;
+            if (!GetPhysicalMonitorsFromHMONITOR(monitor, count, physical)) return;
             try
             {
                 for (var i = 0; i < count; i++)
@@ -167,7 +232,6 @@ public sealed class Displays
             }
             finally { DestroyPhysicalMonitors(count, physical); }
         }
-        return result;
     }
 
     private static void WithMonitor(string id, Action<IntPtr> work)
@@ -254,4 +318,7 @@ public sealed class Displays
     [DllImport("dxva2.dll")] private static extern bool SetMonitorContrast(IntPtr monitor, uint value);
     [DllImport("dxva2.dll")] private static extern bool GetVCPFeatureAndVCPFeatureReply(IntPtr monitor, byte code, IntPtr type, out uint current, out uint max);
     [DllImport("dxva2.dll")] private static extern bool SetVCPFeature(IntPtr monitor, byte code, uint value);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr CreateDC(string driver, string device, string? output, IntPtr init);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern bool SetDeviceGammaRamp(IntPtr dc, ushort[] ramp);
 }
