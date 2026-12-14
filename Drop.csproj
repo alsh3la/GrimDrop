@@ -55,6 +55,13 @@
     <EnableMsixTooling>true</EnableMsixTooling>
   </PropertyGroup>
 
+  <!-- The Windows App SDK writes obj\...\Manifests\app.manifest once and then skips it while it looks up to date.
+       A one-file publish needs a different manifest (DLLs load from the unpack folder: loadFrom=%MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY%),
+       so reusing the normal build's manifest made the one-file Grim.exe crash at start (0x8007007E). Rebuild it every time. -->
+  <Target Name="GrimFreshWinAppSDKManifest" BeforeTargets="CreateWinRTRegistration" Condition="'$(WindowsAppSDKSelfContained)' == 'true'">
+    <Delete Files="$(ApplicationManifest)" Condition="Exists('$(ApplicationManifest)') And $([System.String]::Copy('$(ApplicationManifest)').Contains('Manifests'))" />
+  </Target>
+
   <!-- After every Release build: Grim-x64.zip (folder copy) next to the project folder.
        One-file Grim.exe: right-click the project > Publish > Grim-Single-x64 > ..\Grim-Single-x64\Grim.exe -->
   <Target Name="ZipRelease" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' And '$(PublishSingleFile)' != 'true'">
