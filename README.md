@@ -154,3 +154,13 @@ iPhone/Mac: clip, info, alert). Grim on iPhone/Mac hides PC buttons the PC doesn
 - **Ctrl+1…7** pages, **Ctrl+O** send files, **Ctrl+,** settings.
 - **Setup guide** opens on first start (and from Settings › General): connect the iPhone, choose what devices may do,
   add a projects folder, see the shortcuts.
+
+## Game priority, keep awake, displays
+- **Game Boost › Automatic**: *Give the game high priority* (High priority class for the game in front; refused
+  quietly by some anti-cheat games), *Keep all CPU cores awake* (core parking off on the active plan while boosted,
+  old value saved and put back on Reopen), *Display while playing* (a Displays preset, old values restored after).
+- **Home › Keep awake**: 30 min / 1 h / 3 h, until transfers finish (1 min after the last one), while an app runs
+  (e.g. the VM), or until turned off; optional screen on. `SetThreadExecutionState`, released if Grim quits. Also in
+  the tray menu and Ctrl+K.
+- **Home › Displays**: brightness, contrast and input of external monitors over DDC/CI (dxva2), with Night / Day /
+  Game presets. Turn on DDC/CI in the monitor's own menu if a monitor doesn't show up.

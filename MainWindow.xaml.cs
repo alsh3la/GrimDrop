@@ -26,6 +26,8 @@ public sealed partial class MainWindow : Window
     public GitDashboard Git { get; }
     public Microphone Mic { get; }
     public TextGrab Grab { get; }
+    public Awake Awake { get; }
+    public Displays Displays { get; } = new();
 
     public MainWindow()
     {
@@ -70,6 +72,11 @@ public sealed partial class MainWindow : Window
         Mic = new Microphone(DispatcherQueue, WindowNative.GetWindowHandle(this));
         _tray.ToggleMicRequested += Mic.Toggle;
         _tray.IsMicMuted = () => Mic.IsMuted;
+        Awake = new Awake(DispatcherQueue, () => Session.Transfers.Any(t => t.IsActive));
+        Awake.Notice += (title, text) => Notify(title, text, ShowWindow);
+        _tray.KeepAwakeRequested += () => { if (Awake.IsOn) Awake.Stop(); else Awake.ForMinutes(60); };
+        _tray.IsAwake = () => Awake.IsOn;
+        Session.Boost.DisplayPresetRequested += preset => _ = Displays.GamePresetAsync(preset);
         Grab = new TextGrab(DispatcherQueue, WindowNative.GetWindowHandle(this));
         Grab.Notice += (title, text) => Notify(title, text, ShowWindow);
         Grab.HideWindow = async hide =>
@@ -106,6 +113,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             Mic.Dispose();
+            Awake.Dispose();
             Grab.Dispose();
             _tray.Dispose();
             _bridge.Dispose();
