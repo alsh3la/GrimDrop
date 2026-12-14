@@ -164,3 +164,16 @@ iPhone/Mac: clip, info, alert). Grim on iPhone/Mac hides PC buttons the PC doesn
   the tray menu and Ctrl+K.
 - **Home › Displays**: brightness, contrast and input of external monitors over DDC/CI (dxva2), with Night / Day /
   Game presets. Turn on DDC/CI in the monitor's own menu if a monitor doesn't show up.
+
+### Games found by GPU use, per-game editor
+- A foreground app that isn't a known game but keeps the NVIDIA GPU at 40%+ for ~30 s (NVML per-process use)
+  triggers "Is this a game?" (banner + notification). Yes adds it and boosts; No remembers it (`NotGames`).
+  Browsers, launchers, chat, music and kept apps are never asked about.
+- **Choose apps** on a game opens an editor: *The recommended apps* or *Apps I choose* (running apps plus saved
+  ones that aren't running now).
+
+### Git: push, changed files, stash + pull
+- **Push** on repositories with commits to push (never forced; "pull first" when the remote moved on).
+- Click **● N changed** (or ⋯ › Show changed files) for the file list (`git status --porcelain -z`).
+- ⋯ › **Stash, pull and put changes back** for repositories that are behind and have local changes; if the changes
+  conflict with the new commits, Git marks them and a copy stays in `git stash`.

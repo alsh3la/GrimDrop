@@ -352,6 +352,14 @@
           <span id="gb-playing-text"></span>
         </div>
 
+        <div class="boost-ask hidden" id="gb-ask">
+          <span id="gb-ask-text"></span>
+          <div class="btn-row">
+            <button class="btn small" id="gb-ask-no">Not a game</button>
+            <button class="btn small primary" id="gb-ask-yes">Yes, it's a game</button>
+          </div>
+        </div>
+
         <div class="section-label">Automatic</div>
         <div class="card">
           <label class="row switch-row">
@@ -868,6 +876,24 @@
         <span class="spacer"></span>
         <button class="btn" id="welcome-back">Back</button>
         <button class="btn primary" id="welcome-next">Next</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Boost: which apps close for one game -->
+  <div class="scrim hidden" id="game-edit">
+    <div class="welcome game-edit">
+      <h2 id="ge-title">Game</h2>
+      <p>When this game starts, Game Boost closes:</p>
+      <div class="seg" id="ge-mode">
+        <button class="seg-btn" data-mode="rec">The recommended apps</button>
+        <button class="seg-btn" data-mode="pick">Apps I choose</button>
+      </div>
+      <div class="card list ge-list" id="ge-list"></div>
+      <div class="dialog-actions">
+        <button class="btn" id="ge-cancel">Cancel</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="ge-save">Save</button>
       </div>
     </div>
   </div>

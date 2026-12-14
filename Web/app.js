@@ -97,6 +97,7 @@ function commands() {
   });
   (git?.repos || []).forEach((r) => {
     if (r.behind) add("Repositories", `Pull ${r.name}`, () => send("gitPull", { path: r.path }), `↓ ${r.behind}`);
+    if (r.ahead) add("Repositories", `Push ${r.name}`, () => send("gitPush", { path: r.path }), `↑ ${r.ahead}`);
     add("Repositories", `Open ${r.name} in VS Code`, () => send("gitOpen", { path: r.path, how: "code" }));
     if (r.web) add("Repositories", `Open ${r.name} on GitHub`, () => send("gitOpen", { path: r.path, how: "web" }));
   });
@@ -740,6 +741,9 @@ function renderGames(b, opt) {
     ? `Playing ${b.activeGame}` + (b.auto ? "" : " · automatic boost is off")
     : "";
   $("gb-plan-row").classList.toggle("hidden", !b.planSwitched);
+  $("gb-ask").classList.toggle("hidden", !b.candidate);
+  $("gb-ask-text").textContent = b.candidate ? `${b.candidate} has been keeping the GPU busy. Is it a game? Game Boost will treat it like one.` : "";
+  if (editing) renderGameEditor();
   if (document.activeElement !== $("gb-game-preset")) $("gb-game-preset").value = b.gamePreset || "";
   if (b.powerNote) $("gb-power-note").textContent = b.powerNote;
 
@@ -754,8 +758,7 @@ function renderGames(b, opt) {
       </span>
       ${g.playing ? '<span class="app-tag playing">Playing</span>' : ""}
       <div class="btn-row">
-        <button class="btn small" data-act="ticked" title="Save the apps ticked below as this game's list">Use ticked apps</button>
-        ${g.close == null ? "" : '<button class="btn small" data-act="recommended">Recommended</button>'}
+        <button class="btn small" data-act="edit">Choose apps</button>
         <button class="icon-btn" data-act="remove" title="Remove">${icons.trash}</button>
       </div>
     </div>`)
@@ -774,16 +777,64 @@ $("gb-games").addEventListener("click", (e) => {
   const row = e.target.closest(".game-row");
   if (!el || !row) return;
   const path = row.dataset.path;
-  if (el.dataset.act === "ticked") {
-    const ids = (boost?.apps || []).filter((a) => selected.has(a.id) && a.kind !== "kept").map((a) => a.id);
-    send("gbGameApps", { path, ids });
-  } else if (el.dataset.act === "recommended") send("gbGameApps", { path, ids: null });
+  if (el.dataset.act === "edit") openGameEditor(path);
   else if (el.dataset.act === "remove") send("gbRemoveGame", { path });
 });
 $("gb-add-game").addEventListener("change", (e) => {
   if (e.target.value) send("gbAddGame", { id: e.target.value });
 });
 $("gb-restore-plan").onclick = () => send("gbRestorePlan");
+
+// "Is this a game?"
+$("gb-ask-yes").onclick = () => send("gbCandidate", { game: true });
+$("gb-ask-no").onclick = () => send("gbCandidate", { game: false });
+
+// Per-game editor
+let editing = null;            // { path, mode, ids:Set }
+function openGameEditor(path) {
+  const g = (boost?.games || []).find((x) => x.path === path);
+  if (!g) return;
+  editing = { path, mode: g.ids ? "pick" : "rec", ids: new Set(g.ids || []) };
+  $("ge-title").textContent = g.name;
+  if (!(boost?.apps || []).length) send("gbScan");
+  renderGameEditor();
+  $("game-edit").classList.remove("hidden");
+}
+function renderGameEditor() {
+  if (!editing) return;
+  document.querySelectorAll("#ge-mode .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === editing.mode));
+  const apps = (boost?.apps || []).filter((a) => a.kind !== "kept" && a.id !== editing.path.toLowerCase());
+  const known = new Set(apps.map((a) => a.id));
+  const saved = [...editing.ids].filter((id) => !known.has(id))
+    .map((id) => ({ id, name: id.split("\\").pop().replace(/\.exe$/i, ""), category: "Not running now", memory: 0 }));
+  const rows = [...apps.filter((a) => a.kind === "recommended"), ...apps.filter((a) => a.kind === "optional"), ...saved];
+  const checked = (a) => editing.mode === "rec" ? a.kind === "recommended" : editing.ids.has(a.id);
+  $("ge-list").classList.toggle("off", editing.mode === "rec");
+  $("ge-list").innerHTML = rows.length
+    ? rows.map((a) => `<label class="app-row"><input type="checkbox" data-id="${esc(a.id)}"${checked(a) ? " checked" : ""}>
+        <span class="app-icon">${a.icon ? `<img alt="" src="${esc(a.icon)}">` : esc(a.name.charAt(0).toUpperCase())}</span>
+        <span class="app-body"><div class="app-name">${esc(a.name)}</div><div class="app-sub">${esc(a.category)}</div></span>
+        <span class="app-mem">${a.memory ? size(a.memory) : ""}</span></label>`).join("")
+    : '<div class="p-empty">Scanning running apps…</div>';
+  $("ge-list").querySelectorAll("input[data-id]").forEach((c) =>
+    c.addEventListener("change", () => { if (c.checked) editing.ids.add(c.dataset.id); else editing.ids.delete(c.dataset.id); })
+  );
+}
+$("ge-mode").addEventListener("click", (e) => {
+  const b = e.target.closest(".seg-btn");
+  if (!b || !editing) return;
+  if (b.dataset.mode === "pick" && editing.mode === "rec" && editing.ids.size === 0)
+    (boost?.apps || []).filter((a) => a.kind === "recommended").forEach((a) => editing.ids.add(a.id));
+  editing.mode = b.dataset.mode;
+  renderGameEditor();
+});
+$("ge-cancel").onclick = () => { editing = null; $("game-edit").classList.add("hidden"); };
+$("ge-save").onclick = () => {
+  if (!editing) return;
+  send("gbGameApps", { path: editing.path, ids: editing.mode === "rec" ? null : [...editing.ids] });
+  editing = null;
+  $("game-edit").classList.add("hidden");
+};
 
 function updateBoostButton() {
   if (!boost) return;
@@ -1078,11 +1129,13 @@ $("mic-position").addEventListener("change", (e) => send("micSet", { key: "badge
 // MARK: Git
 
 let git = null;
+const gitOpenFiles = new Map();     // repo path → files list (null while loading)
 let gitFilter = "all";
 let gitOpened = 0;
 const gitIcons = {
   pull: '<svg viewBox="0 0 24 24"><path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5"/><path d="M5 20h14"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>',
+  push: '<svg viewBox="0 0 24 24"><path d="M12 20V8m0 0-4.5 4.5M12 8l4.5 4.5"/><path d="M5 4h14"/></svg>',
   branch: '<svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-10 6"/></svg>',
 };
 
@@ -1130,7 +1183,7 @@ function renderGit(g) {
       if (r.ahead) badges.push(`<span class="badge ahead" title="Commits not pushed yet">↑ ${r.ahead}</span>`);
       if (r.conflicts) badges.push(`<span class="badge conflict">${r.conflicts} conflict${r.conflicts > 1 ? "s" : ""}</span>`);
       const local = r.changed + r.untracked;
-      if (local) badges.push(`<span class="badge dirty" title="${r.changed} changed, ${r.untracked} new">● ${local} changed</span>`);
+      if (local) badges.push(`<span class="badge dirty toggle" data-act="files" title="Show the files">● ${local} changed</span>`);
       if (!badges.length && !r.error) badges.push('<span class="badge clean">up to date</span>');
       const sub = r.lastCommit ? `${esc(r.lastCommit)} · ${esc(r.lastWhen || "")}` : esc(r.path);
       return `<div class="repo" data-path="${esc(r.path)}" title="${esc(r.path)}">
@@ -1142,10 +1195,17 @@ function renderGit(g) {
           </div>
           <div class="repo-sub">${sub}</div>
           ${r.error ? `<div class="repo-note err">${esc(r.error)}</div>` : r.note ? `<div class="repo-note">${esc(r.note)}</div>` : ""}
+          ${gitOpenFiles.has(r.path) ? `<div class="repo-files">${gitOpenFiles.get(r.path) === null ? "Loading…"
+            : gitOpenFiles.get(r.path).length ? gitOpenFiles.get(r.path).map((f) => {
+                const c = f.code.trim() || "M";
+                const cls = c === "??" || c.includes("A") ? "new" : c.includes("D") ? "del" : "";
+                return `<div class="repo-file"><b class="${cls}">${esc(c === "??" ? "new" : c)}</b><span title="${esc(f.path)}">${esc(f.path)}</span></div>`;
+              }).join("") : "No local changes."}</div>` : ""}
         </div>
         <div class="repo-actions">
           ${r.busy ? `<span class="spinner"></span><span class="row-sub">${esc(r.busy)}</span>` : ""}
           ${!r.busy && r.behind ? `<button class="btn small primary" data-act="gitPull">${gitIcons.pull}Pull</button>` : ""}
+          ${!r.busy && r.ahead && !r.behind ? `<button class="btn small" data-act="gitPush">${gitIcons.push}Push</button>` : ""}
           <button class="icon-btn" data-act="more" title="More">${gitIcons.more}</button>
         </div>
       </div>`;
@@ -1183,12 +1243,21 @@ $("git-repos").addEventListener("click", (e) => {
   if (!el || !row) return;
   const path = row.dataset.path;
   if (el.dataset.act === "gitPull") return send("gitPull", { path });
+  if (el.dataset.act === "gitPush") return send("gitPush", { path });
+  if (el.dataset.act === "files") {
+    if (gitOpenFiles.has(path)) gitOpenFiles.delete(path);
+    else { gitOpenFiles.set(path, null); send("gitFiles", { path }); }
+    return renderGit(git);
+  }
   e.stopPropagation();
   const r = (git?.repos || []).find((x) => x.path === path);
   if (!r) return;
   menu.innerHTML = `<div class="menu-title">${esc(r.name)}</div>
     <button data-git="pull">Pull</button>
+    ${r.ahead ? '<button data-git="push">Push</button>' : ""}
+    ${(r.changed + r.untracked) && r.behind ? '<button data-git="stash">Stash, pull and put changes back</button>' : ""}
     <button data-git="fetch">Fetch</button>
+    ${r.changed + r.untracked ? '<button data-git="files">Show changed files</button>' : ""}
     <hr>
     <button data-git="code">Open in VS Code</button>
     ${r.sln ? '<button data-git="vs">Open in Visual Studio</button>' : ""}
@@ -1201,6 +1270,9 @@ $("git-repos").addEventListener("click", (e) => {
     (x.onclick = () => {
       const a = x.dataset.git;
       if (a === "pull") send("gitPull", { path });
+      else if (a === "push") send("gitPush", { path });
+      else if (a === "stash") send("gitStashPull", { path });
+      else if (a === "files") { gitOpenFiles.set(path, null); send("gitFiles", { path }); renderGit(git); }
       else if (a === "fetch") send("gitFetch", { path });
       else if (a === "hide") send("gitHide", { path });
       else send("gitOpen", { path, how: a });
@@ -1313,6 +1385,7 @@ function onMessage(msg) {
   else if (msg.type === "stats") renderStats(msg.stats || {});
   else if (msg.type === "maint") renderMaint(msg);
   else if (msg.type === "git") renderGit(msg);
+  else if (msg.type === "gitFiles") { if (gitOpenFiles.has(msg.path)) { gitOpenFiles.set(msg.path, msg.files || []); if (git) renderGit(git); } }
   else if (msg.type === "mic") renderMic(msg);
   else if (msg.type === "grab") renderGrab(msg);
   else if (msg.type === "displays") renderDisplays(msg);
@@ -1369,10 +1442,10 @@ if (wv) {
       { id: "c:\\explorer.exe", name: "Windows Explorer", category: "Windows", kind: "kept", memory: 160 * 2 ** 20, cpu: 0.4, processes: 1, window: true },
     ],
     closed: [{ name: "Spotify", canReopen: true, memory: 300 * 2 ** 20 }, { name: "Widgets", canReopen: false, memory: 90 * 2 ** 20 }],
-    auto: true, autoReopen: true, highPerf: true, planSwitched: true, activeGame: "Grand Theft Auto V",
+    candidate: "Hollow Knight", auto: true, autoReopen: true, highPerf: true, planSwitched: true, activeGame: "Grand Theft Auto V",
     powerNote: "High performance power plan on until you reopen your apps.",
     games: [
-      { path: "c:\\gta5.exe", name: "Grand Theft Auto V", close: 4, playing: true },
+      { path: "c:\\gta5.exe", name: "Grand Theft Auto V", close: 3, ids: ["c:\\chrome.exe", "c:\\onedrive.exe", "c:\\steam.exe"], playing: true },
       { path: "c:\\cod.exe", name: "Call of Duty", close: null, playing: false },
     ],
   });

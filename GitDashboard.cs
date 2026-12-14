@@ -237,6 +237,69 @@ public sealed class GitDashboard
         Set(() => repo.Busy = null);
     }
 
+    /// Pushes the current branch to its upstream. Never forces: if the remote moved on, it says to pull first.
+    public async Task PushAsync(string path)
+    {
+        if (Find(path) is not { } repo || repo.Busy is not null) return;
+        Set(() => repo.Busy = "Pushing…");
+        if (repo.Upstream is null)
+            repo.Note = "No upstream branch. Push it once from a terminal (git push -u origin <branch>).";
+        else
+        {
+            var p = await GitAsync(repo.Path, TimeSpan.FromSeconds(120), "push", "--quiet");
+            repo.Note = p.Ok ? null
+                : p.Error.Contains("rejected", StringComparison.OrdinalIgnoreCase) || p.Error.Contains("fetch first", StringComparison.OrdinalIgnoreCase)
+                    ? "The remote has new commits. Pull first, then push."
+                : p.Error.Contains("Authentication", StringComparison.OrdinalIgnoreCase) || p.Error.Contains("could not read Username", StringComparison.OrdinalIgnoreCase)
+                    ? "Sign-in needed. Run git push once in a terminal to sign in."
+                : Short(p.Error, "Push failed.");
+            Log.Info("git", $"{repo.Name}: push {(p.Ok ? "done" : "failed: " + repo.Note)}");
+        }
+        await StatusAsync(repo);
+        Set(() => repo.Busy = null);
+    }
+
+    /// Puts local changes aside (git stash, new files included), pulls, then puts them back.
+    /// If they don't go back cleanly, they stay safe in the stash and Git marks the conflicts.
+    public async Task StashPullAsync(string path)
+    {
+        if (Find(path) is not { } repo || repo.Busy is not null) return;
+        Set(() => repo.Busy = "Stashing and pulling…");
+        var stash = await GitAsync(repo.Path, TimeSpan.FromSeconds(30), "stash", "push", "--include-untracked", "-m", "Grim: before pull");
+        if (!stash.Ok)
+            repo.Note = Short(stash.Error, "Couldn't stash the local changes.");
+        else
+        {
+            var pull = await PullOneAsync(repo);
+            var pop = await GitAsync(repo.Path, TimeSpan.FromSeconds(30), "stash", "pop");
+            repo.Note = pull is not null ? $"{pull} Your changes were put back."
+                : pop.Ok ? null
+                : "Pulled, but your changes conflict with the new commits. They're marked in the files, and a copy stays in git stash.";
+            Log.Info("git", $"{repo.Name}: stash + pull: {repo.Note ?? "done"}");
+        }
+        await StatusAsync(repo);
+        Set(() => repo.Busy = null);
+    }
+
+    /// Changed, new and conflicted files (up to 300): (two-letter status, path).
+    public async Task<List<(string Code, string Path)>> FilesAsync(string path)
+    {
+        var files = new List<(string, string)>();
+        if (Find(path) is not { } repo) return files;
+        var r = await GitAsync(repo.Path, TimeSpan.FromSeconds(20), "status", "--porcelain=v1", "-z", "--untracked-files=all");
+        if (!r.Ok) return files;
+        var entries = r.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < entries.Length && files.Count < 300; i++)
+        {
+            var e = entries[i];
+            if (e.Length < 4) continue;
+            var code = e[..2];
+            files.Add((code, e[3..]));
+            if (code[0] is 'R' or 'C') i++;            // the next entry is the old name
+        }
+        return files;
+    }
+
     /// Fetches everything, then pulls (fast-forward only) every repository that is behind and has no local changes.
     public async Task PullAllAsync()
     {

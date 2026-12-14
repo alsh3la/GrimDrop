@@ -789,3 +789,25 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px 
 #awake-off { align-self: flex-start; }
 
 .disp-note { padding: 4px 16px 12px; }
+
+/* Game Boost: "is this a game?" and the per-game editor */
+.boost-ask {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 12px 14px;
+  border-radius: var(--r-md); border: 1px solid rgba(255, 179, 64, 0.35); background: rgba(255, 159, 10, 0.1);
+}
+.game-edit { width: min(600px, calc(100vw - 40px)); }
+.game-edit h2 { font: 700 26px/1.1 var(--font-display); margin: 0 0 6px; }
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-1); border: 1px solid var(--border); margin-bottom: 12px; }
+.seg-btn { flex: 1; height: 34px; border: 0; border-radius: 9px; background: none; cursor: pointer; color: var(--text-3);
+  font: 600 15px/1 var(--font-display); letter-spacing: .02em; }
+.seg-btn.active { background: var(--grad); color: #fff; }
+.ge-list { max-height: 46vh; overflow-y: auto; }
+.ge-list.off { opacity: .45; pointer-events: none; }
+
+/* Git: changed files */
+.badge.dirty.toggle { cursor: pointer; }
+.repo-files { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.25); max-height: 220px; overflow-y: auto; }
+.repo-file { display: flex; gap: 10px; font-family: var(--font-mono); font-size: 12px; line-height: 1.7; color: var(--text-2); }
+.repo-file b { width: 22px; flex: none; font-weight: 600; color: #ffb340; }
+.repo-file b.new { color: var(--ok); } .repo-file b.del { color: var(--danger-text); }
+.repo-file span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -53,6 +53,38 @@ public static class SystemMonitor
         return GlobalMemoryStatusEx(ref mem) ? ((long)(mem.TotalPhys - mem.AvailPhys), (long)mem.TotalPhys) : (0, 0);
     }
 
+    /// GPU (SM) use per process in the last few seconds, from NVML. Empty without an NVIDIA GPU.
+    public static Dictionary<int, int> GpuUseByProcess()
+    {
+        var result = new Dictionary<int, int>();
+        lock (Gate)
+        {
+            if (!OpenGpu()) return result;
+            try
+            {
+                var since = (ulong)DateTimeOffset.UtcNow.AddSeconds(-5).ToUnixTimeMilliseconds() * 1000;   // µs
+                uint count = 0;
+                var rc = nvmlDeviceGetProcessUtilization(_gpu, null, ref count, since);
+                if (rc != 7 /* insufficient size */ || count == 0) return result;
+                var samples = new NvProcessSample[count];
+                if (nvmlDeviceGetProcessUtilization(_gpu, samples, ref count, since) != 0) return result;
+                for (var i = 0; i < count; i++)
+                {
+                    var s = samples[i];
+                    result[(int)s.Pid] = Math.Max(result.GetValueOrDefault((int)s.Pid), (int)s.SmUtil);
+                }
+            }
+            catch (EntryPointNotFoundException) { }
+        }
+        return result;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NvProcessSample { public uint Pid; public ulong TimeStamp; public uint SmUtil, MemUtil, EncUtil, DecUtil; }
+
+    [DllImport("nvml.dll")]
+    private static extern int nvmlDeviceGetProcessUtilization(IntPtr device, [In, Out] NvProcessSample[]? samples, ref uint count, ulong lastSeen);
+
     public static double? GpuTemperature()
     {
         lock (Gate)
