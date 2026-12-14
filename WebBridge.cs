@@ -289,6 +289,7 @@ public sealed class WebBridge : IDisposable
                         case "startWithWindows": _window.StartWithWindows = on; break;
                         case "notifications": _session.Notifications = on; break;
                         case "allowFiles": _session.AllowFiles = on; break;
+                        case "onboarded": _session.Onboarded = on; break;
                         case "filesEverywhere": _session.FilesEverywhere = on; break;
                     }
                     Schedule();
@@ -355,6 +356,7 @@ public sealed class WebBridge : IDisposable
             notifications = s.Notifications,
             theme = s.Theme,
             version = Log.Version,
+            onboarded = s.Onboarded,
             clips = s.ClipHistory.Select(c => new { id = c.Id, text = c.Text.Length > 2000 ? c.Text[..2000] : c.Text, from = c.From, time = c.Time.ToString("t"), pinned = c.Pinned }),
             device = s.DeviceName,
             receiveDir = s.ReceiveDirectory,

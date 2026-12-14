@@ -146,3 +146,11 @@ Settings › Diagnostics › **Copy diagnostics** puts versions + the recent log
 Hello carries `caps`: the message kinds a device understands (PC: clip, power, stats, shot, boost, list, fetch;
 iPhone/Mac: clip, info, alert). Grim on iPhone/Mac hides PC buttons the PC doesn't support and fails fast with
 "update Grim" instead of waiting; devices without `caps` (older versions) are still tried.
+
+## Getting around
+- **Settings** has tabs: General, Devices & access, Microphone, Shortcuts.
+- **Shortcuts** tab: the two global shortcuts (microphone, text grab) and the keys inside Grim.
+- **Ctrl+K** (or Search in the sidebar): pages, actions, devices and repositories, by typing.
+- **Ctrl+1…7** pages, **Ctrl+O** send files, **Ctrl+,** settings.
+- **Setup guide** opens on first start (and from Settings › General): connect the iPhone, choose what devices may do,
+  add a projects folder, see the shortcuts.
