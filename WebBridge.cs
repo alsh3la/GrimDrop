@@ -460,7 +460,7 @@ public sealed class WebBridge : IDisposable
         {
             type = "displays",
             status = d.Status,
-            list = d.List.Select(x => new { id = x.Id, name = x.Name, brightness = x.Brightness, contrast = x.Contrast, input = x.Input, primary = x.Primary }),
+            list = d.List.Select(x => new { id = x.Id, name = x.Name, brightness = x.Brightness, contrast = x.Contrast, input = x.Input, primary = x.Primary, software = x.Software }),
             presets = d.PresetValuesByName.ToDictionary(p => p.Key, p => new { brightness = p.Value.Brightness, contrast = p.Value.Contrast }),
             inputs = Displays.Inputs.Select(i => new { code = i.Code, name = i.Name }),
         });
