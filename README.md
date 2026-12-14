@@ -177,3 +177,10 @@ iPhone/Mac: clip, info, alert). Grim on iPhone/Mac hides PC buttons the PC doesn
 - Click **● N changed** (or ⋯ › Show changed files) for the file list (`git status --porcelain -z`).
 - ⋯ › **Stash, pull and put changes back** for repositories that are behind and have local changes; if the changes
   conflict with the new commits, Git marks them and a copy stays in `git stash`.
+
+### Leftovers from removed programs
+Maintenance › **Find leftovers** lists top-level folders in AppData (Roaming, Local, LocalLow), ProgramData and
+Program Files that match no installed program or publisher (Uninstall registry keys and Store packages), that no
+running app uses and that haven't changed for 30 days. Windows, drivers, launchers, developer tools and other common
+shared folders are never listed. Nothing is ticked by default; ticked folders go to the **Recycle Bin**
+(ProgramData / Program Files through `Scripts\RecycleFolders.ps1` after Windows asks).

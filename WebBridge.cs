@@ -250,6 +250,12 @@ public sealed class WebBridge : IDisposable
                 case "mtAuto": _window.Maintenance.SetAutoDays(msg?["days"]?.GetValue<int>() ?? 0); break;
                 case "mtRestorePoint": await _window.Maintenance.CreateRestorePointAsync(); break;
                 case "mtTool": Maintenance.OpenTool(Str(msg, "name")); break;
+                case "lfScan": await _window.Maintenance.ScanLeftoversAsync(); break;
+                case "lfRecycle":
+                    var lfPaths = msg?["paths"]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? [];
+                    await _window.Maintenance.RecycleLeftoversAsync(lfPaths);
+                    break;
+                case "lfOpen": MainWindow.ShowInFolder(Str(msg, "path")); break;
                 case "gbScan": await _boost.ScanAsync(); break;
                 case "gbClose":
                     var ids = msg?["ids"]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? [];
@@ -543,6 +549,13 @@ public sealed class WebBridge : IDisposable
             restoreAgeDays = m.LastRestorePoint is { } lr ? (int)(DateTime.Now - lr).TotalDays : (int?)null,
             freedTotal = m.FreedTotal,
             selected = m.Selected,
+            leftovers = m.LeftoverList.Select(l => new
+            {
+                path = l.Path, name = l.Name, where = l.Where, size = l.Size, admin = l.NeedsAdmin,
+                lastUsed = l.LastUsed.ToString("d MMM yyyy"),
+            }),
+            leftoverStatus = m.LeftoverStatus,
+            leftoversScanned = m.LeftoversScanned,
             items = m.Items.Select(i => new
             {
                 id = i.Id, name = i.Name, description = i.Description, note = i.Note, safe = i.Safe,
