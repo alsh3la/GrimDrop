@@ -10,6 +10,8 @@ internal sealed class TrayIcon : IDisposable
     public event Action? ToggleClipboardRequested;
     public event Action? QuitRequested;
     public event Action? ToggleMicRequested;
+    public event Action? KeepAwakeRequested;
+    public Func<bool>? IsAwake { get; set; }
 
     /// Read when the menu opens, for the microphone item.
     public Func<bool>? IsMicMuted { get; set; }
@@ -22,7 +24,7 @@ internal sealed class TrayIcon : IDisposable
     private const int NimAdd = 0, NimModify = 1, NimDelete = 2;
     private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifInfo = 0x10;
     private const uint NinBalloonUserClick = 0x0400 + 5, NinBalloonTimeout = 0x0400 + 4;
-    private const uint MenuOpen = 1, MenuClipboard = 2, MenuQuit = 3, MenuMic = 4;
+    private const uint MenuOpen = 1, MenuClipboard = 2, MenuQuit = 3, MenuMic = 4, MenuAwake = 5;
 
     private readonly IntPtr _hwnd;
     private readonly SubclassProc _proc;                   // kept alive for the native callback
@@ -111,6 +113,7 @@ internal sealed class TrayIcon : IDisposable
         AppendMenu(menu, 0, (UIntPtr)MenuOpen, "Open Grim");
         AppendMenu(menu, IsClipboardSyncOn?.Invoke() == true ? 0x8u /* MF_CHECKED */ : 0u, (UIntPtr)MenuClipboard, "Clipboard sync");
         AppendMenu(menu, 0, (UIntPtr)MenuMic, IsMicMuted?.Invoke() == true ? "Unmute microphone" : "Mute microphone");
+        AppendMenu(menu, IsAwake?.Invoke() == true ? 0x8u : 0u, (UIntPtr)MenuAwake, IsAwake?.Invoke() == true ? "Keep awake (on)" : "Keep awake for 1 hour");
         AppendMenu(menu, 0x800 /* MF_SEPARATOR */, UIntPtr.Zero, null);
         AppendMenu(menu, 0, (UIntPtr)MenuQuit, "Quit Grim");
 
@@ -125,6 +128,7 @@ internal sealed class TrayIcon : IDisposable
             case MenuOpen: OpenRequested?.Invoke(); break;
             case MenuClipboard: ToggleClipboardRequested?.Invoke(); break;
             case MenuMic: ToggleMicRequested?.Invoke(); break;
+            case MenuAwake: KeepAwakeRequested?.Invoke(); break;
             case MenuQuit: QuitRequested?.Invoke(); break;
         }
     }

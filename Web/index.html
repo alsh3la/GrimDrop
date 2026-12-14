@@ -128,6 +128,41 @@
           </div>
         </div>
 
+        <div class="home-row">
+          <div>
+            <div class="section-row">
+              <div class="section-label">Displays</div>
+              <div class="btn-row presets">
+                <button class="chip" data-preset="night">Night</button>
+                <button class="chip" data-preset="day">Day</button>
+                <button class="chip" data-preset="game">Game</button>
+              </div>
+            </div>
+            <div class="card" id="displays"></div>
+          </div>
+          <div>
+            <div class="section-label">Keep awake</div>
+            <div class="card awake">
+              <div class="awake-state"><span class="awake-dot" id="awake-dot"></span><span id="awake-text">Off — Windows sleeps as usual</span></div>
+              <div class="awake-grid">
+                <button class="chip" data-awake="timer" data-min="30">30 min</button>
+                <button class="chip" data-awake="timer" data-min="60">1 hour</button>
+                <button class="chip" data-awake="timer" data-min="180">3 hours</button>
+                <button class="chip" data-awake="transfers">Until transfers finish</button>
+                <button class="chip" data-awake="always">Until I turn it off</button>
+              </div>
+              <div class="awake-app">
+                <select class="select" id="awake-app"><option value="">While an app runs…</option></select>
+              </div>
+              <label class="row switch-row compact">
+                <div><div class="row-title">Keep the screen on too</div></div>
+                <input type="checkbox" class="switch" id="awake-screen">
+              </label>
+              <button class="btn small hidden" id="awake-off">Turn off</button>
+            </div>
+          </div>
+        </div>
+
         <div class="section-label">Last 2 minutes</div>
         <div class="stat-grid">
           <div class="card stat">
@@ -340,6 +375,32 @@
             </div>
             <input type="checkbox" class="switch" data-gb="highPerf">
           </label>
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Give the game high priority</div>
+              <div class="row-sub">The game in front gets more CPU time than background apps. Some anti-cheat games don't allow it; then nothing changes.</div>
+            </div>
+            <input type="checkbox" class="switch" data-gb="highPriority">
+          </label>
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Keep all CPU cores awake</div>
+              <div class="row-sub">Turns off core parking while boosted, so cores don't sleep between frames. Put back when apps reopen.</div>
+            </div>
+            <input type="checkbox" class="switch" data-gb="keepCores">
+          </label>
+          <div class="row">
+            <div>
+              <div class="row-title">Display while playing</div>
+              <div class="row-sub">A Displays preset for monitors with DDC/CI; the old brightness comes back after the game.</div>
+            </div>
+            <select class="select" id="gb-game-preset">
+              <option value="">Leave as is</option>
+              <option value="game">Game</option>
+              <option value="day">Day</option>
+              <option value="night">Night</option>
+            </select>
+          </div>
           <div class="row hidden" id="gb-plan-row">
             <div>
               <div class="row-title">High performance plan is on</div>

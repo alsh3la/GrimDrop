@@ -83,6 +83,10 @@ function commands() {
   if (state) add("Actions", state.clipboardSync ? "Turn off clipboard sync" : "Turn on clipboard sync", () => send("set", { key: "clipboardSync", value: !state.clipboardSync }));
   add("Actions", "Dark theme", () => { applyTheme("dark"); send("set", { key: "theme", value: "dark" }); });
   add("Actions", "Black theme", () => { applyTheme("black"); send("set", { key: "theme", value: "black" }); });
+  add("Actions", "Keep awake for 1 hour", () => send("awake", { mode: "timer", minutes: 60 }));
+  add("Actions", "Keep awake until transfers finish", () => send("awake", { mode: "transfers" }));
+  add("Actions", "Stop keeping awake", () => send("awake", { mode: "off" }));
+  ["night", "day", "game"].forEach((p) => add("Actions", `Display preset: ${p[0].toUpperCase() + p.slice(1)}`, () => send("dispPreset", { name: p })));
   add("Actions", "Copy diagnostics", () => send("copyDiagnostics"));
   add("Actions", "Open logs", () => send("openLogs"));
   add("Actions", "Setup guide", () => openWelcome());
@@ -736,6 +740,7 @@ function renderGames(b, opt) {
     ? `Playing ${b.activeGame}` + (b.auto ? "" : " · automatic boost is off")
     : "";
   $("gb-plan-row").classList.toggle("hidden", !b.planSwitched);
+  if (document.activeElement !== $("gb-game-preset")) $("gb-game-preset").value = b.gamePreset || "";
   if (b.powerNote) $("gb-power-note").textContent = b.powerNote;
 
   const games = b.games || [];
@@ -845,6 +850,66 @@ $("account").addEventListener("click", (e) => {
   menu.style.top = r.bottom + 6 + "px";
   menu.style.minWidth = r.width + "px";
 });
+
+// MARK: Displays and keep awake
+
+let displays = null;
+const sunIcon = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const contrastIcon = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/></svg>';
+const dispTimers = {};
+
+function renderDisplays(d) {
+  displays = d;
+  const list = d.list || [];
+  const box = $("displays");
+  if (!list.length) {
+    box.innerHTML = `<div class="p-empty">${esc(d.status || "Looking for monitors…")}</div>`;
+    return;
+  }
+  // Don't redraw a slider the user is dragging.
+  if (box.contains(document.activeElement) && document.activeElement.type === "range") return;
+  box.innerHTML = list.map((m) => `<div class="disp" data-id="${esc(m.id)}">
+      <div class="disp-head"><span class="disp-name">${esc(m.name)}${m.primary ? " · main" : ""}</span>
+        ${m.input >= 0 ? `<select class="select" data-what="input">${(d.inputs || []).map((i) => `<option value="${i.code}"${i.code === m.input ? " selected" : ""}>${esc(i.name)}</option>`).join("")}${(d.inputs || []).some((i) => i.code === m.input) ? "" : `<option value="${m.input}" selected>Input ${m.input}</option>`}</select>` : ""}
+      </div>
+      ${m.brightness >= 0 ? `<div class="slider-row">${sunIcon}<input type="range" min="0" max="100" value="${m.brightness}" data-what="brightness" aria-label="Brightness"><b>${m.brightness}</b></div>` : ""}
+      ${m.contrast >= 0 ? `<div class="slider-row">${contrastIcon}<input type="range" min="0" max="100" value="${m.contrast}" data-what="contrast" aria-label="Contrast"><b>${m.contrast}</b></div>` : ""}
+    </div>`).join("");
+}
+
+$("displays").addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.type !== "range") return;
+  const id = el.closest(".disp").dataset.id;
+  el.nextElementSibling.textContent = el.value;
+  const key = id + el.dataset.what;
+  clearTimeout(dispTimers[key]);                        // monitors are slow; send when the slider rests
+  dispTimers[key] = setTimeout(() => send("dispSet", { id, what: el.dataset.what, value: Number(el.value) }), 160);
+});
+$("displays").addEventListener("change", (e) => {
+  if (e.target.dataset.what === "input")
+    send("dispSet", { id: e.target.closest(".disp").dataset.id, what: "input", value: Number(e.target.value) });
+});
+document.querySelectorAll("[data-preset]").forEach((b) => (b.onclick = () => send("dispPreset", { name: b.dataset.preset })));
+
+function renderAwake(a) {
+  $("awake-dot").className = "awake-dot" + (a.on ? " on" : "");
+  $("awake-text").textContent = a.text;
+  $("awake-off").classList.toggle("hidden", !a.on);
+  $("awake-screen").checked = !!a.screen;
+}
+document.querySelectorAll("[data-awake]").forEach((b) =>
+  (b.onclick = () => send("awake", { mode: b.dataset.awake, minutes: Number(b.dataset.min || 0) }))
+);
+$("awake-off").onclick = () => send("awake", { mode: "off" });
+$("awake-screen").addEventListener("change", (e) => send("awakeScreen", { on: e.target.checked }));
+$("awake-app").addEventListener("focus", () => send("awakeApps"));
+$("awake-app").addEventListener("mousedown", () => send("awakeApps"));
+$("awake-app").addEventListener("change", (e) => {
+  if (e.target.value) send("awake", { mode: "app", app: e.target.value });
+  e.target.value = "";
+});
+$("gb-game-preset").addEventListener("change", (e) => send("gbGamePreset", { name: e.target.value }));
 
 // MARK: Microphone
 
@@ -1247,6 +1312,12 @@ function onMessage(msg) {
   else if (msg.type === "git") renderGit(msg);
   else if (msg.type === "mic") renderMic(msg);
   else if (msg.type === "grab") renderGrab(msg);
+  else if (msg.type === "displays") renderDisplays(msg);
+  else if (msg.type === "awake") renderAwake(msg);
+  else if (msg.type === "awakeApps") {
+    const sel = $("awake-app");
+    sel.innerHTML = '<option value="">While an app runs…</option>' + (msg.apps || []).map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("");
+  }
   else if (msg.type === "drag") {
     overlay.classList.toggle("hidden", !msg.on);
     zone.classList.toggle("over", !!msg.on);
@@ -1307,6 +1378,9 @@ if (wv) {
       gpuName: "NVIDIA GeForce RTX 3060", gpu: i > 30 ? 92 + (i % 5) : 12 + (i % 9), gpuTemp: i > 30 ? 60 + i / 10 : 44, gpuPower: 158,
       fan: 54, vram: 8.6 * 2 ** 30, vramTotal: 12 * 2 ** 30, uptime: 13200 } });
   onMessage({ type: "profile", name: "RS", picture: null, custom: false });
+  onMessage({ type: "awake", on: true, mode: "app", text: "Awake while vmware-vmx is running", screen: false });
+  onMessage({ type: "displays", status: null, inputs: [{ code: 15, name: "DisplayPort 1" }, { code: 17, name: "HDMI 1" }],
+    presets: {}, list: [{ id: "\\\\.\\DISPLAY1#0", name: "AOC Q27G2 · Display 1", brightness: 45, contrast: 50, input: 15, primary: true }] });
   onMessage({ type: "grab", hotkey: "Ctrl + Alt + T", error: null, status: null, languages: ["English (United States)"], hasArabic: false,
     history: [{ id: "1", text: "Get-NetAdapter Ethernet | ft Name, LinkSpeed", language: "English (United States)", thumb: "", time: "11:41 PM" },
               { id: "2", text: "", language: "", thumb: "", time: "11:40 PM" }] });

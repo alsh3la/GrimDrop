@@ -55,6 +55,8 @@ public sealed class WebBridge : IDisposable
         _window.Git.Changed += PushGit;
         _window.Mic.Changed += PushMic;
         _window.Grab.Changed += PushGrab;
+        _window.Awake.Changed += PushAwake;
+        _window.Displays.Changed += PushDisplays;
         _session.PropertyChanged += OnChanged;
         _session.Devices.CollectionChanged += OnCollectionChanged;
         _session.Transfers.CollectionChanged += OnCollectionChanged;
@@ -128,6 +130,8 @@ public sealed class WebBridge : IDisposable
                     PushGit();
                     PushMic();
                     PushGrab();
+                    PushAwake();
+                    _ = _window.Displays.RefreshAsync();
                     await PushProfileAsync();
                     foreach (var t in _session.Transfers) PushThumb(t);
                     break;
@@ -164,6 +168,23 @@ public sealed class WebBridge : IDisposable
                     break;
                 case "profilePick": if (await _window.PickProfilePictureAsync()) await PushProfileAsync(); break;
                 case "profileReset": Profile.ClearCustomPicture(); await PushProfileAsync(); break;
+                case "awake":
+                    switch (Str(msg, "mode"))
+                    {
+                        case "off": _window.Awake.Stop(); break;
+                        case "timer": _window.Awake.ForMinutes(msg?["minutes"]?.GetValue<int>() ?? 60); break;
+                        case "transfers": _window.Awake.UntilTransfersFinish(); break;
+                        case "app": _window.Awake.WhileAppRuns(Str(msg, "app")); break;
+                        case "always": _window.Awake.Always(); break;
+                    }
+                    break;
+                case "awakeScreen": _window.Awake.SetKeepScreenOn(msg?["on"]?.GetValue<bool>() ?? false); break;
+                case "awakeApps": Post(new { type = "awakeApps", apps = await Task.Run(Awake.RunningApps) }); break;
+                case "dispRefresh": await _window.Displays.RefreshAsync(); break;
+                case "dispSet": await _window.Displays.SetAsync(Str(msg, "id"), Str(msg, "what"), msg?["value"]?.GetValue<int>() ?? 0); break;
+                case "dispPreset": await _window.Displays.ApplyPresetAsync(Str(msg, "name")); break;
+                case "dispSavePreset": _window.Displays.SavePreset(Str(msg, "name")); break;
+                case "gbGamePreset": _boost.GamePreset = Str(msg, "name") is { Length: > 0 } gp ? gp : null; break;
                 case "grabNow": await _window.Grab.GrabAsync(fromButton: true); break;
                 case "grabRecording": _window.Grab.Pause(msg?["on"]?.GetValue<bool>() ?? false); break;
                 case "grabHotkey":
@@ -244,6 +265,8 @@ public sealed class WebBridge : IDisposable
                         case "auto": _boost.AutoBoost = flag; break;
                         case "autoReopen": _boost.AutoReopen = flag; break;
                         case "highPerf": _boost.HighPerformance = flag; break;
+                        case "highPriority": _boost.HighPriority = flag; break;
+                        case "keepCores": _boost.KeepCoresAwake = flag; break;
                     }
                     break;
                 case "gbForget": _boost.ForgetClosed(); break;
@@ -422,6 +445,27 @@ public sealed class WebBridge : IDisposable
 
     private bool _dragShown;
 
+    private void PushAwake()
+    {
+        if (!_ready) return;
+        var a = _window.Awake;
+        Post(new { type = "awake", on = a.IsOn, mode = a.Mode, text = a.Description, screen = a.KeepScreenOn });
+    }
+
+    private void PushDisplays()
+    {
+        if (!_ready) return;
+        var d = _window.Displays;
+        Post(new
+        {
+            type = "displays",
+            status = d.Status,
+            list = d.List.Select(x => new { id = x.Id, name = x.Name, brightness = x.Brightness, contrast = x.Contrast, input = x.Input, primary = x.Primary }),
+            presets = d.PresetValuesByName.ToDictionary(p => p.Key, p => new { brightness = p.Value.Brightness, contrast = p.Value.Contrast }),
+            inputs = Displays.Inputs.Select(i => new { code = i.Code, name = i.Name }),
+        });
+    }
+
     private void PushGrab()
     {
         if (!_ready) return;
@@ -523,6 +567,9 @@ public sealed class WebBridge : IDisposable
             auto = _boost.AutoBoost,
             autoReopen = _boost.AutoReopen,
             highPerf = _boost.HighPerformance,
+            highPriority = _boost.HighPriority,
+            keepCores = _boost.KeepCoresAwake,
+            gamePreset = _boost.GamePreset,
             planSwitched = _boost.PowerPlanSwitched,
             powerNote = _boost.PowerNote,
             activeGame = _boost.ActiveGame,
@@ -555,6 +602,8 @@ public sealed class WebBridge : IDisposable
         _window.Git.Changed -= PushGit;
         _window.Mic.Changed -= PushMic;
         _window.Grab.Changed -= PushGrab;
+        _window.Awake.Changed -= PushAwake;
+        _window.Displays.Changed -= PushDisplays;
         _session.PropertyChanged -= OnChanged;
         _session.Devices.CollectionChanged -= OnCollectionChanged;
         _session.Transfers.CollectionChanged -= OnCollectionChanged;

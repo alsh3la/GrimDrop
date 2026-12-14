@@ -25,6 +25,12 @@ public sealed partial class GameBoost
         public List<GameProfile> Games { get; set; } = [];
         /// The plan to go back to after playing (null = nothing to restore).
         public string? SavedPowerPlan { get; set; }
+        public bool HighPriority { get; set; } = true;
+        public bool KeepCoresAwake { get; set; } = true;
+        /// Core parking value to put back: (plan GUID, minimum cores %), null = nothing changed.
+        public string? SavedCoresPlan { get; set; }
+        public int SavedMinCores { get; set; }
+        public string? GamePreset { get; set; }          // display preset while playing ("game"), null = off
     }
 
     private BoostSettings _settings = new();
@@ -53,6 +59,30 @@ public sealed partial class GameBoost
         get => _settings.HighPerformance;
         set { _settings.HighPerformance = value; SaveSettings(); Set(() => { }); }
     }
+
+    /// The detected game runs at high CPU priority (like Razer Cortex's CPU core priority).
+    public bool HighPriority
+    {
+        get => _settings.HighPriority;
+        set { _settings.HighPriority = value; SaveSettings(); Set(() => { }); }
+    }
+
+    /// While boosted, CPU cores aren't parked (Windows' minimum-cores setting at 100%); put back afterwards.
+    public bool KeepCoresAwake
+    {
+        get => _settings.KeepCoresAwake;
+        set { _settings.KeepCoresAwake = value; SaveSettings(); Set(() => { }); }
+    }
+
+    /// Display preset applied while a game is detected (null = off). The window applies it through DisplayPresetRequested.
+    public string? GamePreset
+    {
+        get => _settings.GamePreset;
+        set { _settings.GamePreset = value; SaveSettings(); Set(() => { }); }
+    }
+
+    /// (preset name or null to restore) — raised on the UI thread when a game starts or ends.
+    public event Action<string?>? DisplayPresetRequested;
 
     public IReadOnlyList<GameProfile> Games => _settings.Games;
     public string? ActiveGame { get; private set; }
@@ -130,6 +160,7 @@ public sealed partial class GameBoost
             .Select(a => a.Id)
             .ToList();
         if (HighPerformance) await EnterHighPerformanceAsync();
+        if (KeepCoresAwake) await UnparkCoresAsync();
         if (ids.Count == 0)
         {
             Set(() => Result = "Nothing to close." + (PowerPlanSwitched ? " High performance power plan is on." : ""));
@@ -167,6 +198,8 @@ public sealed partial class GameBoost
         _gamePid = pid;
         var game = AddGame(path);
         Set(() => { ActiveGame = game.Name; ActiveGamePath = game.Path; });
+        if (HighPriority) RaisePriority(pid, game.Name);
+        if (GamePreset is { } preset) DisplayPresetRequested?.Invoke(preset);
         if (!AutoBoost) return;
         var result = await BoostNowAsync();
         Notice?.Invoke($"Game Boost · {game.Name}", result);
@@ -178,13 +211,14 @@ public sealed partial class GameBoost
         _gamePid = null;
         var name = ActiveGame;
         Set(() => { ActiveGame = null; ActiveGamePath = null; });
+        if (GamePreset is not null) DisplayPresetRequested?.Invoke(null);
         if (!AutoBoost) return;
         if (AutoReopen && Closed.Count > 0)
         {
             await ReopenAsync();
             Notice?.Invoke("Game Boost", $"{name} closed. {Result}");
         }
-        else if (PowerPlanSwitched)
+        else if (PowerPlanSwitched || _settings.SavedCoresPlan is not null)
         {
             await RestorePowerPlanAsync();
             Notice?.Invoke("Game Boost", $"{name} closed. Power plan restored.");
@@ -261,11 +295,63 @@ public sealed partial class GameBoost
 
     public async Task RestorePowerPlanAsync()
     {
+        await RestoreCoresAsync();
         if (_settings.SavedPowerPlan is not { } saved) return;
         var ok = await Task.Run(() => Powercfg($"/setactive {saved}", out _));
         _settings.SavedPowerPlan = null;
         SaveSettings();
         Set(() => PowerNote = ok ? "Power plan restored." : "Couldn't restore the power plan; pick it in Control Panel › Power Options.");
+    }
+
+    // MARK: Game priority and core parking
+
+    private static void RaisePriority(int pid, string name)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            if (p.PriorityClass is ProcessPriorityClass.Normal or ProcessPriorityClass.BelowNormal or ProcessPriorityClass.AboveNormal)
+            {
+                p.PriorityClass = ProcessPriorityClass.High;
+                Log.Info("boost", $"{name} set to high priority");
+            }
+        }
+        catch (Exception ex) { Log.Warn("boost", $"Couldn't raise {name}'s priority: {ex.Message}"); }   // e.g. protected by anti-cheat
+    }
+
+    /// Minimum unparked cores = 100% on the active plan (the processor-power setting CPMINCORES); old value saved.
+    private async Task UnparkCoresAsync()
+    {
+        if (_settings.SavedCoresPlan is not null) return;
+        await Task.Run(() =>
+        {
+            if (ActivePlan() is not { } plan) return;
+            if (!Powercfg($"/query {plan} SUB_PROCESSOR CPMINCORES", out var output)) return;
+            var m = Regex.Match(output, @"Current AC Power Setting Index:\s*0x([0-9a-fA-F]+)");
+            if (!m.Success) return;
+            var current = Convert.ToInt32(m.Groups[1].Value, 16);
+            if (current >= 100) return;                                  // nothing parked already
+            if (!Powercfg($"/setacvalueindex {plan} SUB_PROCESSOR CPMINCORES 100", out _)) return;
+            Powercfg($"/setactive {plan}", out _);
+            _settings.SavedCoresPlan = plan;
+            _settings.SavedMinCores = current;
+            SaveSettings();
+            Log.Info("boost", $"Core parking off (was {current}% minimum cores)");
+        });
+    }
+
+    private async Task RestoreCoresAsync()
+    {
+        if (_settings.SavedCoresPlan is not { } plan) return;
+        var value = _settings.SavedMinCores;
+        await Task.Run(() =>
+        {
+            Powercfg($"/setacvalueindex {plan} SUB_PROCESSOR CPMINCORES {value}", out _);
+            if (ActivePlan() == plan) Powercfg($"/setactive {plan}", out _);
+        });
+        _settings.SavedCoresPlan = null;
+        SaveSettings();
+        Log.Info("boost", $"Core parking restored ({value}% minimum cores)");
     }
 
     private static string? ActivePlan()
