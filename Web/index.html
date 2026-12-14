@@ -23,6 +23,12 @@
         <svg class="account-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
       </button>
 
+      <button class="search-btn" id="open-palette">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+        <span>Search</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+
       <nav class="nav">
         <button class="nav-item active" data-page="home">
           <svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg>
@@ -245,13 +251,9 @@
           <div class="row">
             <div>
               <div class="row-title">Shortcut</div>
-              <div class="row-sub" id="grab-hotkey-sub">Works everywhere. Click Change, then press the keys you want.</div>
+              <div class="row-sub"><span id="grab-hotkey-label">Ctrl + Alt + T</span> · change it in Settings › Shortcuts</div>
             </div>
-            <div class="btn-row">
-              <kbd class="hotkey" id="grab-hotkey">Ctrl + Alt + T</kbd>
-              <button class="btn small" id="grab-change">Change</button>
-              <button class="btn small" id="grab-clear-hotkey">Remove</button>
-            </div>
+            <button class="btn small" id="grab-to-shortcuts">Change</button>
           </div>
           <div class="row">
             <div>
@@ -535,7 +537,14 @@
           <h1>Settings</h1>
           <p>Grim keeps running in the tray, next to the clock.</p>
         </header>
+        <div class="tabs" id="settings-tabs" role="tablist">
+          <button class="tab active" data-tab="general" role="tab">General</button>
+          <button class="tab" data-tab="devices" role="tab">Devices &amp; access</button>
+          <button class="tab" data-tab="mic" role="tab">Microphone</button>
+          <button class="tab" data-tab="shortcuts" role="tab">Shortcuts</button>
+        </div>
 
+        <div class="tab-panel" data-panel="general">
         <div class="section-label">General</div>
         <div class="card">
           <label class="row switch-row">
@@ -565,6 +574,47 @@
           </label>
         </div>
 
+        <div class="section-label">Appearance</div>
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="row-title">Theme</div>
+              <div class="row-sub">Black is pure black, best on OLED screens and at night.</div>
+            </div>
+            <select class="select" id="theme">
+              <option value="dark">Dark</option>
+              <option value="black">Black</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-label">Diagnostics</div>
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="row-title">Grim <span id="app-version"></span></div>
+              <div class="row-sub">If something goes wrong, copy the diagnostics and paste them in a message. They include Windows and Grim versions and the recent log — no clipboard text, files or keys.</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn small" id="open-logs">Open logs</button>
+              <button class="btn small primary" id="copy-diag">Copy diagnostics</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">Welcome</div>
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="row-title">Setup guide</div>
+              <div class="row-sub">Connect your iPhone, choose what Grim may do and add your project folders.</div>
+            </div>
+            <button class="btn small" id="show-welcome">Open</button>
+          </div>
+        </div>
+        </div>
+
+        <div class="tab-panel hidden" data-panel="devices">
         <div class="section-label">Power</div>
         <div class="card">
           <label class="row switch-row">
@@ -579,67 +629,6 @@
               <div class="row-title">Last command</div>
               <div class="row-sub" id="last-power"></div>
             </div>
-          </div>
-        </div>
-
-        <div class="section-label">Microphone</div>
-        <div class="card">
-          <div class="row">
-            <div>
-              <div class="row-title" id="mic-state">Microphone</div>
-              <div class="row-sub">Mutes the microphone for every app (Discord, games, browser) — the same mute as Windows' sound settings.</div>
-            </div>
-            <button class="btn small" id="mic-toggle">Mute</button>
-          </div>
-          <div class="row">
-            <div>
-              <div class="row-title">Shortcut</div>
-              <div class="row-sub" id="mic-hotkey-sub">Works everywhere, even in games. Click Change, then press the keys you want.</div>
-            </div>
-            <div class="btn-row">
-              <kbd class="hotkey" id="mic-hotkey">Ctrl + Alt + M</kbd>
-              <button class="btn small" id="mic-change">Change</button>
-              <button class="btn small" id="mic-clear">Remove</button>
-            </div>
-          </div>
-          <label class="row switch-row">
-            <div>
-              <div class="row-title">Show a badge while muted</div>
-              <div class="row-sub">A small red “Mic muted” badge on the screen you're using. Exclusive full-screen games draw over it.</div>
-            </div>
-            <input type="checkbox" class="switch" data-mic="badge">
-          </label>
-          <div class="row">
-            <div><div class="row-title">Badge position</div></div>
-            <select class="select" id="mic-position">
-              <option value="top">Top</option>
-              <option value="top-left">Top left</option>
-              <option value="top-right">Top right</option>
-              <option value="bottom-left">Bottom left</option>
-              <option value="bottom-right">Bottom right</option>
-            </select>
-          </div>
-          <label class="row switch-row">
-            <div><div class="row-title">Play a sound</div><div class="row-sub">A short low tone when muting, high when unmuting.</div></div>
-            <input type="checkbox" class="switch" data-mic="sound">
-          </label>
-          <label class="row switch-row">
-            <div><div class="row-title">All microphones</div><div class="row-sub">Off: only the default communications microphone.</div></div>
-            <input type="checkbox" class="switch" data-mic="allMics">
-          </label>
-        </div>
-
-        <div class="section-label">Appearance</div>
-        <div class="card">
-          <div class="row">
-            <div>
-              <div class="row-title">Theme</div>
-              <div class="row-sub">Black is pure black, best on OLED screens and at night.</div>
-            </div>
-            <select class="select" id="theme">
-              <option value="dark">Dark</option>
-              <option value="black">Black</option>
-            </select>
           </div>
         </div>
 
@@ -691,20 +680,6 @@
           </div>
         </div>
 
-        <div class="section-label">Diagnostics</div>
-        <div class="card">
-          <div class="row">
-            <div>
-              <div class="row-title">Grim <span id="app-version"></span></div>
-              <div class="row-sub">If something goes wrong, copy the diagnostics and paste them in a message. They include Windows and Grim versions and the recent log — no clipboard text, files or keys.</div>
-            </div>
-            <div class="btn-row">
-              <button class="btn small" id="open-logs">Open logs</button>
-              <button class="btn small primary" id="copy-diag">Copy diagnostics</button>
-            </div>
-          </div>
-        </div>
-
         <div class="section-label">Pairing</div>
         <div class="card">
           <div class="row">
@@ -714,6 +689,85 @@
             </div>
             <button class="btn small danger" id="forget">Forget</button>
           </div>
+        </div>
+
+        </div>
+
+        <div class="tab-panel hidden" data-panel="mic">
+        <div class="section-label">Microphone</div>
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="row-title" id="mic-state">Microphone</div>
+              <div class="row-sub">Mutes the microphone for every app (Discord, games, browser) — the same mute as Windows' sound settings.</div>
+            </div>
+            <button class="btn small" id="mic-toggle">Mute</button>
+          </div>
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Show a badge while muted</div>
+              <div class="row-sub">A small red “Mic muted” badge on the screen you're using. Exclusive full-screen games draw over it.</div>
+            </div>
+            <input type="checkbox" class="switch" data-mic="badge">
+          </label>
+          <div class="row">
+            <div><div class="row-title">Badge position</div></div>
+            <select class="select" id="mic-position">
+              <option value="top">Top</option>
+              <option value="top-left">Top left</option>
+              <option value="top-right">Top right</option>
+              <option value="bottom-left">Bottom left</option>
+              <option value="bottom-right">Bottom right</option>
+            </select>
+          </div>
+          <label class="row switch-row">
+            <div><div class="row-title">Play a sound</div><div class="row-sub">A short low tone when muting, high when unmuting.</div></div>
+            <input type="checkbox" class="switch" data-mic="sound">
+          </label>
+          <label class="row switch-row">
+            <div><div class="row-title">All microphones</div><div class="row-sub">Off: only the default communications microphone.</div></div>
+            <input type="checkbox" class="switch" data-mic="allMics">
+          </label>
+        </div>
+
+        </div>
+
+        <div class="tab-panel hidden" data-panel="shortcuts">
+        <div class="section-label">Work everywhere</div>
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="row-title">Mute or unmute the microphone</div>
+              <div class="row-sub" id="mic-hotkey-sub">Works everywhere, even in games. Click Change, then press the keys you want.</div>
+            </div>
+            <div class="btn-row">
+              <kbd class="hotkey" id="mic-hotkey">Ctrl + Alt + M</kbd>
+              <button class="btn small" id="mic-change">Change</button>
+              <button class="btn small" id="mic-clear">Remove</button>
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-title">Grab text from the screen</div>
+              <div class="row-sub" id="grab-hotkey-sub">Works everywhere. Click Change, then press the keys you want.</div>
+            </div>
+            <div class="btn-row">
+              <kbd class="hotkey" id="grab-hotkey">Ctrl + Alt + T</kbd>
+              <button class="btn small" id="grab-change">Change</button>
+              <button class="btn small" id="grab-clear-hotkey">Remove</button>
+            </div>
+          </div>
+        </div>
+        <div class="row-sub tab-note">Shortcuts work even in games and when Grim is in the tray. Click Change, then press the keys. A shortcut already taken by Grim or another app is refused.</div>
+
+        <div class="section-label">Inside Grim</div>
+        <div class="card list keys">
+          <div class="key-row"><span>Search and run anything</span><kbd class="hotkey">Ctrl + K</kbd></div>
+          <div class="key-row"><span>Go to a page (Home, Send, Clipboard…)</span><kbd class="hotkey">Ctrl + 1 … 7</kbd></div>
+          <div class="key-row"><span>Send files</span><kbd class="hotkey">Ctrl + O</kbd></div>
+          <div class="key-row"><span>Settings</span><kbd class="hotkey">Ctrl + ,</kbd></div>
+          <div class="key-row"><span>Close a dialog or menu</span><kbd class="hotkey">Esc</kbd></div>
+        </div>
         </div>
       </section>
     </main>
@@ -729,6 +783,33 @@
 
   <!-- Pairing dialog -->
   <div class="menu hidden" id="device-menu"></div>
+
+  <!-- Search and run anything (Ctrl+K) -->
+  <div class="scrim palette-scrim hidden" id="palette">
+    <div class="palette" role="dialog" aria-label="Search">
+      <div class="palette-input">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+        <input id="palette-input" placeholder="Search pages, actions, devices, repositories…" spellcheck="false" autocomplete="off">
+        <kbd>Esc</kbd>
+      </div>
+      <div class="palette-list" id="palette-list" role="listbox"></div>
+    </div>
+  </div>
+
+  <!-- Setup guide (first start, or Settings › General › Setup guide) -->
+  <div class="scrim hidden" id="welcome">
+    <div class="welcome">
+      <img class="welcome-logo" src="grim.png" alt="" id="welcome-logo">
+      <div class="welcome-steps" id="welcome-steps"></div>
+      <div class="welcome-body" id="welcome-body"></div>
+      <div class="dialog-actions">
+        <button class="btn" id="welcome-skip">Skip</button>
+        <span class="spacer"></span>
+        <button class="btn" id="welcome-back">Back</button>
+        <button class="btn primary" id="welcome-next">Next</button>
+      </div>
+    </div>
+  </div>
 
   <div class="scrim hidden" id="pair">
     <div class="dialog">

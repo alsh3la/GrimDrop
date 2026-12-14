@@ -66,6 +66,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         Notifications = settings.Notifications;
         Theme = settings.Theme is "black" ? "black" : "dark";
         AllowFiles = settings.AllowFiles;
+        Onboarded = settings.Onboarded;
         FilesEverywhere = settings.FilesEverywhere;
         if (settings.ReceiveDirectory is { Length: > 0 } dir && Directory.Exists(dir)) ReceiveDirectory = dir;
         Boost = new GameBoost(ui);
@@ -107,6 +108,12 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     public partial bool AllowFiles { get; set; }
 
     partial void OnAllowFilesChanged(bool value) => SaveSettings();
+
+    /// The setup guide was finished or skipped (it opens by itself only until then).
+    [ObservableProperty]
+    public partial bool Onboarded { get; set; }
+
+    partial void OnOnboardedChanged(bool value) => SaveSettings();
 
     [ObservableProperty]
     public partial bool FilesEverywhere { get; set; }
@@ -1182,6 +1189,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         public bool Notifications { get; set; } = true;
         public string? Theme { get; set; }
         public bool AllowFiles { get; set; }
+        public bool Onboarded { get; set; }
         public bool FilesEverywhere { get; set; }
         public string? ReceiveDirectory { get; set; }
     }
@@ -1201,7 +1209,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new Settings
             {
                 ClipboardSync = ClipboardSync, AllowPowerControl = AllowPowerControl,
-                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications, Theme = Theme, AllowFiles = AllowFiles, FilesEverywhere = FilesEverywhere,
+                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications, Theme = Theme, AllowFiles = AllowFiles, FilesEverywhere = FilesEverywhere, Onboarded = Onboarded,
                 ReceiveDirectory = ReceiveDirectory == DefaultReceiveDirectory ? null : ReceiveDirectory,
             }));
         }

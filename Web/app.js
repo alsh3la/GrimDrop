@@ -6,6 +6,7 @@
 const wv = window.chrome && window.chrome.webview;
 const $ = (id) => document.getElementById(id);
 let state = null;
+let welcomeShown = false;
 
 // Theme: applied before the first state arrives (remembered), then whatever Grim's settings say.
 function applyTheme(theme) {
@@ -28,6 +29,207 @@ document.querySelectorAll(".nav-item").forEach((b) =>
     document.querySelectorAll(".page").forEach((p) => p.classList.toggle("hidden", p.id !== "page-" + b.dataset.page));
   })
 );
+
+// Settings tabs
+function openTab(tab) {
+  document.querySelectorAll("#settings-tabs .tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tab));
+  document.querySelectorAll("#page-settings .tab-panel").forEach((p) => p.classList.toggle("hidden", p.dataset.panel !== tab));
+}
+$("settings-tabs").addEventListener("click", (e) => {
+  const t = e.target.closest(".tab");
+  if (t) openTab(t.dataset.tab);
+});
+
+// MARK: Keyboard (inside Grim)
+
+document.addEventListener("keydown", (e) => {
+  if (recording) return;                                    // a shortcut is being recorded
+  const ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
+  if (ctrl && (e.key === "k" || e.key === "K")) { e.preventDefault(); togglePalette(); return; }
+  if (!$("palette").classList.contains("hidden") || !$("welcome").classList.contains("hidden")) return;
+  if (ctrl && /^[1-7]$/.test(e.key)) {
+    e.preventDefault();
+    document.querySelectorAll(".nav-item")[Number(e.key) - 1]?.click();
+  } else if (ctrl && (e.key === "o" || e.key === "O")) { e.preventDefault(); send("pickFiles"); }
+  else if (ctrl && e.key === ",") { e.preventDefault(); goTo("settings"); }
+});
+
+// MARK: Search and run (Ctrl+K)
+
+const palette = $("palette");
+const paletteInput = $("palette-input");
+let paletteItems = [];
+let paletteSel = 0;
+
+function commands() {
+  const c = [];
+  const add = (group, title, run, hint = "") => c.push({ group, title, run, hint });
+  [["home", "Home"], ["send", "Send"], ["clipboard", "Clipboard"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["settings", "Settings"]]
+    .forEach(([id, name], i) => add("Pages", name, () => goTo(id), `Ctrl ${i + 1}`));
+  [["general", "General"], ["devices", "Devices & access"], ["mic", "Microphone"], ["shortcuts", "Shortcuts"]]
+    .forEach(([id, name]) => add("Pages", `Settings › ${name}`, () => { goTo("settings"); openTab(id); }));
+
+  add("Actions", "Send files…", () => send("pickFiles"), "Ctrl O");
+  add("Actions", "Send a folder…", () => send("pickFolder"));
+  add("Actions", "Open received files", () => send("openFolder"));
+  add("Actions", mic?.muted ? "Unmute microphone" : "Mute microphone", () => send("micToggle"), mic?.hotkey || "");
+  add("Actions", "Grab text from the screen", () => send("grabNow"), grab?.hotkey || "");
+  add("Actions", "Game Boost now", () => send("gbBoostNow"));
+  if (boost?.closed?.length) add("Actions", "Reopen closed apps", () => send("gbReopen"));
+  add("Actions", "Scan for junk files", () => { goTo("maint"); send("mtScan"); });
+  add("Actions", "Create a restore point", () => send("mtRestorePoint"));
+  add("Actions", "Fetch all repositories", () => { goTo("git"); send("gitFetchAll"); });
+  add("Actions", "Pull all repositories", () => { goTo("git"); send("gitPullAll"); });
+  if (state) add("Actions", state.clipboardSync ? "Turn off clipboard sync" : "Turn on clipboard sync", () => send("set", { key: "clipboardSync", value: !state.clipboardSync }));
+  add("Actions", "Dark theme", () => { applyTheme("dark"); send("set", { key: "theme", value: "dark" }); });
+  add("Actions", "Black theme", () => { applyTheme("black"); send("set", { key: "theme", value: "black" }); });
+  add("Actions", "Copy diagnostics", () => send("copyDiagnostics"));
+  add("Actions", "Open logs", () => send("openLogs"));
+  add("Actions", "Setup guide", () => openWelcome());
+
+  (state?.devices || []).forEach((d) => {
+    if (d.connected) add("Devices", `Disconnect ${d.name}`, () => send("deviceDisconnect", { name: d.name }), "connected");
+    else if (!d.connecting) add("Devices", `Connect to ${d.name}`, () => send("invite", { name: d.name }), "nearby");
+  });
+  (git?.repos || []).forEach((r) => {
+    if (r.behind) add("Repositories", `Pull ${r.name}`, () => send("gitPull", { path: r.path }), `↓ ${r.behind}`);
+    add("Repositories", `Open ${r.name} in VS Code`, () => send("gitOpen", { path: r.path, how: "code" }));
+    if (r.web) add("Repositories", `Open ${r.name} on GitHub`, () => send("gitOpen", { path: r.path, how: "web" }));
+  });
+  return c;
+}
+
+function renderPalette() {
+  const words = paletteInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const all = commands();
+  paletteItems = words.length
+    ? all.filter((c) => words.every((w) => c.title.toLowerCase().includes(w) || c.group.toLowerCase().includes(w)))
+         .sort((a, b) => Number(!a.title.toLowerCase().startsWith(words[0])) - Number(!b.title.toLowerCase().startsWith(words[0])))
+    : all.filter((c) => c.group !== "Repositories");
+  paletteSel = Math.min(paletteSel, Math.max(0, paletteItems.length - 1));
+  let group = null;
+  $("palette-list").innerHTML = paletteItems.length
+    ? paletteItems.map((c, i) => {
+        const head = c.group !== group ? `<div class="p-group">${esc(c.group)}</div>` : "";
+        group = c.group;
+        return `${head}<button class="p-item${i === paletteSel ? " sel" : ""}" data-i="${i}" role="option">${esc(c.title)}${c.hint ? `<span class="p-hint">${esc(c.hint)}</span>` : ""}</button>`;
+      }).join("")
+    : '<div class="p-empty">Nothing matches.</div>';
+  $("palette-list").querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+}
+
+function togglePalette(open = palette.classList.contains("hidden")) {
+  palette.classList.toggle("hidden", !open);
+  if (open) {
+    paletteInput.value = "";
+    paletteSel = 0;
+    renderPalette();
+    paletteInput.focus();
+  }
+}
+
+function runPalette(i) {
+  const c = paletteItems[i];
+  togglePalette(false);
+  c?.run();
+}
+
+paletteInput.addEventListener("input", () => { paletteSel = 0; renderPalette(); });
+paletteInput.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") { e.preventDefault(); paletteSel = Math.min(paletteSel + 1, paletteItems.length - 1); renderPalette(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); paletteSel = Math.max(paletteSel - 1, 0); renderPalette(); }
+  else if (e.key === "Enter") { e.preventDefault(); runPalette(paletteSel); }
+  else if (e.key === "Escape") { e.preventDefault(); togglePalette(false); }
+});
+$("palette-list").addEventListener("click", (e) => {
+  const b = e.target.closest(".p-item");
+  if (b) runPalette(Number(b.dataset.i));
+});
+palette.addEventListener("mousedown", (e) => { if (e.target === palette) togglePalette(false); });
+$("open-palette").onclick = () => togglePalette(true);
+
+// MARK: Setup guide
+
+let welcomeStep = 0;
+const WELCOME_STEPS = 5;
+const feat = (path, title, text) =>
+  `<div class="feature"><svg viewBox="0 0 24 24">${path}</svg><div><b>${title}</b><span>${text}</span></div></div>`;
+const sw = (key, title, text) =>
+  `<label class="row switch-row"><div><div class="row-title">${title}</div><div class="row-sub">${text}</div></div><input type="checkbox" class="switch" data-key="${key}"></label>`;
+
+function renderWelcome() {
+  $("welcome-steps").innerHTML = Array.from({ length: WELCOME_STEPS }, (_, i) => `<i class="${i <= welcomeStep ? "on" : ""}"></i>`).join("");
+  const body = $("welcome-body");
+  const devices = state?.devices || [];
+  if (welcomeStep === 0) {
+    body.innerHTML = `<h2>Welcome to Grim</h2>
+      <p>Your PC's companion for your iPhone and Mac — and a toolbox for playing and working on this PC.</p>
+      ${feat('<path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>', "Send files and text", "Drop files here and they arrive on your iPhone or Mac; copy on one, paste on the other.")}
+      ${feat('<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M10 18h4"/>', "Control this PC from Grim on iPhone", "Wake it, put it to sleep, see temperatures, take screenshots, browse files.")}
+      ${feat('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', "Play and work better", "Game Boost, maintenance, your Git repositories, a microphone shortcut and copying text from the screen.")}`;
+  } else if (welcomeStep === 1) {
+    body.innerHTML = `<h2>Connect your iPhone</h2>
+      <p>On your iPhone, open Grim › Library › Mac Drop, on the same Wi-Fi as this PC. When it asks, choose <b>Always Allow</b> so it remembers this PC.</p>
+      <div class="card list">${devices.length
+        ? devices.map((d) => `<div class="home-dev"><span class="device-icon">${deviceIcon(d.name)}</span><span class="home-dev-name">${esc(d.name)}</span>
+            ${d.connected ? `<span class="home-dev-status"><span class="dot ok"></span>${d.paired ? "Paired" : "Connected"}</span>`
+              : `<button class="btn small" data-invite="${esc(d.name)}">${d.connecting ? "Connecting…" : "Connect"}</button>`}</div>`).join("")
+        : '<div class="p-empty">Looking for devices… Open Grim on your iPhone.</div>'}</div>`;
+    body.querySelectorAll("[data-invite]").forEach((b) => (b.onclick = () => send("invite", { name: b.dataset.invite })));
+  } else if (welcomeStep === 2) {
+    body.innerHTML = `<h2>What may your devices do?</h2>
+      <p>Only devices you paired with Always Allow. You can change these any time in Settings › Devices &amp; access.</p>
+      <div class="card">${sw("allowPower", "Power control", "Sleep, restart, shut down and Game Boost from Grim on iPhone.")}
+        ${sw("allowShots", "Screenshots", "Ask this PC for a screenshot.")}
+        ${sw("allowFiles", "Browse files", "Open your Desktop, Downloads, Documents… and download files.")}
+        ${sw("clipboardSync", "Clipboard sync", "Copied text goes to your connected devices.")}</div>`;
+  } else if (welcomeStep === 3) {
+    const roots = git?.roots || [];
+    body.innerHTML = `<h2>Your projects</h2>
+      <p>Pick the folder where you keep your code. Grim finds the Git repositories in it and shows what can be pulled. You can skip this.</p>
+      <div class="card">${roots.map((r) => `<div class="root-row">${icons.folder}<span class="mono">${esc(r)}</span></div>`).join("")}
+        <div class="row"><div><div class="row-title">${roots.length ? "Add another folder" : "Add a projects folder"}</div></div>
+        <button class="btn small primary" id="welcome-git">Add folder…</button></div></div>`;
+    $("welcome-git").onclick = () => send("gitAddRoot");
+  } else {
+    body.innerHTML = `<h2>All set</h2>
+      <p>A few things worth remembering:</p>
+      <div class="card list keys">
+        <div class="key-row"><span>Search and run anything</span><kbd class="hotkey">Ctrl + K</kbd></div>
+        <div class="key-row"><span>Mute the microphone</span><kbd class="hotkey">${esc(mic?.hotkey || "Not set")}</kbd></div>
+        <div class="key-row"><span>Copy text from the screen</span><kbd class="hotkey">${esc(grab?.hotkey || "Not set")}</kbd></div>
+        ${sw("startWithWindows", "Start with Windows", "Grim waits in the tray, next to the clock.")}
+      </div>`;
+  }
+  // Switches in the guide follow the real settings.
+  body.querySelectorAll(".switch[data-key]").forEach((x) => {
+    x.checked = !!state?.[x.dataset.key];
+    x.addEventListener("change", () => send("set", { key: x.dataset.key, value: x.checked }));
+  });
+  $("welcome-back").classList.toggle("hidden", welcomeStep === 0);
+  $("welcome-skip").classList.toggle("hidden", welcomeStep === WELCOME_STEPS - 1);
+  $("welcome-next").textContent = welcomeStep === WELCOME_STEPS - 1 ? "Start using Grim" : welcomeStep === 3 && !(git?.roots || []).length ? "Skip" : "Next";
+}
+
+function openWelcome() {
+  welcomeStep = 0;
+  $("welcome").classList.remove("hidden");
+  renderWelcome();
+}
+
+function closeWelcome() {
+  $("welcome").classList.add("hidden");
+  send("set", { key: "onboarded", value: true });
+}
+
+$("welcome-next").onclick = () => {
+  if (welcomeStep === WELCOME_STEPS - 1) return closeWelcome();
+  welcomeStep++;
+  renderWelcome();
+};
+$("welcome-back").onclick = () => { welcomeStep = Math.max(0, welcomeStep - 1); renderWelcome(); };
+$("welcome-skip").onclick = closeWelcome;
+$("show-welcome").onclick = openWelcome;
 
 // MARK: Home
 
@@ -407,6 +609,8 @@ function render(s) {
   });
 
   renderClips(s.clips || []);
+  if (s.onboarded === false && !welcomeShown) { welcomeShown = true; openWelcome(); }
+  else if (!$("welcome").classList.contains("hidden") && (welcomeStep === 1)) renderWelcome();
   if (s.version) $("app-version").textContent = s.version;
   if (s.theme) {
     applyTheme(s.theme);
@@ -756,6 +960,7 @@ function renderGrab(g) {
     $("grab-hotkey-sub").textContent = g.error || "Works everywhere. Click Change, then press the keys you want.";
   }
   $("grab-clear-hotkey").classList.toggle("hidden", !g.hotkey);
+  $("grab-hotkey-label").textContent = g.hotkey || "No shortcut";
   $("grab-langs").textContent = (g.languages || []).length
     ? g.languages.join(", ") + (g.hasArabic ? "" : " — add Arabic to read Arabic text.")
     : "No OCR language installed in Windows.";
@@ -785,6 +990,7 @@ function renderGrab(g) {
 }
 
 $("grab-now").onclick = () => send("grabNow");
+$("grab-to-shortcuts").onclick = () => { goTo("settings"); openTab("shortcuts"); };
 $("grab-change").onclick = () => (recording ? cancelRecording() : startRecording("grab"));
 $("grab-clear-hotkey").onclick = () => send("grabClearHotkey");
 $("grab-arabic").onclick = () => send("grabArabic");
