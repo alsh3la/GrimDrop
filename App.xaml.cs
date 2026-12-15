@@ -23,6 +23,14 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // Started by an update: wait for the old Grim to close so this one can take its place.
+        var argv = Environment.GetCommandLineArgs();
+        var after = Array.IndexOf(argv, "--after-update");
+        if (after >= 0 && after + 1 < argv.Length && int.TryParse(argv[after + 1], out var oldPid))
+        {
+            try { using var old = System.Diagnostics.Process.GetProcessById(oldPid); old.WaitForExit(20_000); } catch { }
+        }
+
         // One Grim per user: a second launch just brings the running one to the front.
         _instance = new Mutex(true, @"Local\Grim.Drop.Instance", out var isFirst);
         if (!isFirst)

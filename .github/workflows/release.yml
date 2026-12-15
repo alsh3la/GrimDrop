@@ -1,0 +1,91 @@
+# Builds the one-file Grim.exe on Windows and publishes it as a GitHub Release (Grim updates itself from there).
+#   Actions › Release › Run workflow     → next version (last release + 1: 2.1.0 → 2.1.1, or minor/major), build, release
+#   git tag v2.2.0 && git push --tags    → that exact version
+#   a pull request                       → build check only (Grim.exe is attached to the run)
+# The version comes from here, so Drop.csproj's <Version> never needs editing.
+# Grim checks https://api.github.com/repos/alsh3la/GrimDrop/releases/latest and offers the new Grim.exe.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:            # build check only
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Which part of the version goes up'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $project = ([xml](Get-Content Drop.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $v = $env:GITHUB_REF_NAME.TrimStart('v')
+            if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Tags must look like v2.2.0 (got $env:GITHUB_REF_NAME)" }
+          } elseif ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            # Last release (or Drop.csproj's version before the first release), one step up.
+            $last = gh release view --json tagName --jq .tagName 2>$null
+            $base = [version]($(if ($last) { $last.TrimStart('v') } else { $project }))
+            if ($last -and [version]$project -gt $base) { $base = [version]$project }
+            $v = switch ('${{ inputs.bump }}') {
+              'major' { "$($base.Major + 1).0.0" }
+              'minor' { "$($base.Major).$($base.Minor + 1).0" }
+              default { "$($base.Major).$($base.Minor).$($base.Build + 1)" }
+            }
+            "RELEASE=1" >> $env:GITHUB_ENV
+          } else {
+            $v = $project
+          }
+          "VERSION=$v" >> $env:GITHUB_ENV
+          Write-Host "Building Grim $v"
+
+      - name: Build one-file Grim.exe
+        run: >
+          dotnet publish Drop.csproj -c Release
+          -p:Platform=x64 -p:PublishProfile=Grim-Single-x64
+          -p:PublishDir=${{ github.workspace }}\publish\
+          -p:Version=${{ env.VERSION }}
+
+      - name: Check Grim.exe
+        id: exe
+        shell: pwsh
+        run: |
+          $exe = "publish\Grim.exe"
+          if (-not (Test-Path $exe)) { Get-ChildItem publish; throw "Grim.exe wasn't produced" }
+          $info = (Get-Item $exe).VersionInfo
+          if (-not $info.ProductVersion.StartsWith($env:VERSION)) { throw "Grim.exe is $($info.ProductVersion), expected $env:VERSION" }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "sha=$hash" >> $env:GITHUB_OUTPUT
+          Write-Host "Grim.exe $($info.ProductVersion) · $([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB · SHA-256 $hash"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Grim-${{ env.VERSION }}
+          path: publish/Grim.exe
+
+      - name: Publish the release
+        if: github.ref_type == 'tag' || env.RELEASE == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $notes = "Download **Grim.exe** below, or let Grim update itself (Settings › Updates).`n`nSHA-256: ``${{ steps.exe.outputs.sha }}```n"
+          gh release create "v$env:VERSION" publish\Grim.exe --target $env:GITHUB_SHA --title "Grim $env:VERSION" --notes $notes --generate-notes
