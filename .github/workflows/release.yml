@@ -56,6 +56,7 @@ jobs:
           }
           "VERSION=$v" >> $env:GITHUB_ENV
           Write-Host "Building Grim $v"
+          exit 0   # "gh release view" fails before the first release; that's expected
 
       - name: Build one-file Grim.exe
         run: >
