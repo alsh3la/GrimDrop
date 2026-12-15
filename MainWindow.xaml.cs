@@ -25,6 +25,8 @@ public sealed partial class MainWindow : Window
     public Maintenance Maintenance { get; }
     public GitDashboard Git { get; }
     public Updater Updater { get; }
+    public Spotlight Spotlight { get; }
+    public WebBridge Bridge => _bridge;
     public Microphone Mic { get; }
     public TextGrab Grab { get; }
     public Awake Awake { get; }
@@ -108,6 +110,7 @@ public sealed partial class MainWindow : Window
         Git.Notice += (title, text) => Notify(title, text, ShowWindow);
         Updater = new Updater(DispatcherQueue);
         Updater.Notice += (title, text) => Notify(title, text, ShowWindow);
+        Spotlight = new Spotlight(this, DispatcherQueue);
 
         _bridge = new WebBridge(this, Web, Session);
         Session.InviteRequested = async (name, code) =>

@@ -87,6 +87,7 @@ function commands() {
   add("Actions", "Keep awake until transfers finish", () => send("awake", { mode: "transfers" }));
   add("Actions", "Stop keeping awake", () => send("awake", { mode: "off" }));
   ["night", "day", "game"].forEach((p) => add("Actions", `Display preset: ${p[0].toUpperCase() + p.slice(1)}`, () => send("dispPreset", { name: p })));
+  add("Actions", "Open Spotlight", () => send("spotOpen"), spot?.hotkey || "");
   add("Actions", "Check for updates", () => send("upCheck"));
   add("Actions", "Copy diagnostics", () => send("copyDiagnostics"));
   add("Actions", "Open logs", () => send("openLogs"));
@@ -730,6 +731,25 @@ $("update-go").onclick = () => send(upd?.selfUpdate ? "upInstall" : "upPage");
 $("update-skip").onclick = () => send("upSkip");
 $("update-notes").onclick = () => $("update-notes-text").classList.toggle("hidden");
 
+// Spotlight settings (Settings › Shortcuts)
+let spot = null;
+function renderSpot(m) {
+  spot = m;
+  if (recording !== "spot") {
+    $("spot-hotkey").textContent = m.hotkey || "None";
+    $("spot-hotkey").classList.toggle("none", !m.hotkey);
+    $("spot-hotkey-sub").textContent = m.error || "Opens a search box over everything, like Spotlight on the Mac.";
+  }
+  $("spot-clear").classList.toggle("hidden", !m.hotkey);
+  $("spot-files").checked = !!m.files;
+  $("spot-files-sub").textContent = m.files && m.filesAvailable === false
+    ? "Windows Search isn't running, so files can't be searched. Turn on the “Windows Search” service, or switch this off."
+    : "Uses the Windows search index (your user folders). Turn off to show only apps and actions.";
+}
+$("spot-change").onclick = () => (recording ? cancelRecording() : startRecording("spot"));
+$("spot-clear").onclick = () => send("spotClearHotkey");
+$("spot-files").addEventListener("change", (e) => send("spotFiles", { on: e.target.checked }));
+
 function render(s) {
   state = s;
   renderAccount(s);
@@ -1146,13 +1166,15 @@ function stopRecording() {
   $(`${target}-change`).textContent = "Change";
   if (mic) renderMic(mic);
   if (grab) renderGrab(grab);
+  if (spot) renderSpot(spot);
 }
+
+const shortcutOwners = ["mic", "grab", "spot"];
 
 function startRecording(target) {
   if (recording) { send(`${recording}Recording`, { on: false }); stopRecording(); return; }
   recording = target;
-  send("micRecording", { on: true });
-  send("grabRecording", { on: true });
+  shortcutOwners.forEach((o) => send(`${o}Recording`, { on: true }));
   $(`${target}-hotkey`).textContent = "Press keys…";
   $(`${target}-hotkey`).classList.add("recording");
   $(`${target}-hotkey`).classList.remove("none");
@@ -1161,8 +1183,7 @@ function startRecording(target) {
 }
 
 function cancelRecording() {
-  send("micRecording", { on: false });
-  send("grabRecording", { on: false });
+  shortcutOwners.forEach((o) => send(`${o}Recording`, { on: false }));
   stopRecording();
 }
 
@@ -1183,7 +1204,7 @@ window.addEventListener("keydown", (e) => {
   const target = recording;
   send(`${target}Hotkey`, { mods, vk, label });
   // The other shortcut was paused for recording; turn it back on.
-  send(target === "mic" ? "grabRecording" : "micRecording", { on: false });
+  shortcutOwners.filter((o) => o !== target).forEach((o) => send(`${o}Recording`, { on: false }));
   stopRecording();
 }, true);
 
@@ -1569,6 +1590,8 @@ function onMessage(msg) {
   else if (msg.type === "stats") renderStats(msg.stats || {});
   else if (msg.type === "maint") renderMaint(msg);
   else if (msg.type === "update") renderUpdate(msg);
+  else if (msg.type === "spot") renderSpot(msg);
+  else if (msg.type === "go") goTo(msg.page);
   else if (msg.type === "remoteFiles") renderRemoteFiles(msg);
   else if (msg.type === "remoteFetch") remoteFetched(msg);
   else if (msg.type === "git") renderGit(msg);

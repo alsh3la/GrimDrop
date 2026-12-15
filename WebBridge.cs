@@ -16,7 +16,7 @@ namespace Drop;
 ///   JS → C#: {cmd:"...", ...}; dropped files arrive as WebView2 additional objects (CoreWebView2File).
 public sealed class WebBridge : IDisposable
 {
-    private const string Host = "drop.app";
+    public const string Host = "drop.app";
 
     private readonly MainWindow _window;
     private readonly WebView2 _web;
@@ -54,6 +54,7 @@ public sealed class WebBridge : IDisposable
         _window.Maintenance.Changed += PushMaintenance;
         _window.Git.Changed += PushGit;
         _window.Updater.Changed += PushUpdate;
+        _window.Spotlight.Changed += PushSpotlight;
         _window.Mic.Changed += PushMic;
         _window.Grab.Changed += PushGrab;
         _window.Awake.Changed += PushAwake;
@@ -130,6 +131,7 @@ public sealed class WebBridge : IDisposable
                     PushMaintenance();
                     PushGit();
                     PushUpdate();
+                    PushSpotlight();
                     PushMic();
                     PushGrab();
                     PushAwake();
@@ -194,6 +196,14 @@ public sealed class WebBridge : IDisposable
                     _window.Grab.SetHotkey(msg?["mods"]?.GetValue<uint>() ?? 0, msg?["vk"]?.GetValue<uint>() ?? 0, Str(msg, "label"));
                     break;
                 case "grabClearHotkey": _window.Grab.ClearHotkey(); break;
+                case "spotRecording": _window.Spotlight.Pause(msg?["on"]?.GetValue<bool>() ?? false); break;
+                case "spotHotkey":
+                    _window.Spotlight.Pause(false);
+                    _window.Spotlight.SetHotkey(msg?["mods"]?.GetValue<uint>() ?? 0, msg?["vk"]?.GetValue<uint>() ?? 0, Str(msg, "label"));
+                    break;
+                case "spotClearHotkey": _window.Spotlight.ClearHotkey(); break;
+                case "spotFiles": _window.Spotlight.SearchFiles = msg?["on"]?.GetValue<bool>() ?? true; break;
+                case "spotOpen": await _window.Spotlight.ShowAsync(); break;
                 case "grabCopy": _window.Grab.CopyText(Str(msg, "id")); break;
                 case "grabCopyImage": await _window.Grab.CopyImageAsync(Str(msg, "id")); break;
                 case "grabSave": if (_window.Grab.SaveImage(Str(msg, "id")) is { } saved) MainWindow.ShowInFolder(saved); break;
@@ -511,6 +521,16 @@ public sealed class WebBridge : IDisposable
         });
     }
 
+    /// Switches the page (Spotlight's "Open Grim › …" actions).
+    public void Navigate(string page) => Post(new { type = "go", page });
+
+    private void PushSpotlight()
+    {
+        if (!_ready) return;
+        var s = _window.Spotlight;
+        Post(new { type = "spot", hotkey = s.Hotkey, error = s.HotkeyError, files = s.SearchFiles, filesAvailable = s.FileSearchAvailable });
+    }
+
     private void PushGrab()
     {
         if (!_ready) return;
@@ -673,6 +693,7 @@ public sealed class WebBridge : IDisposable
         _window.Maintenance.Changed -= PushMaintenance;
         _window.Git.Changed -= PushGit;
         _window.Updater.Changed -= PushUpdate;
+        _window.Spotlight.Changed -= PushSpotlight;
         _window.Mic.Changed -= PushMic;
         _window.Grab.Changed -= PushGrab;
         _window.Awake.Changed -= PushAwake;
