@@ -277,23 +277,55 @@ public sealed class Spotlight : IDisposable
         var apps = _search.Apps(q, Boost).OrderByDescending(i => i.Score).Take(6).ToList();
         var commands = Commands(q).OrderByDescending(i => i.Score).Take(5).ToList();
         var clips = Clips(q).Take(3).ToList();
+        var phonesAround = _main.Session.SearchablePeers.ToList();
+        var slow = (_config.Files || phonesAround.Count > 0) && !q.StartsWith('>') && q.Length >= 2;
         var first = Compose(quick, apps, commands, [], clips, q);
-        Publish(seq, query, first, done: !_config.Files);
+        Publish(seq, query, first, done: !slow);
         _ = FillAndRepublish(seq, query, first);
 
-        if (!_config.Files || q.StartsWith('>')) return;
+        if (!slow) return;
         var cancel = new CancellationTokenSource();
         _filesCancel = cancel;
         try
         {
             await Task.Delay(140, cancel.Token);                          // wait for typing to settle
-            var files = (await _search.FilesAsync(q, Boost, cancel.Token)).OrderByDescending(i => i.Score).Take(8).ToList();
+            var filesTask = _config.Files ? _search.FilesAsync(q, Boost, cancel.Token) : Task.FromResult(new List<SpotItem>());
+            var phoneTask = PhoneSearchAsync(phonesAround, q);
+            await Task.WhenAll(filesTask, phoneTask);
+            var files = filesTask.Result.OrderByDescending(i => i.Score).Take(8).ToList();
+            files.AddRange(phoneTask.Result);
             if (cancel.IsCancellationRequested || _seq != seq) return;
             var all = Compose(quick, apps, commands, files, clips, q);
             Publish(seq, query, all, done: true);
             await FillAndRepublish(seq, query, all);
         }
         catch (OperationCanceledException) { }
+    }
+
+    /// Grim on iPhone answers "search" with matches from its Library (at most 6 per phone shown).
+    private async Task<List<SpotItem>> PhoneSearchAsync(List<string> peers, string q)
+    {
+        var results = await Task.WhenAll(peers.Select(async peer =>
+        {
+            try { return (peer, entries: await _main.Session.SearchRemoteAsync(peer, q, TimeSpan.FromSeconds(2.5))); }
+            catch { return (peer, entries: new List<FsEntry>()); }
+        }));
+        var items = new List<SpotItem>();
+        foreach (var (peer, entries) in results)
+            foreach (var e in entries.Where(e => e.Path is not null).Take(6))
+            {
+                var folder = e.Path!.Contains('/') ? e.Path[..Math.Max(1, e.Path.LastIndexOf('/'))] : "/";
+                var bits = new List<string> { $"{peer} · {folder}" };
+                if (!e.IsFolder && e.Size is > 0) bits.Add(SpotlightSearch.SizeText(e.Size.Value));
+                bits.Add(e.IsFolder ? "Enter downloads it as .zip" : "Enter downloads it");
+                items.Add(new SpotItem
+                {
+                    Id = $"phone:{peer}|{e.Path}", Kind = "phone", Title = e.Name, Sub = string.Join(" · ", bits),
+                    Tag = e.IsFolder ? "Folder" : System.IO.Path.GetExtension(e.Name).TrimStart('.').ToUpperInvariant() is { Length: > 0 and <= 5 } x ? x : "File",
+                    Glyph = "phone", Path = e.Path, Peer = peer, Score = 120,
+                });
+            }
+        return items;
     }
 
     private async Task FillAndRepublish(int seq, string query, List<SpotItem> items)
@@ -332,6 +364,7 @@ public sealed class Spotlight : IDisposable
                 group = i.Kind switch
                 {
                     "app" => "Apps", "cmd" => "Actions", "file" or "folder" => i.Id.StartsWith("path:") ? null : "Files",
+                    "phone" => $"On {i.Peer}",
                     "clip" => "Clipboard", "web" => "Web", _ => null,
                 },
             }),
@@ -453,6 +486,9 @@ public sealed class Spotlight : IDisposable
                         WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                     });
                     break;
+                case "phone":
+                    _ = FetchFromPhoneAsync(item);
+                    break;
                 case "calc":
                 case "clip":
                     if (item.Copy is not null) CopyText(item.Copy);
@@ -471,7 +507,17 @@ public sealed class Spotlight : IDisposable
         }
     }
 
-    private static void Start(ProcessStartInfo info) => Process.Start(info)?.Dispose();
+    private async Task FetchFromPhoneAsync(SpotItem item)
+    {
+        try
+        {
+            await _main.Session.FetchRemoteAsync(item.Peer!, item.Path!);
+            _main.Notify($"Downloading from {item.Peer}", $"{item.Title} lands in your Received folder.");
+        }
+        catch (Exception ex) { _main.Notify($"Couldn't download {item.Title}", ex.Message); }
+    }
+
+        private static void Start(ProcessStartInfo info) => Process.Start(info)?.Dispose();
 
     private void Remember(string id)
     {
@@ -508,6 +554,8 @@ public sealed class Spotlight : IDisposable
         [
             new("grim.open", "Open Grim", "Show Grim's window", "grim home window", "grim", () => Page("home")),
             new("grim.send", "Send files to a device", "Pick files for your iPhone or Mac", "drop share send files iphone mac", "send", () => { _main.ShowWindow(); _ = _main.PickFilesAsync(); }),
+            new("grim.shelf", "Open the Shelf", "Collect files, then drag them out or send them", "shelf drop collect stash files basket", "shelf", () => _main.Shelf.Show()),
+            new("grim.shelfClip", "Put the clipboard on the Shelf", "Copied text or picture becomes a file", "shelf clipboard paste save", "shelf", () => _ = _main.Shelf.AddClipboardAsync()),
             new("grim.grab", "Grab text from the screen", "Drag over text to copy it (OCR)", "ocr text screenshot copy read", "grab", () => _ = _main.Grab.GrabAsync()),
             new("grim.mic", "Mute or unmute the microphone", "Toggles every microphone", "mic microphone mute unmute", "mic", () => _main.Mic.Toggle()),
             new("grim.awake1", "Keep the PC awake for 1 hour", "Grim › Keep awake", "awake caffeine sleep stay on", "awake", () => _main.Awake.ForMinutes(60)),

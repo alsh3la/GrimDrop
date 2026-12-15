@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window
     public GitDashboard Git { get; }
     public Updater Updater { get; }
     public Spotlight Spotlight { get; }
+    public Shelf Shelf { get; }
     public WebBridge Bridge => _bridge;
     public Microphone Mic { get; }
     public TextGrab Grab { get; }
@@ -110,6 +111,7 @@ public sealed partial class MainWindow : Window
         Git.Notice += (title, text) => Notify(title, text, ShowWindow);
         Updater = new Updater(DispatcherQueue);
         Updater.Notice += (title, text) => Notify(title, text, ShowWindow);
+        Shelf = new Shelf(this, DispatcherQueue);
         Spotlight = new Spotlight(this, DispatcherQueue);
 
         _bridge = new WebBridge(this, Web, Session);

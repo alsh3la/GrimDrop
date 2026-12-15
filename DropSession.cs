@@ -582,6 +582,54 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         : !AllowFiles ? $"File access is off on {DeviceName}. Turn it on in Grim › Settings."
         : null;
 
+    // MARK: Phone status (cached, so it shows after the phone leaves)
+
+    private Dictionary<string, PhoneStatus>? _statuses;
+    private Dictionary<string, PhoneStatus> Statuses => _statuses ??= LoadStatuses();
+
+    /// Raised on the UI thread when a phone's status arrives.
+    public event Action? StatusChanged;
+
+    public IReadOnlyDictionary<string, PhoneStatus> PhoneStatuses => Statuses;
+
+    private void SetStatus(string peer, PhoneStatus status)
+    {
+        status.Seen = DateTime.Now;
+        _ui.TryEnqueue(() =>
+        {
+            Statuses[peer] = status;
+            SaveStatuses();
+            StatusChanged?.Invoke();
+        });
+    }
+
+    public void ForgetStatus(string peer)
+    {
+        if (Statuses.Remove(peer)) { SaveStatuses(); StatusChanged?.Invoke(); }
+    }
+
+    private static Dictionary<string, PhoneStatus> LoadStatuses()
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, PhoneStatus>>(File.ReadAllText(AppPaths.File("device-status.json"))) ?? []; }
+        catch { return []; }
+    }
+
+    private void SaveStatuses()
+    {
+        try { File.WriteAllText(AppPaths.File("device-status.json"), JsonSerializer.Serialize(Statuses)); } catch { }
+    }
+
+    // MARK: Searching a phone (Spotlight)
+
+    public IEnumerable<string> SearchablePeers => _links.Where(l => l.Value.Knows("search")).Select(l => l.Key).ToList();
+
+    /// Files in the phone's Library whose name contains the query (paths in Entry.Path).
+    public async Task<List<FsEntry>> SearchRemoteAsync(string peer, string query, TimeSpan timeout)
+    {
+        var reply = await RequestAsync(peer, FrameKind.Search, new WireHeader { Name = query }, timeout);
+        return reply.Entries ?? [];
+    }
+
     // MARK: Browsing a phone's files (Grim on iPhone answers list / fetch)
 
     /// True when the connected device lets this PC browse its files (its hello lists "list").
@@ -1067,6 +1115,10 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
                     case FrameKind.Fetch:
                         await HandleFetchAsync(link, peer, message.Header);
+                        break;
+
+                    case FrameKind.Status:
+                        if (message.Header.Phone is { } status) SetStatus(peer, status);
                         break;
 
                     case FrameKind.Ready or FrameKind.Reject or FrameKind.Done or FrameKind.Failed:

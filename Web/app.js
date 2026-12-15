@@ -88,6 +88,7 @@ function commands() {
   add("Actions", "Stop keeping awake", () => send("awake", { mode: "off" }));
   ["night", "day", "game"].forEach((p) => add("Actions", `Display preset: ${p[0].toUpperCase() + p.slice(1)}`, () => send("dispPreset", { name: p })));
   add("Actions", "Open Spotlight", () => send("spotOpen"), spot?.hotkey || "");
+  add("Actions", "Open the Shelf", () => send("shelfOpen"), spot?.shelfCount ? `${spot.shelfCount} items` : "");
   add("Actions", "Check for updates", () => send("upCheck"));
   add("Actions", "Copy diagnostics", () => send("copyDiagnostics"));
   add("Actions", "Open logs", () => send("openLogs"));
@@ -329,17 +330,63 @@ function renderStats(st) {
   }
 }
 
+// Phone status (battery, storage…): live while connected, from the last connection otherwise.
+function ago(ms) {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 90) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  const d = Math.round(s / 86400);
+  return d === 1 ? "yesterday" : `${d} days ago`;
+}
+
+function battery(p) {
+  if (p.battery == null) return "";
+  const pct = Math.round(p.battery * 100);
+  const lv = pct <= 20 && !p.charging ? "low" : p.charging ? "charging" : "";
+  return `<span class="batt ${lv}" title="${p.charging ? "Charging" : "Battery"}${p.lowPower ? " · Low Power Mode" : ""}">
+    <span class="batt-body"><span class="batt-fill" data-w="${Math.max(4, pct)}%"></span></span>${pct}%${p.charging ? " ⚡" : ""}</span>`;
+}
+
+function phoneDetails(p) {
+  const bits = [p.model, p.os, p.app && `Grim ${p.app}`].filter(Boolean).join(" · ");
+  const used = p.storageTotal ? 1 - (p.storageFree || 0) / p.storageTotal : null;
+  const storage = p.storageTotal
+    ? `<div class="pst-storage" title="${size2(p.storageFree)} free of ${size2(p.storageTotal)}">
+        <div class="pst-bar"><div class="${used > 0.9 ? "hot" : ""}" data-w="${Math.round(used * 100)}%"></div></div>
+        <span>${size2(p.storageFree)} free of ${size2(p.storageTotal)}${p.library ? ` · Library ${size2(p.library)}` : ""}</span>
+      </div>` : "";
+  const flags = [p.lowPower && "Low Power Mode", p.thermal && p.thermal !== "nominal" && `Thermal: ${p.thermal}`].filter(Boolean);
+  return `<div class="pst">
+    <div class="pst-line">${battery(p)}<span class="pst-model">${esc(bits)}</span></div>
+    ${storage}
+    ${flags.length ? `<div class="pst-flags">${flags.map((f) => `<span class="tag warn">${esc(f)}</span>`).join("")}</div>` : ""}
+    ${p.online ? "" : `<div class="row-sub">Last seen ${ago(p.seen)} · saved from the last connection</div>`}
+  </div>`;
+}
+
 function renderHome(s) {
   $("home-title").textContent = s.device;
-  const devs = s.devices || [];
+  const phones = new Map((s.phones || []).map((p) => [p.name, p]));
+  const devs = [...(s.devices || [])];
+  // iPhones seen before but not around now still show, with their last status.
+  phones.forEach((p, name) => { if (!devs.some((d) => d.name === name)) devs.push({ name, offline: true }); });
   $("home-devices-empty").classList.toggle("hidden", devs.length > 0);
   $("home-devices").innerHTML = devs
-    .map((d) => `<div class="home-dev">
-      <span class="device-icon">${deviceIcon(d.name)}</span>
-      <span class="home-dev-name">${esc(d.name)}</span>
-      <span class="home-dev-status"><span class="${d.connected ? "dot ok" : d.connecting ? "dot busy" : "dot"}"></span>${d.connected ? "Connected" : d.connecting ? "Connecting…" : "Nearby"}</span>
-    </div>`)
+    .map((d) => {
+      const p = phones.get(d.name);
+      const state = d.offline ? "Not around" : d.connected ? "Connected" : d.connecting ? "Connecting…" : "Nearby";
+      return `<div class="home-dev${p ? " rich" : ""}">
+        <div class="home-dev-top">
+          <span class="device-icon">${deviceIcon(d.name)}</span>
+          <span class="home-dev-name">${esc(d.name)}</span>
+          <span class="home-dev-status"><span class="${d.connected ? "dot ok" : d.connecting ? "dot busy" : "dot"}"></span>${state}</span>
+        </div>
+        ${p ? phoneDetails(p) : ""}
+      </div>`;
+    })
     .join("");
+  $("home-devices").querySelectorAll("[data-w]").forEach((el) => el.style.setProperty("--w", el.dataset.w));
   const recent = (s.transfers || []).filter((t) => t.state === "done").slice(0, 5);
   $("home-recent-empty").classList.toggle("hidden", recent.length > 0);
   $("home-recent").innerHTML = recent
@@ -362,6 +409,8 @@ function renderHome(s) {
 $("q-send").onclick = () => send("pickFiles");
 $("q-boost").onclick = () => goTo("boost");
 $("q-folder").onclick = () => send("openFolder");
+$("q-shelf").onclick = () => send("shelfOpen");
+$("shelf-edge").addEventListener("change", (e) => send("shelfEdge", { on: e.target.checked }));
 
 $("pick-files").onclick = () => send("pickFiles");
 $("pick-folder").onclick = () => send("pickFolder");
@@ -449,7 +498,9 @@ function renderDevices(devices) {
   $("devices-empty").classList.toggle("hidden", devices.length > 0);
   list.innerHTML = devices
     .map((d) => {
-      const status = d.connected ? "Connected" : d.connecting ? "Connecting…" : "Click to connect";
+      const ph = (state?.phones || []).find((p) => p.name === d.name && p.online);
+      const status = d.connected ? (ph && ph.battery != null ? `Connected · ${Math.round(ph.battery * 100)}%${ph.charging ? " ⚡" : ""}` : "Connected")
+        : d.connecting ? "Connecting…" : "Click to connect";
       const dot = d.connected ? "dot ok" : d.connecting ? "dot busy" : "dot";
       return `<button class="device" data-name="${esc(d.name)}" title="${esc(d.name)}">
         <span class="device-icon">${deviceIcon(d.name)}</span>
@@ -742,6 +793,8 @@ function renderSpot(m) {
   }
   $("spot-clear").classList.toggle("hidden", !m.hotkey);
   $("spot-files").checked = !!m.files;
+  $("shelf-edge").checked = !!m.shelfEdge;
+  $("q-shelf-label").textContent = m.shelfCount ? `Shelf · ${m.shelfCount}` : "Shelf";
   $("spot-files-sub").textContent = m.files && m.filesAvailable === false
     ? "Windows Search isn't running, so files can't be searched. Turn on the “Windows Search” service, or switch this off."
     : "Uses the Windows search index (your user folders). Turn off to show only apps and actions.";
@@ -1626,6 +1679,10 @@ if (wv) {
       { name: "RS iPhone", connected: true, connecting: false, paired: true, files: true },
       { name: "RS’s MacBook Pro", connected: false, connecting: true },
       { name: "RSs-iMac", connected: false, connecting: false },
+    ],
+    phones: [
+      { name: "RS iPhone", online: true, model: "iPhone 15 Pro", os: "iOS 26.2", app: "1.6", battery: 0.82, charging: true, lowPower: false, thermal: "nominal", storageFree: 41e9, storageTotal: 256e9, library: 12.4e9, seen: Date.now() },
+      { name: "Mom’s iPhone", online: false, model: "iPhone 13", os: "iOS 18.5", app: "1.5", battery: 0.14, charging: false, lowPower: true, thermal: "fair", storageFree: 6e9, storageTotal: 128e9, seen: Date.now() - 3 * 3600e3 },
     ],
     transfers: [
       { id: 1, name: "WZ-5.2-Debug-unsigned.ipa", peer: "RS iPhone", sending: true, fraction: 0.62, state: "active", status: "", size: 184e6, done: 114e6, speed: 23.4e6, eta: 3, hasFile: true },

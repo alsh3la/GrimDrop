@@ -225,6 +225,10 @@
                 <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
                 <span id="q-mic-label">Mute microphone</span>
               </button>
+              <button class="quick-btn" id="q-shelf">
+                <svg viewBox="0 0 24 24"><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 9l2-4h12l2 4M9 13h6"/></svg>
+                <span id="q-shelf-label">Shelf</span>
+              </button>
               <button class="quick-btn" id="q-folder">
                 <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
                 <span>Received files</span>
@@ -875,6 +879,13 @@
               <button class="btn small" id="spot-clear">Remove</button>
             </div>
           </div>
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Shelf drop zone</div>
+              <div class="row-sub">While you drag something, a drop zone appears on the right edge of the screen. Drop there to put it on the Shelf. Never over full-screen apps.</div>
+            </div>
+            <input type="checkbox" class="switch" id="shelf-edge">
+          </label>
           <label class="row switch-row">
             <div>
               <div class="row-title">Spotlight searches files</div>

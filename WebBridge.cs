@@ -55,11 +55,13 @@ public sealed class WebBridge : IDisposable
         _window.Git.Changed += PushGit;
         _window.Updater.Changed += PushUpdate;
         _window.Spotlight.Changed += PushSpotlight;
+        _window.Shelf.Changed += PushSpotlight;
         _window.Mic.Changed += PushMic;
         _window.Grab.Changed += PushGrab;
         _window.Awake.Changed += PushAwake;
         _window.Displays.Changed += PushDisplays;
         _session.PropertyChanged += OnChanged;
+        _session.StatusChanged += Schedule;
         _session.Devices.CollectionChanged += OnCollectionChanged;
         _session.Transfers.CollectionChanged += OnCollectionChanged;
         _session.ClipHistory.CollectionChanged += OnCollectionChanged;
@@ -204,6 +206,8 @@ public sealed class WebBridge : IDisposable
                 case "spotClearHotkey": _window.Spotlight.ClearHotkey(); break;
                 case "spotFiles": _window.Spotlight.SearchFiles = msg?["on"]?.GetValue<bool>() ?? true; break;
                 case "spotOpen": await _window.Spotlight.ShowAsync(); break;
+                case "shelfOpen": _window.Shelf.Show(); break;
+                case "shelfEdge": _window.Shelf.EdgeZone = msg?["on"]?.GetValue<bool>() ?? true; break;
                 case "grabCopy": _window.Grab.CopyText(Str(msg, "id")); break;
                 case "grabCopyImage": await _window.Grab.CopyImageAsync(Str(msg, "id")); break;
                 case "grabSave": if (_window.Grab.SaveImage(Str(msg, "id")) is { } saved) MainWindow.ShowInFolder(saved); break;
@@ -307,7 +311,8 @@ public sealed class WebBridge : IDisposable
                 case "clipPin": _session.PinClip(Str(msg, "id")); break;
                 case "clipDelete": _session.DeleteClip(Str(msg, "id")); break;
                 case "clipClear": _session.ClearClips(); break;
-                case "deviceForget": _session.ForgetDevice(Str(msg, "name")); break;
+                case "deviceForget": _session.ForgetDevice(Str(msg, "name")); _session.ForgetStatus(Str(msg, "name")); break;
+                case "statusForget": _session.ForgetStatus(Str(msg, "name")); break;
                 case "deviceDisconnect": _session.Disconnect(Str(msg, "name")); break;
                 case "upCheck": await _window.Updater.CheckAsync(); break;
                 case "upInstall": await _window.Updater.UpdateAsync(_window.RestartInto); break;
@@ -441,6 +446,16 @@ public sealed class WebBridge : IDisposable
             ready = s.IsReady,
             error = s.LastError,
             devices = s.Devices.Select(p => new { name = p.Name, connected = p.IsConnected, connecting = p.IsConnecting, paired = paired.Contains(p.Name), files = s.CanBrowse(p.Name) }),
+            // Last status from each iPhone (kept after it leaves): battery, storage, model…
+            phones = s.PhoneStatuses.Select(kv => new
+            {
+                name = kv.Key,
+                online = s.Devices.Any(d => d.Name == kv.Key && d.IsConnected),
+                model = kv.Value.Model, os = kv.Value.Os, app = kv.Value.App,
+                battery = kv.Value.Battery, charging = kv.Value.Charging, lowPower = kv.Value.LowPower, thermal = kv.Value.Thermal,
+                storageFree = kv.Value.StorageFree, storageTotal = kv.Value.StorageTotal, library = kv.Value.Library,
+                uptime = kv.Value.Uptime, seen = new DateTimeOffset(kv.Value.Seen).ToUnixTimeMilliseconds(),
+            }),
             transfers = s.Transfers.Select(t => new
             {
                 id = RuntimeHelpers.GetHashCode(t),
@@ -528,7 +543,8 @@ public sealed class WebBridge : IDisposable
     {
         if (!_ready) return;
         var s = _window.Spotlight;
-        Post(new { type = "spot", hotkey = s.Hotkey, error = s.HotkeyError, files = s.SearchFiles, filesAvailable = s.FileSearchAvailable });
+        Post(new { type = "spot", hotkey = s.Hotkey, error = s.HotkeyError, files = s.SearchFiles, filesAvailable = s.FileSearchAvailable,
+                   shelfEdge = _window.Shelf.EdgeZone, shelfCount = _window.Shelf.Count });
     }
 
     private void PushGrab()
@@ -694,11 +710,13 @@ public sealed class WebBridge : IDisposable
         _window.Git.Changed -= PushGit;
         _window.Updater.Changed -= PushUpdate;
         _window.Spotlight.Changed -= PushSpotlight;
+        _window.Shelf.Changed -= PushSpotlight;
         _window.Mic.Changed -= PushMic;
         _window.Grab.Changed -= PushGrab;
         _window.Awake.Changed -= PushAwake;
         _window.Displays.Changed -= PushDisplays;
         _session.PropertyChanged -= OnChanged;
+        _session.StatusChanged -= Schedule;
         _session.Devices.CollectionChanged -= OnCollectionChanged;
         _session.Transfers.CollectionChanged -= OnCollectionChanged;
         _session.ClipHistory.CollectionChanged -= OnCollectionChanged;
