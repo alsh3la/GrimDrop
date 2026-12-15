@@ -87,6 +87,7 @@ function commands() {
   add("Actions", "Keep awake until transfers finish", () => send("awake", { mode: "transfers" }));
   add("Actions", "Stop keeping awake", () => send("awake", { mode: "off" }));
   ["night", "day", "game"].forEach((p) => add("Actions", `Display preset: ${p[0].toUpperCase() + p.slice(1)}`, () => send("dispPreset", { name: p })));
+  add("Actions", "Check for updates", () => send("upCheck"));
   add("Actions", "Copy diagnostics", () => send("copyDiagnostics"));
   add("Actions", "Open logs", () => send("openLogs"));
   add("Actions", "Setup guide", () => openWelcome());
@@ -697,6 +698,37 @@ $("rf-refresh").onclick = () => { if (!rf.busy) rfLoad(rf.path); };
 $("rf-close").onclick = closeRemoteFiles;
 $("rf").addEventListener("click", (e) => { if (e.target.id === "rf") closeRemoteFiles(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && rf.peer) closeRemoteFiles(); });
+
+// Updates from GitHub Releases
+let upd = null;
+function renderUpdate(u) {
+  upd = u;
+  $("up-current").textContent = u.current || "";
+  $("up-auto").checked = !!u.auto;
+  $("up-check").disabled = !!u.busy;
+  $("up-status").textContent = u.busy || u.status
+    || (u.available ? `Grim ${u.available.version} is available.` : u.checkedAt ? `Up to date · checked at ${u.checkedAt}` : "Not checked yet.");
+  const a = u.available;
+  $("update-card").classList.toggle("hidden", !a);
+  if (!a) return;
+  const downloading = (u.busy || "").startsWith("Downloading") || (u.busy || "").startsWith("Restarting");
+  $("update-title").textContent = `Grim ${a.version} is available`;
+  $("update-sub").textContent = u.busy || u.status
+    || (u.selfUpdate ? `You have ${u.current}. Grim will download it, restart and keep your settings.`
+                     : `You have ${u.current}. This copy isn't the one-file Grim.exe, so Update opens the download page.`);
+  $("update-go").textContent = u.selfUpdate ? "Update" : "Download";
+  $("update-go").disabled = !!u.busy;
+  $("update-skip").disabled = !!u.busy;
+  $("update-notes").classList.toggle("hidden", !a.notes);
+  $("update-notes-text").textContent = a.notes || "";
+  $("update-progress").classList.toggle("hidden", !downloading);
+  $("update-bar").style.width = `${u.progress || 0}%`;
+}
+$("up-check").onclick = () => send("upCheck");
+$("up-auto").addEventListener("change", (e) => send("upAuto", { on: e.target.checked }));
+$("update-go").onclick = () => send(upd?.selfUpdate ? "upInstall" : "upPage");
+$("update-skip").onclick = () => send("upSkip");
+$("update-notes").onclick = () => $("update-notes-text").classList.toggle("hidden");
 
 function render(s) {
   state = s;
@@ -1536,6 +1568,7 @@ function onMessage(msg) {
   else if (msg.type === "thumb") { thumbs.set(msg.id, msg.src); if (state) { renderTransfers(state.transfers || []); renderHome(state); } }
   else if (msg.type === "stats") renderStats(msg.stats || {});
   else if (msg.type === "maint") renderMaint(msg);
+  else if (msg.type === "update") renderUpdate(msg);
   else if (msg.type === "remoteFiles") renderRemoteFiles(msg);
   else if (msg.type === "remoteFetch") remoteFetched(msg);
   else if (msg.type === "git") renderGit(msg);
@@ -1562,6 +1595,8 @@ if (wv) {
   watchStats();
 } else {
   // Preview in a normal browser: sample data.
+  onMessage({ type: "update", current: "2.1.0", auto: true, selfUpdate: true, progress: 0, checkedAt: "7:14 PM",
+    available: { version: "2.2.0", title: "Grim 2.2.0", notes: "- Browse files on Grim for iPhone\n- Updates from GitHub", page: "" } });
   onMessage({
     type: "state", device: "RS-GAMING-PC", receiveDir: "C:\\Users\\rs\\Downloads\\Grim", ready: true, error: null,
     devices: [

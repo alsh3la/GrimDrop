@@ -845,3 +845,12 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px 
 .device .device-browse { flex: none; width: 26px; height: 26px; border-radius: var(--r-md); display: grid; place-items: center; color: var(--text-3); }
 .device .device-browse:hover { background: rgba(99, 102, 241, 0.2); color: #c7d2fe; }
 .device .device-browse svg { width: 15px; height: 15px; }
+
+/* Updates */
+.update-card { margin-bottom: 18px; padding: 14px 16px; border-color: rgba(138, 92, 255, 0.45); background: linear-gradient(90deg, rgba(47, 140, 255, 0.12), rgba(138, 92, 255, 0.12)); }
+.update-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.update-badge { flex: none; padding: 3px 9px; border-radius: 999px; font: 700 12px/1.4 var(--font-display); letter-spacing: .04em; color: #fff; background: linear-gradient(90deg, #2f8cff, #8a5cff); }
+.update-text { flex: 1; min-width: 180px; }
+.update-progress { height: 6px; margin-top: 12px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.update-progress div { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #2f8cff, #8a5cff); transition: width .2s; }
+.update-notes { margin: 12px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; font: 13px/1.5 inherit; color: var(--text-2); }

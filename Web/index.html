@@ -83,6 +83,23 @@
           <p id="home-sub">Live status, your devices and recent files.</p>
         </header>
 
+        <div class="card update-card hidden" id="update-card">
+          <div class="update-head">
+            <div class="update-badge">New</div>
+            <div class="update-text">
+              <div class="row-title" id="update-title">Grim 2.2.0 is available</div>
+              <div class="row-sub" id="update-sub">You have 2.1.0.</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn small" id="update-skip">Skip this version</button>
+              <button class="btn small" id="update-notes">What's new</button>
+              <button class="btn small primary" id="update-go">Update</button>
+            </div>
+          </div>
+          <div class="update-progress hidden" id="update-progress"><div id="update-bar"></div></div>
+          <pre class="update-notes hidden" id="update-notes-text"></pre>
+        </div>
+
         <div class="rig">
           <svg width="0" height="0" class="defs" aria-hidden="true">
             <defs>
@@ -668,6 +685,24 @@
               <option value="dark">Dark</option>
               <option value="black">Black</option>
             </select>
+          </div>
+        </div>
+
+        <div class="section-label">Updates</div>
+        <div class="card">
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Check for updates automatically</div>
+              <div class="row-sub">Looks for a new Grim on GitHub when Grim starts and every 6 hours. Nothing installs without you.</div>
+            </div>
+            <input type="checkbox" class="switch" id="up-auto">
+          </label>
+          <div class="row">
+            <div>
+              <div class="row-title">Grim <span id="up-current"></span></div>
+              <div class="row-sub" id="up-status">Not checked yet.</div>
+            </div>
+            <button class="btn small" id="up-check">Check now</button>
           </div>
         </div>
 

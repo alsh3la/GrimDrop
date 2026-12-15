@@ -24,6 +24,7 @@ public sealed partial class MainWindow : Window
     public DropSession Session { get; }
     public Maintenance Maintenance { get; }
     public GitDashboard Git { get; }
+    public Updater Updater { get; }
     public Microphone Mic { get; }
     public TextGrab Grab { get; }
     public Awake Awake { get; }
@@ -105,6 +106,8 @@ public sealed partial class MainWindow : Window
         Maintenance.Notice += (title, text) => Notify(title, text, ShowWindow);
         Git = new GitDashboard(DispatcherQueue);
         Git.Notice += (title, text) => Notify(title, text, ShowWindow);
+        Updater = new Updater(DispatcherQueue);
+        Updater.Notice += (title, text) => Notify(title, text, ShowWindow);
 
         _bridge = new WebBridge(this, Web, Session);
         Session.InviteRequested = async (name, code) =>
@@ -209,6 +212,13 @@ public sealed partial class MainWindow : Window
         AppWindow.Show();
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
         Activate();
+    }
+
+    /// After an update: start the new Grim.exe (it waits for this one to close) and quit.
+    public void RestartInto(string exe)
+    {
+        Process.Start(new ProcessStartInfo(exe, $"--after-update {Environment.ProcessId}") { UseShellExecute = false });
+        Quit();
     }
 
     private void Quit()

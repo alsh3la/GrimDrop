@@ -53,6 +53,7 @@ public sealed class WebBridge : IDisposable
         _boost.Changed += PushBoost;
         _window.Maintenance.Changed += PushMaintenance;
         _window.Git.Changed += PushGit;
+        _window.Updater.Changed += PushUpdate;
         _window.Mic.Changed += PushMic;
         _window.Grab.Changed += PushGrab;
         _window.Awake.Changed += PushAwake;
@@ -128,6 +129,7 @@ public sealed class WebBridge : IDisposable
                     PushBoost();
                     PushMaintenance();
                     PushGit();
+                    PushUpdate();
                     PushMic();
                     PushGrab();
                     PushAwake();
@@ -297,6 +299,11 @@ public sealed class WebBridge : IDisposable
                 case "clipClear": _session.ClearClips(); break;
                 case "deviceForget": _session.ForgetDevice(Str(msg, "name")); break;
                 case "deviceDisconnect": _session.Disconnect(Str(msg, "name")); break;
+                case "upCheck": await _window.Updater.CheckAsync(); break;
+                case "upInstall": await _window.Updater.UpdateAsync(_window.RestartInto); break;
+                case "upSkip": _window.Updater.Skip(); break;
+                case "upPage": _window.Updater.OpenPage(); break;
+                case "upAuto": _window.Updater.Auto = msg?["on"]?.GetValue<bool>() ?? true; break;
                 case "rfList":
                 {
                     var rfPeer = Str(msg, "name");
@@ -532,6 +539,24 @@ public sealed class WebBridge : IDisposable
         });
     }
 
+    private void PushUpdate()
+    {
+        if (!_ready) return;
+        var u = _window.Updater;
+        Post(new
+        {
+            type = "update",
+            current = Updater.CurrentVersion,
+            auto = u.Auto,
+            busy = u.Busy,
+            status = u.Status,
+            progress = u.Progress,
+            checkedAt = u.CheckedAt?.ToString("t"),
+            selfUpdate = Updater.CanSelfUpdate,
+            available = u.Available is { } r ? new { version = r.Version, title = r.Title, notes = r.Notes, page = r.Page } : null,
+        });
+    }
+
     private void PushGit()
     {
         if (!_ready) return;
@@ -647,6 +672,7 @@ public sealed class WebBridge : IDisposable
         _boost.Changed -= PushBoost;
         _window.Maintenance.Changed -= PushMaintenance;
         _window.Git.Changed -= PushGit;
+        _window.Updater.Changed -= PushUpdate;
         _window.Mic.Changed -= PushMic;
         _window.Grab.Changed -= PushGrab;
         _window.Awake.Changed -= PushAwake;
