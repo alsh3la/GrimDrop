@@ -193,3 +193,16 @@ presets…), **Windows actions** (lock, sleep, restart, settings pages, empty th
 `> command` to run in a terminal. Enter opens · Ctrl+Enter shows in the folder · Shift+Enter runs as administrator ·
 Ctrl+Shift+C copies the path · Esc clears, then closes. What you open often ranks first; an empty box shows recent items.
 Change the shortcut in Settings › Shortcuts (Alt + Space is also used by PowerToys Run and Copilot).
+
+### Shelf
+A small window on the right of the screen to collect files while you work: drag files, folders, text or pictures onto it,
+then **drag them all out** at once, **send them to your iPhone/Mac**, **zip** them, **copy** them (paste in a folder) or
+copy their paths. While you drag anything, a drop zone appears on the right edge of the screen (Settings › Shortcuts),
+never over full-screen apps. Also in Spotlight ("Open the Shelf", "Put the clipboard on the Shelf"), Ctrl+K and Home.
+Text, pictures and zips the Shelf makes live in `%LOCALAPPDATA%\Grim\shelf` and are deleted when removed; your files never are.
+
+### iPhone status
+Grim on iPhone sends its battery, charging, Low Power Mode, temperature state, storage, Library size, model, iOS and
+Grim version when it connects and every minute. Home shows it live, and keeps the last one (with "last seen") when
+the iPhone isn't around (`%LOCALAPPDATA%\Grim\device-status.json`). Spotlight also searches Grim on iPhone's Library
+(when "Let my PC browse Library" is on there): Enter downloads the file.

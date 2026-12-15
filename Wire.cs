@@ -15,6 +15,7 @@ namespace Drop;
 //   stats{id} → done{id, stats}; shot{id} → done{id, name} then the JPEG as a normal file; alert{name, text}: PC → device.
 //   boost{id, name: boost|reopen} → done{id, text}: Game Boost from a paired device.
 //   list{id, name: path} → done{id, path, entries}; fetch{id, name: path} → done{id} + the file: browsing the PC's files.
+//   status{phone}: iPhone → PC (on connect, every minute, battery changes). search{id, name: query} → done{id, entries}.
 
 public enum FrameKind : byte
 {
@@ -31,6 +32,8 @@ public enum FrameKind : byte
     List = 19,          // {id, name: folder path, "" = the allowed places} → done{id, path, entries, text?} / failed.
     Fetch = 20,         // {id, name: path} → done{id}, then the file (folders zipped) as a normal transfer.
     Boost = 18,         // {id, name: boost|reopen} → done{id, text: result} / failed. Paired + Power control only.
+    Status = 21,        // phone → PC: {phone}. No reply. Sent only to devices that list "status".
+    Search = 22,        // PC → phone: {id, name: query} → done{id, entries (p = path)}. Only to devices that list "search".
 }
 
 public sealed class WireHeader
@@ -51,6 +54,24 @@ public sealed class WireHeader
     [JsonPropertyName("path")] public string? Path { get; set; }               // list reply: the folder shown
     [JsonPropertyName("entries")] public List<FsEntry>? Entries { get; set; }  // list reply
     [JsonPropertyName("caps")] public List<string>? Caps { get; set; }         // hello: what this device understands
+    [JsonPropertyName("phone")] public PhoneStatus? Phone { get; set; }        // status
+}
+
+/// An iPhone's status (battery, storage…), as Grim on iPhone sends it.
+public sealed class PhoneStatus
+{
+    [JsonPropertyName("model")] public string? Model { get; set; }
+    [JsonPropertyName("os")] public string? Os { get; set; }
+    [JsonPropertyName("app")] public string? App { get; set; }
+    [JsonPropertyName("battery")] public double? Battery { get; set; }
+    [JsonPropertyName("charging")] public bool? Charging { get; set; }
+    [JsonPropertyName("lowPower")] public bool? LowPower { get; set; }
+    [JsonPropertyName("thermal")] public string? Thermal { get; set; }
+    [JsonPropertyName("storageFree")] public long? StorageFree { get; set; }
+    [JsonPropertyName("storageTotal")] public long? StorageTotal { get; set; }
+    [JsonPropertyName("library")] public long? Library { get; set; }
+    [JsonPropertyName("uptime")] public double? Uptime { get; set; }
+    [JsonPropertyName("seen")] public DateTime Seen { get; set; }              // set by the PC when it arrives
 }
 
 public readonly record struct DropMessage(FrameKind Kind, WireHeader Header, ReadOnlyMemory<byte> Data);
@@ -62,7 +83,7 @@ public static class Wire
 
     /// Message kinds this PC understands, sent in hello. A device without `caps` is an older Grim/Drop:
     /// requests to it are still tried. Phones and Macs list what they understand (clip, info, alert).
-    public static readonly List<string> Capabilities = ["clip", "power", "stats", "shot", "boost", "list", "fetch"];
+    public static readonly List<string> Capabilities = ["clip", "power", "stats", "shot", "boost", "list", "fetch", "status"];
     public const int ChunkSize = 256 * 1024;
     public const int MaxHeader = 64 * 1024;
     public const int MaxRecord = ChunkSize + 64 * 1024;

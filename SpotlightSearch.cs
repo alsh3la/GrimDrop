@@ -24,6 +24,7 @@ public sealed class SpotItem
     public bool CanFolder { get; init; }                // Ctrl+Enter: show in Explorer
     public bool CanAdmin { get; init; }                 // Shift+Enter: run as administrator
     public string? Copy { get; init; }                  // Ctrl+Shift+C copies this
+    public string? Peer { get; init; }                  // phone results: which device
     [System.Text.Json.Serialization.JsonIgnore] public int Score { get; set; }
 }
 

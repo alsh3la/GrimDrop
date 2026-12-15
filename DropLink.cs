@@ -27,6 +27,8 @@ public sealed class DropLink : IDisposable
 
     /// True when the other device understands `cap`, or didn't say (older version).
     public bool Supports(string cap) => PeerCaps is null || PeerCaps.Contains(cap);
+    /// True only when the other device listed `cap` (new kinds an older version would reject).
+    public bool Knows(string cap) => PeerCaps?.Contains(cap) == true;
     public bool IsClosed => Volatile.Read(ref _disposed) == 1;
 
     private DropLink(Stream input, Stream output, IDisposable owner, bool outgoing)
