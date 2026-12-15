@@ -1,12 +1,13 @@
 # Builds the one-file Grim.exe on Windows.
 #   git tag v2.2.0 && git push origin v2.2.0   → builds Grim.exe as version 2.2.0 and publishes the release
-#   Actions › Release › Run workflow           → only builds (download Grim.exe from the run), no release
+#   a pull request, or Actions › Release › Run workflow → only builds (Grim.exe is attached to the run), no release
 # Grim checks https://api.github.com/repos/alsh3la/GrimDrop/releases/latest and offers the new Grim.exe.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  pull_request:            # build check only
   workflow_dispatch:
 
 permissions:
