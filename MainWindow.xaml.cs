@@ -68,7 +68,7 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(icon);
 
         // Closing the window keeps Grim running in the tray; "Quit Grim" in the tray menu really quits.
-        _tray = new TrayIcon(WindowNative.GetWindowHandle(this), icon, $"Grim · {Session.DeviceName}");
+        _tray = new TrayIcon(WindowNative.GetWindowHandle(this), TrayIconPath(), $"Grim · {Session.DeviceName}");
         _tray.OpenRequested += ShowWindow;
         _tray.ToggleClipboardRequested += () => Session.ClipboardSync = !Session.ClipboardSync;
         _tray.QuitRequested += Quit;
@@ -208,6 +208,20 @@ public sealed partial class MainWindow : Window
             return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
         }
         catch { return false; }
+    }
+
+    /// The tray shows the mark alone: white G on a dark taskbar, dark G on a light one.
+    private static string TrayIconPath()
+    {
+        var light = false;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            light = key?.GetValue("SystemUsesLightTheme") is int v && v == 1;
+        }
+        catch { }
+        var path = Path.Combine(AppContext.BaseDirectory, "Assets", light ? "Grim-tray-light.ico" : "Grim-tray-dark.ico");
+        return File.Exists(path) ? path : Path.Combine(AppContext.BaseDirectory, "Assets", "Grim.ico");
     }
 
     public void ShowWindow()

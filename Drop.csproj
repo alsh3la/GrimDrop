@@ -28,6 +28,8 @@
   <ItemGroup>
     <Content Include="Assets\Grim.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Grim.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Grim-tray-dark.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Grim-tray-light.ico" CopyToOutputDirectory="PreserveNewest" />
     <!-- Web UI (WebView2), served from https://drop.app/ -->
     <Content Include="Web\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Scripts Grim runs as administrator (after Windows asks), kept as plain files so they can be read -->
