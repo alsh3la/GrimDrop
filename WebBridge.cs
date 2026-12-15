@@ -297,6 +297,30 @@ public sealed class WebBridge : IDisposable
                 case "clipClear": _session.ClearClips(); break;
                 case "deviceForget": _session.ForgetDevice(Str(msg, "name")); break;
                 case "deviceDisconnect": _session.Disconnect(Str(msg, "name")); break;
+                case "rfList":
+                {
+                    var rfPeer = Str(msg, "name");
+                    var rfPath = Str(msg, "path");
+                    try
+                    {
+                        var (shown, entries, note) = await _session.ListRemoteAsync(rfPeer, rfPath);
+                        Post(new { type = "remoteFiles", peer = rfPeer, path = shown, entries, note });
+                    }
+                    catch (Exception ex) { Post(new { type = "remoteFiles", peer = rfPeer, path = rfPath, error = ex.Message }); }
+                    break;
+                }
+                case "rfFetch":
+                {
+                    var rfPeer = Str(msg, "name");
+                    var rfPath = Str(msg, "path");
+                    try
+                    {
+                        await _session.FetchRemoteAsync(rfPeer, rfPath);
+                        Post(new { type = "remoteFetch", peer = rfPeer, path = rfPath, ok = true });
+                    }
+                    catch (Exception ex) { Post(new { type = "remoteFetch", peer = rfPeer, path = rfPath, error = ex.Message }); }
+                    break;
+                }
                 case "pickReceiveFolder": await _window.PickReceiveFolderAsync(); break;
                 case "resetReceiveFolder": _session.SetReceiveDirectory(null); break;
                 case "copyClip": _session.CopyLastClip(); break;
@@ -399,7 +423,7 @@ public sealed class WebBridge : IDisposable
             receiveDir = s.ReceiveDirectory,
             ready = s.IsReady,
             error = s.LastError,
-            devices = s.Devices.Select(p => new { name = p.Name, connected = p.IsConnected, connecting = p.IsConnecting, paired = paired.Contains(p.Name) }),
+            devices = s.Devices.Select(p => new { name = p.Name, connected = p.IsConnected, connecting = p.IsConnecting, paired = paired.Contains(p.Name), files = s.CanBrowse(p.Name) }),
             transfers = s.Transfers.Select(t => new
             {
                 id = RuntimeHelpers.GetHashCode(t),

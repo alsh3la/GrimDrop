@@ -92,6 +92,7 @@ function commands() {
   add("Actions", "Setup guide", () => openWelcome());
 
   (state?.devices || []).forEach((d) => {
+    if (d.connected && d.files) add("Devices", `Browse files on ${d.name}`, () => openRemoteFiles(d.name), "files");
     if (d.connected) add("Devices", `Disconnect ${d.name}`, () => send("deviceDisconnect", { name: d.name }), "connected");
     else if (!d.connecting) add("Devices", `Connect to ${d.name}`, () => send("invite", { name: d.name }), "nearby");
   });
@@ -426,6 +427,7 @@ const icons = {
   check: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   folder: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  file: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
   copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
   pin: '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5"/></svg>',
   image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>',
@@ -454,10 +456,15 @@ function renderDevices(devices) {
           <div class="device-sub"><span class="${dot}"></span>${status}</div>
         </span>
         ${d.connecting ? '<span class="spinner"></span>' : ""}
+        ${d.connected && d.files ? `<span class="device-browse" data-browse="${esc(d.name)}" title="Browse files on ${esc(d.name)}">${icons.folder}</span>` : ""}
       </button>`;
     })
     .join("");
-  list.querySelectorAll(".device").forEach((b) => (b.onclick = () => send("invite", { name: b.dataset.name })));
+  list.querySelectorAll(".device").forEach((b) => (b.onclick = (e) => {
+    const browse = e.target.closest("[data-browse]");
+    if (browse) openRemoteFiles(browse.dataset.browse);
+    else send("invite", { name: b.dataset.name });
+  }));
 }
 
 const thumbs = new Map();     // transfer id → data: URL
@@ -573,11 +580,13 @@ $("devices").addEventListener("contextmenu", (e) => {
   const d = (state?.devices || []).find((x) => x.name === b.dataset.name);
   if (!d) return;
   menu.innerHTML = `<div class="menu-title">${esc(d.name)}${d.paired ? " · paired" : ""}</div>
+    ${d.connected && d.files ? '<button data-act="browse">Browse files</button>' : ""}
     ${d.connected ? '<button data-act="deviceDisconnect">Disconnect</button>' : d.connecting ? "" : '<button data-act="invite">Connect</button>'}
     ${d.paired ? '<hr><button class="danger" data-act="deviceForget">Forget pairing</button>' : ""}`;
   menu.querySelectorAll("button").forEach((x) =>
     (x.onclick = () => {
       if (x.dataset.act === "deviceForget" && !confirm(`Forget “${d.name}”? It will ask for the pairing code again.`)) return;
+      if (x.dataset.act === "browse") { hideMenu(); openRemoteFiles(d.name); return; }
       send(x.dataset.act, { name: d.name });
       hideMenu();
     })
@@ -587,6 +596,107 @@ $("devices").addEventListener("contextmenu", (e) => {
   menu.style.left = Math.min(e.clientX, innerWidth - w - 8) + "px";
   menu.style.top = Math.min(e.clientY, innerHeight - h - 8) + "px";
 });
+
+// Files on a phone: browse Grim on iPhone's Library and download files (folders come as .zip).
+const rf = { peer: null, path: "", entries: [], busy: false, fetching: new Set() };
+
+function rfJoin(folder, name) {
+  if (folder.endsWith("/") || folder.endsWith("\\")) return folder + name;
+  return folder + (folder.includes("\\") ? "\\" : "/") + name;
+}
+
+function rfParent(path) {
+  const p = path.replace(/[\\/]+$/, "");
+  const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
+  if (i <= 0) return path.startsWith("/") && p !== "" ? "/" : "";
+  return p.slice(0, i);
+}
+
+function openRemoteFiles(peer) {
+  rf.peer = peer;
+  rf.path = "";
+  rf.entries = [];
+  rf.fetching.clear();
+  $("rf-title").textContent = `Files on ${peer}`;
+  $("rf-close").innerHTML = icons.x;
+  $("rf").classList.remove("hidden");
+  rfLoad("");
+}
+
+function closeRemoteFiles() { $("rf").classList.add("hidden"); rf.peer = null; }
+
+function rfLoad(path) {
+  rf.busy = true;
+  rf.path = path;
+  $("rf-path").textContent = path || "/";
+  $("rf-note").textContent = "";
+  $("rf-list").innerHTML = '<div class="rf-msg">Loading…</div>';
+  $("rf-up").disabled = true;
+  send("rfList", { name: rf.peer, path });
+}
+
+function renderRemoteFiles(m) {
+  if (m.peer !== rf.peer) return;
+  rf.busy = false;
+  rf.path = m.path || "";
+  $("rf-path").textContent = rf.path || "/";
+  $("rf-up").disabled = !rf.path || rf.path === "/";
+  if (m.error) {
+    $("rf-list").innerHTML = `<div class="rf-msg err">${esc(m.error)}</div>`;
+    return;
+  }
+  rf.entries = m.entries || [];
+  $("rf-note").textContent = m.note || "";
+  if (!rf.entries.length) {
+    $("rf-list").innerHTML = '<div class="rf-msg">This folder is empty.</div>';
+    return;
+  }
+  $("rf-list").innerHTML = rf.entries.map((e, i) => {
+    const target = e.p || rfJoin(rf.path, e.n);
+    const when = e.m ? new Date(e.m).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
+    const sub = e.d ? (when || "Folder") : [size2(e.s || 0), when].filter(Boolean).join(" · ");
+    const busy = rf.fetching.has(target);
+    return `<div class="rf-row ${e.d ? "folder" : "file"}" data-i="${i}">
+      <span class="rf-ico">${e.d ? icons.folder : icons.file}</span>
+      <span class="rf-body"><div class="rf-name">${esc(e.n)}</div><div class="row-sub">${esc(sub)}</div></span>
+      <button class="btn small" data-get="${i}" ${busy ? "disabled" : ""} title="${e.d ? "Download as .zip" : "Download"}">${busy ? "Asked…" : e.d ? "Download .zip" : "Download"}</button>
+    </div>`;
+  }).join("");
+}
+
+function remoteFetched(m) {
+  if (m.peer !== rf.peer) return;
+  if (m.error) {
+    rf.fetching.delete(m.path);
+    $("rf-note").textContent = m.error;
+  } else {
+    const name = m.path.split(/[\\/]/).pop();
+    $("rf-note").textContent = `“${name}” is on its way. It shows in Send › Transfers and lands in your Received folder.`;
+  }
+  if (!rf.busy) renderRemoteFiles({ peer: rf.peer, path: rf.path, entries: rf.entries, note: $("rf-note").textContent });
+}
+
+$("rf-list").addEventListener("click", (e) => {
+  const get = e.target.closest("[data-get]");
+  const row = e.target.closest(".rf-row");
+  if (!row) return;
+  const entry = rf.entries[+row.dataset.i];
+  if (!entry) return;
+  const target = entry.p || rfJoin(rf.path, entry.n);
+  if (get) {
+    rf.fetching.add(target);
+    get.disabled = true;
+    get.textContent = "Asked…";
+    send("rfFetch", { name: rf.peer, path: target });
+  } else if (entry.d && !rf.busy) {
+    rfLoad(target);
+  }
+});
+$("rf-up").onclick = () => { if (!rf.busy) rfLoad(rfParent(rf.path)); };
+$("rf-refresh").onclick = () => { if (!rf.busy) rfLoad(rf.path); };
+$("rf-close").onclick = closeRemoteFiles;
+$("rf").addEventListener("click", (e) => { if (e.target.id === "rf") closeRemoteFiles(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && rf.peer) closeRemoteFiles(); });
 
 function render(s) {
   state = s;
@@ -1426,6 +1536,8 @@ function onMessage(msg) {
   else if (msg.type === "thumb") { thumbs.set(msg.id, msg.src); if (state) { renderTransfers(state.transfers || []); renderHome(state); } }
   else if (msg.type === "stats") renderStats(msg.stats || {});
   else if (msg.type === "maint") renderMaint(msg);
+  else if (msg.type === "remoteFiles") renderRemoteFiles(msg);
+  else if (msg.type === "remoteFetch") remoteFetched(msg);
   else if (msg.type === "git") renderGit(msg);
   else if (msg.type === "gitFiles") { if (gitOpenFiles.has(msg.path)) { gitOpenFiles.set(msg.path, msg.files || []); if (git) renderGit(git); } }
   else if (msg.type === "mic") renderMic(msg);
@@ -1453,7 +1565,7 @@ if (wv) {
   onMessage({
     type: "state", device: "RS-GAMING-PC", receiveDir: "C:\\Users\\rs\\Downloads\\Grim", ready: true, error: null,
     devices: [
-      { name: "RS iPhone", connected: true, connecting: false, paired: true },
+      { name: "RS iPhone", connected: true, connecting: false, paired: true, files: true },
       { name: "RS’s MacBook Pro", connected: false, connecting: true },
       { name: "RSs-iMac", connected: false, connecting: false },
     ],

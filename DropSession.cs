@@ -582,6 +582,43 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         : !AllowFiles ? $"File access is off on {DeviceName}. Turn it on in Grim › Settings."
         : null;
 
+    // MARK: Browsing a phone's files (Grim on iPhone answers list / fetch)
+
+    /// True when the connected device lets this PC browse its files (its hello lists "list").
+    public bool CanBrowse(string peer) => _links.TryGetValue(peer, out var l) && l.PeerCaps?.Contains("list") == true;
+
+    /// Lists a folder on the device ("" = where it starts). Paths use "/".
+    public async Task<(string Path, List<FsEntry> Entries, string? Note)> ListRemoteAsync(string peer, string path)
+    {
+        var reply = await RequestAsync(peer, FrameKind.List, new WireHeader { Name = path }, TimeSpan.FromSeconds(20));
+        return (reply.Path ?? path, reply.Entries ?? [], reply.Text);
+    }
+
+    /// Asks the device to send a file (folders come as .zip). It arrives like any received file.
+    public async Task FetchRemoteAsync(string peer, string path)
+    {
+        await RequestAsync(peer, FrameKind.Fetch, new WireHeader { Name = path }, TimeSpan.FromSeconds(20));
+        Log.Info("remote", $"Downloading “{path}” from {peer}");
+    }
+
+    /// Sends a request and waits for done (returned) or failed (thrown with the device's reason).
+    private async Task<WireHeader> RequestAsync(string peer, FrameKind kind, WireHeader header, TimeSpan timeout)
+    {
+        if (!_links.TryGetValue(peer, out var link)) throw new InvalidOperationException($"{peer} isn't connected.");
+        var id = Guid.NewGuid().ToString("N");
+        header.Id = id;
+        var reply = link.ExpectReply(id);
+        await link.SendAsync(kind, header);
+        if (await Task.WhenAny(reply, Task.Delay(timeout)) != reply)
+        {
+            link.Deliver(id, FrameKind.Failed, new WireHeader());          // drop the waiting slot
+            throw new TimeoutException($"{peer} didn't answer. Update Grim on it.");
+        }
+        var (k, answer) = await reply;
+        if (k != FrameKind.Done) throw new InvalidOperationException(answer.Reason ?? $"{peer} refused.");
+        return answer;
+    }
+
     private async Task HandleListAsync(DropLink link, WireHeader h)
     {
         if (h.Id is not { } id) return;
