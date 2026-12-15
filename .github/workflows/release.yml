@@ -1,6 +1,8 @@
-# Builds the one-file Grim.exe on Windows.
-#   git tag v2.2.0 && git push origin v2.2.0   → builds Grim.exe as version 2.2.0 and publishes the release
-#   a pull request, or Actions › Release › Run workflow → only builds (Grim.exe is attached to the run), no release
+# Builds the one-file Grim.exe on Windows and publishes it as a GitHub Release (Grim updates itself from there).
+#   Actions › Release › Run workflow     → next version (last release + 1: 2.1.0 → 2.1.1, or minor/major), build, release
+#   git tag v2.2.0 && git push --tags    → that exact version
+#   a pull request                       → build check only (Grim.exe is attached to the run)
+# The version comes from here, so Drop.csproj's <Version> never needs editing.
 # Grim checks https://api.github.com/repos/alsh3la/GrimDrop/releases/latest and offers the new Grim.exe.
 name: Release
 
@@ -9,6 +11,12 @@ on:
     tags: ['v*']
   pull_request:            # build check only
   workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Which part of the version goes up'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
 
 permissions:
   contents: write
@@ -25,12 +33,26 @@ jobs:
 
       - name: Version
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          $project = ([xml](Get-Content Drop.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
             $v = $env:GITHUB_REF_NAME.TrimStart('v')
             if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Tags must look like v2.2.0 (got $env:GITHUB_REF_NAME)" }
+          } elseif ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            # Last release (or Drop.csproj's version before the first release), one step up.
+            $last = gh release view --json tagName --jq .tagName 2>$null
+            $base = [version]($(if ($last) { $last.TrimStart('v') } else { $project }))
+            if ($last -and [version]$project -gt $base) { $base = [version]$project }
+            $v = switch ('${{ inputs.bump }}') {
+              'major' { "$($base.Major + 1).0.0" }
+              'minor' { "$($base.Major).$($base.Minor + 1).0" }
+              default { "$($base.Major).$($base.Minor).$($base.Build + 1)" }
+            }
+            "RELEASE=1" >> $env:GITHUB_ENV
           } else {
-            $v = ([xml](Get-Content Drop.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+            $v = $project
           }
           "VERSION=$v" >> $env:GITHUB_ENV
           Write-Host "Building Grim $v"
@@ -60,10 +82,10 @@ jobs:
           path: publish/Grim.exe
 
       - name: Publish the release
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || env.RELEASE == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           $notes = "Download **Grim.exe** below, or let Grim update itself (Settings › Updates).`n`nSHA-256: ``${{ steps.exe.outputs.sha }}```n"
-          gh release create $env:GITHUB_REF_NAME publish\Grim.exe --title "Grim $env:VERSION" --notes $notes --generate-notes
+          gh release create "v$env:VERSION" publish\Grim.exe --target $env:GITHUB_SHA --title "Grim $env:VERSION" --notes $notes --generate-notes
