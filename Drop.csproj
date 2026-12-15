@@ -44,6 +44,8 @@
     <!-- WebView2 control + CoreWebView2File (dropped file paths) -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.*" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.*" />
+    <!-- Spotlight: file search through the Windows Search index -->
+    <PackageReference Include="System.Data.OleDb" Version="10.*" />
   </ItemGroup>
 
   <!-- Release: standalone (no .NET install needed), Arabic + English resources only -->

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'">
+  <title>Grim Spotlight</title>
+  <link rel="stylesheet" href="spotlight.css">
+</head>
+<body>
+  <div class="spot" id="spot">
+    <div class="bar">
+      <svg class="lens" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Search apps, files and actions" aria-label="Search">
+      <img class="logo" src="grim.png" alt="">
+    </div>
+    <div class="results hidden" id="results" role="listbox"></div>
+    <div class="foot hidden" id="foot">
+      <span id="foot-note"></span>
+      <span class="keys" id="keys"></span>
+    </div>
+  </div>
+  <script src="spotlight.js"></script>
+</body>
+</html>

@@ -184,3 +184,12 @@ Program Files that match no installed program or publisher (Uninstall registry k
 running app uses and that haven't changed for 30 days. Windows, drivers, launchers, developer tools and other common
 shared folders are never listed. Nothing is ticked by default; ticked folders go to the **Recycle Bin**
 (ProgramData / Program Files through `Scripts\RecycleFolders.ps1` after Windows asks).
+
+### Spotlight (Alt + Space)
+A search box over everything, like Spotlight on the Mac. Type to find **apps** (everything in Start, Store apps too),
+**files and folders** (Windows Search index), **Grim actions** (send files, grab text, mute the mic, keep awake, display
+presets…), **Windows actions** (lock, sleep, restart, settings pages, empty the Recycle Bin), **maths** (`12*(3+4)`,
+`15% of 80`, `sqrt(2)`), web addresses, folder paths (`C:\…`, `~\Downloads`, `%appdata%`), Grim's clipboard history and
+`> command` to run in a terminal. Enter opens · Ctrl+Enter shows in the folder · Shift+Enter runs as administrator ·
+Ctrl+Shift+C copies the path · Esc clears, then closes. What you open often ranks first; an empty box shows recent items.
+Change the shortcut in Settings › Shortcuts (Alt + Space is also used by PowerToys Run and Copilot).
