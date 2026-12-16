@@ -172,14 +172,18 @@ public sealed class DropLink : IDisposable
         if (_replies.TryRemove(id, out var reply)) reply.TrySetResult((kind, header));
     }
 
-    /// Pings every 5 s; drops the connection after 20 s without hearing anything.
+    /// True while the phone streams audio to this PC over Bluetooth: Wi-Fi bursts every few
+    /// seconds make the shared radio drop audio, so pings slow down.
+    public volatile bool Quiet;
+
+    /// Pings every 5 s (15 s when quiet); drops the connection after 45 s without hearing anything.
     public async Task HeartbeatAsync()
     {
         while (!IsClosed)
         {
-            await Task.Delay(TimeSpan.FromSeconds(5));
+            await Task.Delay(TimeSpan.FromSeconds(Quiet ? 15 : 5));
             if (IsClosed) return;
-            if (Environment.TickCount64 - Interlocked.Read(ref _lastReceived) > 20_000)
+            if (Environment.TickCount64 - Interlocked.Read(ref _lastReceived) > 45_000)
             {
                 Dispose();
                 return;

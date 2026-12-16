@@ -114,6 +114,7 @@ public sealed partial class MainWindow : Window
         Updater.Notice += (title, text) => Notify(title, text, ShowWindow);
         Shelf = new Shelf(this, DispatcherQueue);
         Speaker = new PhoneSpeaker(DispatcherQueue);
+        Speaker.Changed += () => Session.SetQuiet(Speaker.ConnectedId != null);
         Session.IncomingCall += peer => Notify($"Incoming call on {peer}", "Answer on the phone, or in Phone Link if it's set up.", ShowWindow);
         Session.SpeakerRequested += (peer, on) => { if (on) _ = Speaker.ConnectByNameAsync(peer); else Speaker.Disconnect(); };
         Spotlight = new Spotlight(this, DispatcherQueue);
