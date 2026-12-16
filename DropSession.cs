@@ -187,6 +187,14 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     public bool HasNoDevices => Devices.Count == 0;
     public bool HasTransfers => Transfers.Count > 0;
     public bool IsReady => _links.Count > 0;
+
+    private volatile bool _quiet;
+    /// Slows pings on every link while Bluetooth audio from a phone is playing.
+    public void SetQuiet(bool on)
+    {
+        _quiet = on;
+        foreach (var link in _links.Values.ToArray()) link.Quiet = on;
+    }
     public string DropTitle => IsReady ? "Drop files here" : "Connect to a device first";
     public string DropHint => IsReady ? "Drag from File Explorer, or pick below" : "Files can be sent once a device shows “Connected”";
     public double DropOpacity => IsReady ? 1 : 0.6;
@@ -451,6 +459,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         peer.IsConnected = true;
         Refresh();
         _ = Task.Run(() => ReadLoopAsync(link, name));
+        link.Quiet = _quiet;
         _ = Task.Run(link.HeartbeatAsync);
         // A device that just connected gets the last text copied here (it ignores copies it already has).
         if (ClipboardSync && _localClip is { } clip) _ = SendClipAsync(link, clip.Text, clip.Ts);
