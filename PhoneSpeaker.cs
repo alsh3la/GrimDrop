@@ -32,7 +32,7 @@ public sealed class PhoneSpeaker : IDisposable
         try
         {
             _watcher = DeviceInformation.CreateWatcher(AudioPlaybackConnection.GetDeviceSelector());
-            _watcher.Added += (_, d) => _ui.TryEnqueue(() =>
+            _watcher.Added += (w, d) => _ui.TryEnqueue(() =>
             {
                 _devices[d.Id] = d.Name;
                 Changed?.Invoke();
