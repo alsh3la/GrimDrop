@@ -208,6 +208,10 @@ public sealed class WebBridge : IDisposable
                 case "spotOpen": await _window.Spotlight.ShowAsync(); break;
                 case "shelfOpen": _window.Shelf.Show(); break;
                 case "shelfEdge": _window.Shelf.EdgeZone = msg?["on"]?.GetValue<bool>() ?? true; break;
+                case "shelfClear": _window.Shelf.Clear(); break;
+                case "spotUnpin": _window.Spotlight.Unpin(Str(msg, "id")); break;
+                case "spotMovePin": _window.Spotlight.MovePin(Str(msg, "id"), msg?["by"]?.GetValue<int>() ?? 0); break;
+                case "spotClearRecent": _window.Spotlight.ClearRecent(); break;
                 case "grabCopy": _window.Grab.CopyText(Str(msg, "id")); break;
                 case "grabCopyImage": await _window.Grab.CopyImageAsync(Str(msg, "id")); break;
                 case "grabSave": if (_window.Grab.SaveImage(Str(msg, "id")) is { } saved) MainWindow.ShowInFolder(saved); break;
@@ -544,7 +548,12 @@ public sealed class WebBridge : IDisposable
         if (!_ready) return;
         var s = _window.Spotlight;
         Post(new { type = "spot", hotkey = s.Hotkey, error = s.HotkeyError, files = s.SearchFiles, filesAvailable = s.FileSearchAvailable,
-                   shelfEdge = _window.Shelf.EdgeZone, shelfCount = _window.Shelf.Count });
+                   shelfEdge = _window.Shelf.EdgeZone, shelfCount = _window.Shelf.Count,
+                   pins = s.Pins.Select(p => new
+                   {
+                       id = p.Id, title = p.Title, exists = s.PinExists(p),
+                       kind = p.Id.Split(':')[0] switch { "app" => "App", "cmd" => "Action", "url" => "Link", "run" => "Command", _ => "File or folder" },
+                   }) });
     }
 
     private void PushGrab()

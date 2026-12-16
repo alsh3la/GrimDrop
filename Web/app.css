@@ -873,3 +873,5 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px 
 .pst-bar div.hot { background: linear-gradient(90deg, #ffb020, #ff5c5c); }
 .pst-flags { display: flex; gap: 6px; flex-wrap: wrap; }
 .tag.warn { font-size: 11px; padding: 2px 7px; border-radius: 6px; color: #ffb020; background: rgba(255, 176, 32, 0.12); }
+
+.pin-row.missing .row-title { opacity: .5; text-decoration: line-through; }

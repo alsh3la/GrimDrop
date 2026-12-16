@@ -40,6 +40,7 @@ const glyphs = {
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>',
 };
 
 function send(cmd, extra = {}) { if (wv) wv.postMessage({ cmd, ...extra }); }
@@ -71,7 +72,8 @@ function render() {
   }
   let html = "", lastGroup = null;
   items.forEach((it, i) => {
-    const group = lastQuery.trim() === "" ? "Recent" : i === 0 && !["calc", "url", "path", "run"].includes(it.kind) ? "Top hit" : it.group;
+    const group = lastQuery.trim() === "" ? (it.pinned ? "Pinned" : "Recent")
+      : i === 0 && !["calc", "url", "path", "run"].includes(it.kind) ? "Top hit" : it.group;
     if (group && group !== lastGroup) html += `<div class="group">${esc(group)}</div>`;
     lastGroup = group ?? lastGroup;
     const confirm = pending === it.id;
@@ -81,6 +83,7 @@ function render() {
         <div class="title">${it.kind === "calc" ? esc(it.title) : highlight(it.title, lastQuery)}</div>
         ${it.sub || confirm ? `<div class="sub">${esc(confirm ? it.confirm : it.sub)}</div>` : ""}
       </div>
+      ${it.canPin ? `<button class="pin${it.pinned ? " on" : ""}" data-pin="${i}" title="${it.pinned ? "Unpin" : "Pin"} (Ctrl+P)" tabindex="-1"><svg viewBox="0 0 24 24">${glyphs.pin}</svg></button>` : ""}
       ${it.tag ? `<span class="tag">${esc(it.tag)}</span>` : ""}
     </div>`;
   });
@@ -98,6 +101,7 @@ function footer() {
   if (it?.canFolder) keys.push("<span><kbd>Ctrl ↵</kbd>Show in folder</span>");
   if (it?.canAdmin) keys.push("<span><kbd>Shift ↵</kbd>As admin</span>");
   if (it?.canCopy && it.kind !== "calc" && it.kind !== "clip") keys.push("<span><kbd>Ctrl Shift C</kbd>Copy path</span>");
+  if (it?.canPin) keys.push(`<span><kbd>Ctrl P</kbd>${it.pinned ? "Unpin" : "Pin"}</span>`);
   $("keys").innerHTML = keys.join("");
   $("foot-note").textContent = noFiles ? "File search needs the Windows Search service." : "";
 }
@@ -143,6 +147,7 @@ q.addEventListener("keydown", (e) => {
     else send("hide");
   }
   else if (e.key.toLowerCase() === "c" && e.ctrlKey && e.shiftKey) { e.preventDefault(); run("copy"); }
+  else if (e.key.toLowerCase() === "p" && e.ctrlKey && !e.shiftKey) { e.preventDefault(); togglePin(sel); }
 });
 
 $("results").addEventListener("mousemove", (e) => {
@@ -152,7 +157,14 @@ $("results").addEventListener("mousemove", (e) => {
   pending = null;
   render();
 });
+function togglePin(i) {
+  const it = items[i];
+  if (it?.canPin) send("pin", { id: it.id });
+}
+
 $("results").addEventListener("click", (e) => {
+  const pin = e.target.closest("[data-pin]");
+  if (pin) { e.stopPropagation(); togglePin(+pin.dataset.pin); q.focus(); return; }
   const row = e.target.closest(".item");
   if (!row) return;
   sel = +row.dataset.i;
@@ -166,6 +178,10 @@ function onMessage(m) {
     q.select();
     q.focus();
     send("query", { q: q.value, seq: ++seq });
+  } else if (m.type === "pinned") {
+    const it = items.find((x) => x.id === m.id);
+    if (it) { it.pinned = m.on; render(); }
+    send("query", { q: q.value, seq: ++seq });            // pinned items move to the top
   } else if (m.type === "hidden") {
     pending = null;
   } else if (m.type === "results") {
@@ -186,8 +202,8 @@ else {
   q.value = "vi";
   lastQuery = "vi";
   onMessage({ type: "results", seq: 0, items: [
-    { id: "app:1", kind: "app", title: "Visual Studio 2026", sub: "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\Common7\\IDE\\devenv.exe", tag: "App", group: "Apps", canFolder: true, canAdmin: true, canCopy: true },
-    { id: "app:2", kind: "app", title: "Visual Studio Code", sub: "App", tag: "App", group: "Apps", canAdmin: true },
+    { id: "app:1", kind: "app", pinned: true, canPin: true, title: "Visual Studio 2026", sub: "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\Common7\\IDE\\devenv.exe", tag: "App", group: "Apps", canFolder: true, canAdmin: true, canCopy: true },
+    { id: "app:2", kind: "app", canPin: true, title: "Visual Studio Code", sub: "App", tag: "App", group: "Apps", canAdmin: true },
     { id: "app:3", kind: "app", title: "VLC media player", sub: "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe", tag: "App", group: "Apps", canFolder: true, canAdmin: true },
     { id: "cmd:grim.awake1", kind: "cmd", title: "Keep the PC awake for 1 hour", sub: "Grim › Keep awake", glyph: "awake", tag: "Grim", group: "Actions" },
     { id: "file:1", kind: "file", title: "Vision board.pdf", sub: "~\\Documents · 12 Dec 2026 · 2.4 MB", glyph: "file", tag: "PDF", group: "Files", canFolder: true, canCopy: true },

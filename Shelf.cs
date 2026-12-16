@@ -497,8 +497,10 @@ public sealed class Shelf : IDisposable
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
 }
 
-/// A drop target that slides in on the right edge of the screen while you drag something (the left mouse button is
-/// held with the pointer at the edge). Plain Win32; files dropped on it go to the Shelf. Not shown over full-screen apps.
+/// A drop target that slides in on the right edge of the screen while you drag a file there. Plain Win32; files dropped
+/// on it go to the Shelf. A file drag is told apart from moving a window (Windows reports a move/size loop) and from
+/// selecting text (the app holds the mouse in a visible window; a drag holds it in a hidden one), and the pointer has to
+/// rest at the edge for a moment. Not shown over full-screen apps.
 internal sealed class EdgeDropZone : IDisposable
 {
     private const string ClassName = "GrimShelfEdge";
@@ -509,6 +511,7 @@ internal sealed class EdgeDropZone : IDisposable
     private readonly Timer _timer;
     private IntPtr _hwnd;
     private volatile bool _shown, _showing;
+    private long _edgeSince;                                     // when the pointer reached the edge, Environment.TickCount64
     private bool _enabled;
     private int _fontPx = 14;
 
@@ -537,7 +540,10 @@ internal sealed class EdgeDropZone : IDisposable
             var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
             GetMonitorInfo(monitor, ref info);
             var atEdge = p.X >= info.Monitor.Right - 3;
-            if (held && atEdge && !_shown && !_showing && !ForegroundIsFullScreen(info.Monitor))
+            if (!held || !atEdge) _edgeSince = 0;
+            else if (_edgeSince == 0) _edgeSince = Environment.TickCount64;
+            var rested = _edgeSince != 0 && Environment.TickCount64 - _edgeSince >= 350;
+            if (held && atEdge && rested && !_shown && !_showing && IsFileDrag() && !ForegroundIsFullScreen(info.Monitor))
             {
                 _showing = true;
                 _ui.TryEnqueue(() => { Show(info); _showing = false; });
@@ -545,6 +551,17 @@ internal sealed class EdgeDropZone : IDisposable
             else if (!held && _shown) _ui.TryEnqueue(Hide);
         }
         catch { }
+    }
+
+    /// True for a drag-and-drop, false for moving or resizing a window or selecting text.
+    private static bool IsFileDrag()
+    {
+        var thread = GetWindowThreadProcessId(GetForegroundWindow(), out _);
+        var gui = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
+        if (!GetGUIThreadInfo(thread, ref gui)) return true;                 // can't tell: the pause at the edge decides
+        if ((gui.Flags & 0x2 /* GUI_INMOVESIZE */) != 0 || (gui.Flags & 0x4 /* GUI_INMENUMODE */) != 0) return false;
+        if (gui.Capture == IntPtr.Zero) return true;
+        return !IsWindowVisible(gui.Capture);                               // drag-and-drop captures with a hidden window
     }
 
     private static bool ForegroundIsFullScreen(Rect monitor)
@@ -685,6 +702,18 @@ internal sealed class EdgeDropZone : IDisposable
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)] public byte[] Reserved;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GuiThreadInfo
+    {
+        public int Size;
+        public uint Flags;
+        public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+        public Rect CaretRect;
+    }
+
+    [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint process);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(Point point, uint flags);

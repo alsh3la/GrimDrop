@@ -46,6 +46,15 @@ public sealed class Spotlight : IDisposable
         public string? Label { get; set; } = "Alt + Space";
         public bool Files { get; set; } = true;             // search files with the Windows index
         public Dictionary<string, Usage> Usage { get; set; } = new();
+        public List<Pin> Pins { get; set; } = new();           // in the order they were pinned
+    }
+
+    /// A pinned result: shown first when the box is empty, and ranked first when it matches.
+    public sealed class Pin
+    {
+        public string Id { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string? Path { get; set; }
     }
 
     public sealed class Usage
@@ -248,6 +257,7 @@ public sealed class Spotlight : IDisposable
                     }
                     break;
                 case "hide": Hide(); break;
+                case "pin": TogglePin(msg["id"]?.GetValue<string>() ?? ""); break;
             }
         }
         catch (Exception ex) { Log.Error("spotlight", "Message failed", ex); }
@@ -262,7 +272,8 @@ public sealed class Spotlight : IDisposable
         var q = query.Trim();
         if (q.Length == 0)
         {
-            var recent = Recent();
+            var pinned = PinnedItems();
+            var recent = pinned.Concat(Recent().Where(r => !IsPinned(r.Id))).Take(Math.Max(8, pinned.Count + 4)).ToList();
             Publish(seq, query, recent, done: true);
             if (await _search.FillIconsAsync(recent) && _seq == seq) Publish(seq, query, recent, done: true);
             return;
@@ -360,6 +371,7 @@ public sealed class Spotlight : IDisposable
             items = items.Select(i => new
             {
                 i.Id, i.Kind, i.Title, i.Sub, i.Tag, i.Icon, i.Glyph, i.Confirm, i.CanFolder, i.CanAdmin,
+                pinned = IsPinned(i.Id), canPin = CanPin(i),
                 canCopy = i.Copy is not null,
                 group = i.Kind switch
                 {
@@ -373,10 +385,60 @@ public sealed class Spotlight : IDisposable
 
     private int Boost(string id)
     {
-        if (!_config.Usage.TryGetValue(id, out var u)) return 0;
+        var pin = IsPinned(id) ? 500 : 0;
+        if (!_config.Usage.TryGetValue(id, out var u)) return pin;
         var days = (DateTime.Now - u.Last).TotalDays;
-        return Math.Min(u.Count * 25, 300) + (days < 1 ? 120 : days < 7 ? 60 : 0);
+        return pin + Math.Min(u.Count * 25, 300) + (days < 1 ? 120 : days < 7 ? 60 : 0);
     }
+
+    // MARK: Pins
+
+    public IReadOnlyList<Pin> Pins => _config.Pins;
+    private bool IsPinned(string id) => _config.Pins.Any(p => p.Id == id);
+    private static bool CanPin(SpotItem i) => i.Kind is "app" or "file" or "folder" or "cmd" or "url" or "run";
+
+    private void TogglePin(string id)
+    {
+        var existing = _config.Pins.FirstOrDefault(p => p.Id == id);
+        if (existing is not null) _config.Pins.Remove(existing);
+        else if (_shown.TryGetValue(id, out var item) && CanPin(item))
+            _config.Pins.Add(new Pin { Id = id, Title = item.Title, Path = item.Path });
+        else return;
+        Save();
+        Changed?.Invoke();
+        Post(new { type = "pinned", id, on = existing is null });
+    }
+
+    public void Unpin(string id)
+    {
+        if (_config.Pins.RemoveAll(p => p.Id == id) == 0) return;
+        Save();
+        Changed?.Invoke();
+    }
+
+    public void MovePin(string id, int by)
+    {
+        var i = _config.Pins.FindIndex(p => p.Id == id);
+        var j = i + by;
+        if (i < 0 || j < 0 || j >= _config.Pins.Count) return;
+        (_config.Pins[i], _config.Pins[j]) = (_config.Pins[j], _config.Pins[i]);
+        Save();
+        Changed?.Invoke();
+    }
+
+    /// Forgets what you opened (the "Recent" list and the ranking that comes from it). Pins stay.
+    public void ClearRecent()
+    {
+        _config.Usage.Clear();
+        Save();
+        Changed?.Invoke();
+    }
+
+    /// Pins that still exist (an uninstalled app or a deleted file is skipped, but stays pinned in case it comes back).
+    private List<SpotItem> PinnedItems() => _config.Pins.Select(p => Rebuild(p.Id, p)).OfType<SpotItem>().ToList();
+
+    /// Is the pinned thing still there? (Settings shows the missing ones greyed out.)
+    public bool PinExists(Pin pin) => Rebuild(pin.Id, pin) is not null;
 
     /// With an empty box: what you opened recently (apps, files and actions that still exist).
     private List<SpotItem> Recent()
@@ -384,26 +446,33 @@ public sealed class Spotlight : IDisposable
         var items = new List<SpotItem>();
         foreach (var (id, _) in _config.Usage.OrderByDescending(u => u.Value.Last).Take(20))
         {
-            SpotItem? item = null;
-            if (id.StartsWith("app:"))
-                item = _search.App(id);
-            else if (id.StartsWith("cmd:"))
-                item = _commands.Where(c => "cmd:" + c.Key == id).Select(ToItem).FirstOrDefault();
-            else if (id.StartsWith("file:") && (File.Exists(id[5..]) || Directory.Exists(id[5..])))
-            {
-                var path = id[5..];
-                var folder = Directory.Exists(path);
-                item = new SpotItem
-                {
-                    Id = id, Kind = folder ? "folder" : "file", Title = Path.GetFileName(path), Path = path,
-                    Sub = Path.GetDirectoryName(path), Tag = folder ? "Folder" : Path.GetExtension(path).TrimStart('.').ToUpperInvariant(),
-                    CanFolder = true, Copy = path,
-                };
-            }
-            if (item is not null) items.Add(item);
+            if (Rebuild(id) is { } item) items.Add(item);
             if (items.Count >= 8) break;
         }
         return items;
+    }
+
+    /// A result from its id (for Recent and Pins), or null when it no longer exists.
+    private SpotItem? Rebuild(string id, Pin? pin = null)
+    {
+        if (id.StartsWith("app:")) return _search.App(id);
+        if (id.StartsWith("cmd:")) return _commands.Where(c => "cmd:" + c.Key == id).Select(ToItem).FirstOrDefault();
+        if (id.StartsWith("file:") || id.StartsWith("path:"))
+        {
+            var path = id[(id.IndexOf(':') + 1)..];
+            if (!File.Exists(path) && !Directory.Exists(path)) return null;
+            var folder = Directory.Exists(path);
+            return new SpotItem
+            {
+                Id = id, Kind = folder ? "folder" : "file", Title = Path.GetFileName(path.TrimEnd('\\')) is { Length: > 0 } n ? n : path, Path = path,
+                Sub = Path.GetDirectoryName(path), Tag = folder ? "Folder" : Path.GetExtension(path).TrimStart('.').ToUpperInvariant(),
+                CanFolder = true, Copy = path,
+            };
+        }
+        if (id.StartsWith("url:") && pin?.Path is { } url)
+            return new SpotItem { Id = id, Kind = "url", Title = pin.Title, Sub = url, Tag = "Link", Glyph = "link", Path = url, Copy = url };
+        if (id.StartsWith("run:")) return SpotlightSearch.RunCommand(">" + id[4..]);
+        return null;
     }
 
     private IEnumerable<SpotItem> Commands(string q)
