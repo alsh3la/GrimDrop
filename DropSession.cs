@@ -596,6 +596,9 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     /// Raised on the UI thread when a phone's status arrives.
     public event Action? StatusChanged;
 
+    /// A phone running Grim in the background started ringing (name of the phone).
+    public event Action<string>? IncomingCall;
+
     /// The phone asked to play (true) or stop (false) its audio through this PC.
     public event Action<string, bool>? SpeakerRequested;
 
@@ -606,6 +609,8 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         status.Seen = DateTime.Now;
         _ui.TryEnqueue(() =>
         {
+            var before = Statuses.TryGetValue(peer, out var old) ? old.Call : null;
+            if (status.Call == "ringing" && before != "ringing") IncomingCall?.Invoke(peer);
             Statuses[peer] = status;
             SaveStatuses();
             StatusChanged?.Invoke();
