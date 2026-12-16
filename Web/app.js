@@ -88,6 +88,7 @@ function commands() {
   add("Actions", "Stop keeping awake", () => send("awake", { mode: "off" }));
   ["night", "day", "game"].forEach((p) => add("Actions", `Display preset: ${p[0].toUpperCase() + p.slice(1)}`, () => send("dispPreset", { name: p })));
   add("Actions", "Open Spotlight", () => send("spotOpen"), spot?.hotkey || "");
+  add("Actions", "Play iPhone audio on this PC", () => goTo("home"), "Experimental");
   add("Actions", "Open the Shelf", () => send("shelfOpen"), spot?.shelfCount ? `${spot.shelfCount} items` : "");
   add("Actions", "Check for updates", () => send("upCheck"));
   add("Actions", "Copy diagnostics", () => send("copyDiagnostics"));
@@ -827,6 +828,34 @@ $("spot-pins").addEventListener("click", (e) => {
 });
 $("shelf-open").onclick = () => send("shelfOpen");
 $("shelf-clear").onclick = () => { if (confirm("Clear the Shelf? Your files stay where they are.")) send("shelfClear"); };
+
+// iPhone audio on this PC (experimental)
+let spk = null;
+function renderSpeaker(m) {
+  spk = m;
+  $("speaker-card").classList.toggle("hidden", m.supported === false);
+  const devs = m.devices || [];
+  const chosen = $("spk-device").value || m.connected || m.last || devs[0]?.id || "";
+  $("spk-device").innerHTML = devs.length
+    ? devs.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")
+    : '<option value="">No paired phone yet</option>';
+  if (devs.some((d) => d.id === chosen)) $("spk-device").value = chosen;
+  const on = !!m.connected;
+  $("spk-go").textContent = devs.length === 0 ? "Pair a phone…" : on ? "Stop" : m.busy ? "Connecting…" : "Connect";
+  $("spk-go").classList.toggle("primary", !on);
+  $("spk-go").disabled = !!m.busy;
+  $("spk-auto").checked = !!m.auto;
+  $("spk-status").textContent = m.status || (devs.length
+    ? "Pick your iPhone and press Connect. On the iPhone, the PC then shows up as an audio output."
+    : "Pair your iPhone with Windows once: Settings › Bluetooth & devices › Add device, with the iPhone's Bluetooth screen open.");
+}
+$("spk-go").onclick = () => {
+  if (!spk) return;
+  if (!(spk.devices || []).length) send("spkPair");
+  else if (spk.connected) send("spkStop");
+  else send("spkConnect", { id: $("spk-device").value });
+};
+$("spk-auto").addEventListener("change", (e) => send("spkAuto", { on: e.target.checked }));
 
 function render(s) {
   state = s;
@@ -1669,6 +1698,7 @@ function onMessage(msg) {
   else if (msg.type === "maint") renderMaint(msg);
   else if (msg.type === "update") renderUpdate(msg);
   else if (msg.type === "spot") renderSpot(msg);
+  else if (msg.type === "speaker") renderSpeaker(msg);
   else if (msg.type === "go") goTo(msg.page);
   else if (msg.type === "remoteFiles") renderRemoteFiles(msg);
   else if (msg.type === "remoteFetch") remoteFetched(msg);
@@ -1696,6 +1726,8 @@ if (wv) {
   watchStats();
 } else {
   // Preview in a normal browser: sample data.
+  onMessage({ type: "speaker", supported: true, busy: false, connected: "bt1", auto: true, last: "bt1", status: "Playing RS iPhone's audio on this PC.",
+    devices: [{ id: "bt1", name: "RS iPhone" }] });
   onMessage({ type: "spot", hotkey: "Alt + Space", files: true, filesAvailable: true, shelfEdge: true, shelfCount: 3,
     pins: [{ id: "app:a", title: "Visual Studio 2026", kind: "App", exists: true }, { id: "cmd:grim.grab", title: "Grab text from the screen", kind: "Action", exists: true },
            { id: "file:x", title: "Old Project.sln", kind: "File or folder", exists: false }] });

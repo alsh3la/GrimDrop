@@ -485,6 +485,12 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
         var action = h.Name!;
         if (id is not null) await link.SendAsync(FrameKind.Done, new WireHeader { Id = id });
+        if (PowerControl.IsSpeaker(action))
+        {
+            Log.Info("remote", $"{PowerControl.Describe(action)} requested by {peer}");
+            _ui.TryEnqueue(() => SpeakerRequested?.Invoke(peer, action == "speaker"));
+            return;
+        }
         _ui.TryEnqueue(() => LastPowerCommand = $"{PowerControl.Describe(action)} · from {peer} · {DateTime.Now:t}");
         Log.Info("remote", $"{PowerControl.Describe(action)} requested by {peer}");
         // Give the reply time to leave before the PC goes down.
@@ -589,6 +595,9 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
     /// Raised on the UI thread when a phone's status arrives.
     public event Action? StatusChanged;
+
+    /// The phone asked to play (true) or stop (false) its audio through this PC.
+    public event Action<string, bool>? SpeakerRequested;
 
     public IReadOnlyDictionary<string, PhoneStatus> PhoneStatuses => Statuses;
 
