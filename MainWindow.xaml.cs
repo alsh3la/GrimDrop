@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
     public Updater Updater { get; }
     public Spotlight Spotlight { get; }
     public Shelf Shelf { get; }
+    public PhoneSpeaker Speaker { get; }
     public WebBridge Bridge => _bridge;
     public Microphone Mic { get; }
     public TextGrab Grab { get; }
@@ -112,6 +113,8 @@ public sealed partial class MainWindow : Window
         Updater = new Updater(DispatcherQueue);
         Updater.Notice += (title, text) => Notify(title, text, ShowWindow);
         Shelf = new Shelf(this, DispatcherQueue);
+        Speaker = new PhoneSpeaker(DispatcherQueue);
+        Session.SpeakerRequested += (peer, on) => { if (on) _ = Speaker.ConnectByNameAsync(peer); else Speaker.Disconnect(); };
         Spotlight = new Spotlight(this, DispatcherQueue);
 
         _bridge = new WebBridge(this, Web, Session);

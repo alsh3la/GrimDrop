@@ -9,7 +9,10 @@ namespace Drop;
 /// Power commands from paired devices, and the info they need to wake this PC (Wake-on-LAN).
 public static class PowerControl
 {
-    private static readonly string[] Known = ["shutdown", "restart", "sleep", "lock", "cancel"];
+    private static readonly string[] Known = ["shutdown", "restart", "sleep", "lock", "cancel", "speaker", "speakerOff"];
+
+    /// "speaker" / "speakerOff": play the phone's audio on this PC (PhoneSpeaker), handled by the session, not Run().
+    public static bool IsSpeaker(string action) => action is "speaker" or "speakerOff";
 
     public static bool IsKnown(string? action) => action is not null && Known.Contains(action);
 
@@ -20,6 +23,8 @@ public static class PowerControl
         "sleep" => "Sleep",
         "lock" => "Lock",
         "cancel" => "Cancel shutdown",
+        "speaker" => "Play phone audio on the PC",
+        "speakerOff" => "Stop phone audio on the PC",
         _ => action,
     };
 

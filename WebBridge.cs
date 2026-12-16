@@ -56,6 +56,7 @@ public sealed class WebBridge : IDisposable
         _window.Updater.Changed += PushUpdate;
         _window.Spotlight.Changed += PushSpotlight;
         _window.Shelf.Changed += PushSpotlight;
+        _window.Speaker.Changed += PushSpeaker;
         _window.Mic.Changed += PushMic;
         _window.Grab.Changed += PushGrab;
         _window.Awake.Changed += PushAwake;
@@ -134,6 +135,7 @@ public sealed class WebBridge : IDisposable
                     PushGit();
                     PushUpdate();
                     PushSpotlight();
+                    PushSpeaker();
                     PushMic();
                     PushGrab();
                     PushAwake();
@@ -207,6 +209,10 @@ public sealed class WebBridge : IDisposable
                 case "spotFiles": _window.Spotlight.SearchFiles = msg?["on"]?.GetValue<bool>() ?? true; break;
                 case "spotOpen": await _window.Spotlight.ShowAsync(); break;
                 case "shelfOpen": _window.Shelf.Show(); break;
+                case "spkConnect": await _window.Speaker.ConnectAsync(Str(msg, "id")); break;
+                case "spkStop": _window.Speaker.Disconnect(); break;
+                case "spkAuto": _window.Speaker.AutoConnect = msg?["on"]?.GetValue<bool>() ?? false; break;
+                case "spkPair": Process.Start(new ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true })?.Dispose(); break;
                 case "shelfEdge": _window.Shelf.EdgeZone = msg?["on"]?.GetValue<bool>() ?? true; break;
                 case "shelfClear": _window.Shelf.Clear(); break;
                 case "spotUnpin": _window.Spotlight.Unpin(Str(msg, "id")); break;
@@ -543,6 +549,18 @@ public sealed class WebBridge : IDisposable
     /// Switches the page (Spotlight's "Open Grim › …" actions).
     public void Navigate(string page) => Post(new { type = "go", page });
 
+    private void PushSpeaker()
+    {
+        if (!_ready) return;
+        var s = _window.Speaker;
+        Post(new
+        {
+            type = "speaker", supported = s.Supported, busy = s.Busy, status = s.Status, connected = s.ConnectedId,
+            auto = s.AutoConnect, last = s.LastDevice,
+            devices = s.Devices.Select(d => new { id = d.Key, name = d.Value }),
+        });
+    }
+
     private void PushSpotlight()
     {
         if (!_ready) return;
@@ -720,6 +738,7 @@ public sealed class WebBridge : IDisposable
         _window.Updater.Changed -= PushUpdate;
         _window.Spotlight.Changed -= PushSpotlight;
         _window.Shelf.Changed -= PushSpotlight;
+        _window.Speaker.Changed -= PushSpeaker;
         _window.Mic.Changed -= PushMic;
         _window.Grab.Changed -= PushGrab;
         _window.Awake.Changed -= PushAwake;
