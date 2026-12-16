@@ -646,6 +646,7 @@
           <button class="tab" data-tab="devices" role="tab">Devices &amp; access</button>
           <button class="tab" data-tab="mic" role="tab">Microphone</button>
           <button class="tab" data-tab="shortcuts" role="tab">Shortcuts</button>
+          <button class="tab" data-tab="spotlight" role="tab">Spotlight &amp; Shelf</button>
         </div>
 
         <div class="tab-panel" data-panel="general">
@@ -870,31 +871,6 @@
           </div>
           <div class="row">
             <div>
-              <div class="row-title">Spotlight: search apps, files and actions</div>
-              <div class="row-sub" id="spot-hotkey-sub">Opens a search box over everything, like Spotlight on the Mac.</div>
-            </div>
-            <div class="btn-row">
-              <kbd class="hotkey" id="spot-hotkey">Alt + Space</kbd>
-              <button class="btn small" id="spot-change">Change</button>
-              <button class="btn small" id="spot-clear">Remove</button>
-            </div>
-          </div>
-          <label class="row switch-row">
-            <div>
-              <div class="row-title">Shelf drop zone</div>
-              <div class="row-sub">While you drag something, a drop zone appears on the right edge of the screen. Drop there to put it on the Shelf. Never over full-screen apps.</div>
-            </div>
-            <input type="checkbox" class="switch" id="shelf-edge">
-          </label>
-          <label class="row switch-row">
-            <div>
-              <div class="row-title">Spotlight searches files</div>
-              <div class="row-sub" id="spot-files-sub">Uses the Windows search index (your user folders). Turn off to show only apps and actions.</div>
-            </div>
-            <input type="checkbox" class="switch" id="spot-files">
-          </label>
-          <div class="row">
-            <div>
               <div class="row-title">Grab text from the screen</div>
               <div class="row-sub" id="grab-hotkey-sub">Works everywhere. Click Change, then press the keys you want.</div>
             </div>
@@ -910,10 +886,67 @@
         <div class="section-label">Inside Grim</div>
         <div class="card list keys">
           <div class="key-row"><span>Search and run anything</span><kbd class="hotkey">Ctrl + K</kbd></div>
+          <div class="key-row"><span>Spotlight (change it in Spotlight &amp; Shelf)</span><kbd class="hotkey" id="spot-hotkey-echo">Alt + Space</kbd></div>
           <div class="key-row"><span>Go to a page (Home, Send, Clipboard…)</span><kbd class="hotkey">Ctrl + 1 … 7</kbd></div>
           <div class="key-row"><span>Send files</span><kbd class="hotkey">Ctrl + O</kbd></div>
           <div class="key-row"><span>Settings</span><kbd class="hotkey">Ctrl + ,</kbd></div>
           <div class="key-row"><span>Close a dialog or menu</span><kbd class="hotkey">Esc</kbd></div>
+        </div>
+        </div>
+
+        <div class="tab-panel hidden" data-panel="spotlight">
+        <div class="section-label">Spotlight</div>
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="row-title">Spotlight: search apps, files and actions</div>
+              <div class="row-sub" id="spot-hotkey-sub">Opens a search box over everything, like Spotlight on the Mac.</div>
+            </div>
+            <div class="btn-row">
+              <kbd class="hotkey" id="spot-hotkey">Alt + Space</kbd>
+              <button class="btn small" id="spot-change">Change</button>
+              <button class="btn small" id="spot-clear">Remove</button>
+            </div>
+          </div>
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Spotlight searches files</div>
+              <div class="row-sub" id="spot-files-sub">Uses the Windows search index (your user folders). Turn off to show only apps and actions.</div>
+            </div>
+            <input type="checkbox" class="switch" id="spot-files">
+          </label>
+          <div class="row">
+            <div>
+              <div class="row-title">Recent items</div>
+              <div class="row-sub">An empty Spotlight shows what you opened lately, and what you open often ranks first.</div>
+            </div>
+            <button class="btn small" id="spot-clear-recent">Clear history</button>
+          </div>
+        </div>
+
+        <div class="section-label">Pinned</div>
+        <div class="card list" id="spot-pins"></div>
+        <div class="row-sub tab-note" id="spot-pins-note">In Spotlight, select a result and press Ctrl + P (or click its pin) to keep it at the top.</div>
+
+        <div class="section-label">Shelf</div>
+        <div class="card">
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Shelf drop zone</div>
+              <div class="row-sub">While you drag something, a drop zone appears on the right edge of the screen. Drop there to put it on the Shelf. Never over full-screen apps.</div>
+            </div>
+            <input type="checkbox" class="switch" id="shelf-edge">
+          </label>
+          <div class="row">
+            <div>
+              <div class="row-title">On the Shelf</div>
+              <div class="row-sub" id="shelf-count-sub">Nothing yet.</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn small" id="shelf-open">Open the Shelf</button>
+              <button class="btn small" id="shelf-clear">Clear</button>
+            </div>
+          </div>
         </div>
         </div>
       </section>

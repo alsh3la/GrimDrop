@@ -60,3 +60,10 @@ body { font: 14px/1.35 "Barlow", "Segoe UI Variable Text", "Segoe UI", system-ui
 .keys { display: flex; gap: 12px; white-space: nowrap; }
 .keys kbd { font: inherit; color: var(--text-2); padding: 1px 5px; border-radius: 4px; background: var(--tile); margin-right: 4px; }
 #foot-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.pin { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--text-3); opacity: 0; cursor: pointer; }
+.pin svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.item.sel .pin, .item:hover .pin { opacity: 1; }
+.pin:hover { background: var(--tile); color: var(--text); }
+.pin.on { opacity: 1; color: #c4b5fd; }
+.pin.on svg { fill: rgba(196, 181, 253, .35); }

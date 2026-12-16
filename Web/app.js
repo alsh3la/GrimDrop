@@ -793,6 +793,22 @@ function renderSpot(m) {
   }
   $("spot-clear").classList.toggle("hidden", !m.hotkey);
   $("spot-files").checked = !!m.files;
+  $("spot-hotkey-echo").textContent = m.hotkey || "None";
+  const pins = m.pins || [];
+  $("spot-pins").classList.toggle("hidden", pins.length === 0);
+  $("spot-pins").innerHTML = pins.map((p, i) => `<div class="row pin-row${p.exists ? "" : " missing"}">
+      <div><div class="row-title">${esc(p.title)}</div><div class="row-sub">${esc(p.exists ? p.kind : "Not found right now (uninstalled or moved)")}</div></div>
+      <div class="btn-row">
+        <button class="btn small" data-pin-move="${esc(p.id)}" data-by="-1" ${i === 0 ? "disabled" : ""} title="Move up">↑</button>
+        <button class="btn small" data-pin-move="${esc(p.id)}" data-by="1" ${i === pins.length - 1 ? "disabled" : ""} title="Move down">↓</button>
+        <button class="btn small" data-unpin="${esc(p.id)}">Unpin</button>
+      </div>
+    </div>`).join("");
+  $("spot-pins-note").textContent = pins.length
+    ? "Pinned items show first in an empty Spotlight, in this order, and rank first when they match."
+    : "In Spotlight, select a result and press Ctrl + P (or click its pin) to keep it at the top.";
+  $("shelf-count-sub").textContent = m.shelfCount ? `${m.shelfCount} item${m.shelfCount === 1 ? "" : "s"}` : "Nothing yet.";
+  $("shelf-clear").disabled = !m.shelfCount;
   $("shelf-edge").checked = !!m.shelfEdge;
   $("q-shelf-label").textContent = m.shelfCount ? `Shelf · ${m.shelfCount}` : "Shelf";
   $("spot-files-sub").textContent = m.files && m.filesAvailable === false
@@ -802,6 +818,15 @@ function renderSpot(m) {
 $("spot-change").onclick = () => (recording ? cancelRecording() : startRecording("spot"));
 $("spot-clear").onclick = () => send("spotClearHotkey");
 $("spot-files").addEventListener("change", (e) => send("spotFiles", { on: e.target.checked }));
+$("spot-clear-recent").onclick = () => { if (confirm("Clear Spotlight's history? Pins stay.")) send("spotClearRecent"); };
+$("spot-pins").addEventListener("click", (e) => {
+  const un = e.target.closest("[data-unpin]");
+  const mv = e.target.closest("[data-pin-move]");
+  if (un) send("spotUnpin", { id: un.dataset.unpin });
+  else if (mv) send("spotMovePin", { id: mv.dataset.pinMove, by: +mv.dataset.by });
+});
+$("shelf-open").onclick = () => send("shelfOpen");
+$("shelf-clear").onclick = () => { if (confirm("Clear the Shelf? Your files stay where they are.")) send("shelfClear"); };
 
 function render(s) {
   state = s;
@@ -1671,6 +1696,9 @@ if (wv) {
   watchStats();
 } else {
   // Preview in a normal browser: sample data.
+  onMessage({ type: "spot", hotkey: "Alt + Space", files: true, filesAvailable: true, shelfEdge: true, shelfCount: 3,
+    pins: [{ id: "app:a", title: "Visual Studio 2026", kind: "App", exists: true }, { id: "cmd:grim.grab", title: "Grab text from the screen", kind: "Action", exists: true },
+           { id: "file:x", title: "Old Project.sln", kind: "File or folder", exists: false }] });
   onMessage({ type: "update", current: "2.1.0", auto: true, selfUpdate: true, progress: 0, checkedAt: "7:14 PM",
     available: { version: "2.2.0", title: "Grim 2.2.0", notes: "- Browse files on Grim for iPhone\n- Updates from GitHub", page: "" } });
   onMessage({
