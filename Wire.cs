@@ -71,6 +71,7 @@ public sealed class PhoneStatus
     [JsonPropertyName("storageTotal")] public long? StorageTotal { get; set; }
     [JsonPropertyName("library")] public long? Library { get; set; }
     [JsonPropertyName("uptime")] public double? Uptime { get; set; }
+    [JsonPropertyName("call")] public string? Call { get; set; }               // "ringing" / "active" (Grim kept in the background)
     [JsonPropertyName("seen")] public DateTime Seen { get; set; }              // set by the PC when it arrives
 }
 

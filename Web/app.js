@@ -357,7 +357,8 @@ function phoneDetails(p) {
         <div class="pst-bar"><div class="${used > 0.9 ? "hot" : ""}" data-w="${Math.round(used * 100)}%"></div></div>
         <span>${size2(p.storageFree)} free of ${size2(p.storageTotal)}${p.library ? ` · Library ${size2(p.library)}` : ""}</span>
       </div>` : "";
-  const flags = [p.lowPower && "Low Power Mode", p.thermal && p.thermal !== "nominal" && `Thermal: ${p.thermal}`].filter(Boolean);
+  const flags = [p.online && p.call === "ringing" && "Incoming call", p.online && p.call === "active" && "On a call",
+    p.lowPower && "Low Power Mode", p.thermal && p.thermal !== "nominal" && `Thermal: ${p.thermal}`].filter(Boolean);
   return `<div class="pst">
     <div class="pst-line">${battery(p)}<span class="pst-model">${esc(bits)}</span></div>
     ${storage}

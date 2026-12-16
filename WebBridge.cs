@@ -464,7 +464,7 @@ public sealed class WebBridge : IDisposable
                 model = kv.Value.Model, os = kv.Value.Os, app = kv.Value.App,
                 battery = kv.Value.Battery, charging = kv.Value.Charging, lowPower = kv.Value.LowPower, thermal = kv.Value.Thermal,
                 storageFree = kv.Value.StorageFree, storageTotal = kv.Value.StorageTotal, library = kv.Value.Library,
-                uptime = kv.Value.Uptime, seen = new DateTimeOffset(kv.Value.Seen).ToUnixTimeMilliseconds(),
+                uptime = kv.Value.Uptime, call = kv.Value.Call, seen = new DateTimeOffset(kv.Value.Seen).ToUnixTimeMilliseconds(),
             }),
             transfers = s.Transfers.Select(t => new
             {
