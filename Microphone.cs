@@ -79,8 +79,11 @@ public sealed class Microphone : IDisposable
         }
         catch { }
         Refresh();
-        if (_config.Sound) _ = Task.Run(() => { if (mute) { Beep(660, 70); Beep(440, 90); } else { Beep(440, 70); Beep(660, 90); } });
-        if (!mute && _config.Badge) _overlay.Flash("Mic on", _config.BadgePosition);
+        // In a game the on-screen badge is off (it's a click-through window over the game), so always beep there.
+        var inGame = GameGuard.Active;
+        if (_config.Sound || (inGame && _config.Badge))
+            _ = Task.Run(() => { if (mute) { Beep(660, 70); Beep(440, 90); } else { Beep(440, 70); Beep(660, 90); } });
+        if (!mute && _config.Badge && !inGame) _overlay.Flash("Mic on", _config.BadgePosition);
     }
 
     private void Refresh(bool initial = false)
@@ -109,7 +112,8 @@ public sealed class Microphone : IDisposable
 
     private void UpdateBadge()
     {
-        if (_config.Badge && IsMuted) _overlay.Show("Mic muted", _config.BadgePosition);
+        // No overlay over a game or full-screen app: anti-cheats flag topmost click-through windows (ESP-style).
+        if (_config.Badge && IsMuted && !GameGuard.Active) _overlay.Show("Mic muted", _config.BadgePosition);
         else _overlay.HideMuted();
     }
 

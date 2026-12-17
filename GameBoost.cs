@@ -95,9 +95,14 @@ public sealed partial class GameBoost
     {
         var session = Process.GetCurrentProcess().SessionId;
         var processes = Process.GetProcesses();
+        // CPU time needs a handle to the process: skip games entirely so nothing opens them.
+        var paths = new Dictionary<int, string?>();
+        foreach (var p in processes)
+            try { paths[p.Id] = p.SessionId == session && p.Id > 4 ? ImagePath(p.Id) : null; } catch { paths[p.Id] = null; }
+        bool Touchable(Process p) => paths.GetValueOrDefault(p.Id) is { } path && !IsGameOrProtected(path);
         var before = new Dictionary<int, TimeSpan>();
         foreach (var p in processes)
-            try { before[p.Id] = p.TotalProcessorTime; } catch { }
+            try { if (Touchable(p)) before[p.Id] = p.TotalProcessorTime; } catch { }
         var clock = Stopwatch.StartNew();
         Thread.Sleep(700);
         var elapsed = clock.Elapsed.TotalMilliseconds * Environment.ProcessorCount;
@@ -112,7 +117,7 @@ public sealed partial class GameBoost
                 try
                 {
                     if (p.SessionId != session || p.Id == 0 || p.Id == 4) { system++; continue; }
-                    path = ImagePath(p.Id);
+                    path = paths.GetValueOrDefault(p.Id);
                 }
                 catch { system++; continue; }
                 if (path is null) { system++; continue; }
@@ -130,7 +135,7 @@ public sealed partial class GameBoost
                 try { app.Memory += p.WorkingSet64; } catch { }
                 try
                 {
-                    if (before.TryGetValue(p.Id, out var start) && elapsed > 0)
+                    if (before.TryGetValue(p.Id, out var start) && elapsed > 0 && Touchable(p))
                         app.Cpu += (p.TotalProcessorTime - start).TotalMilliseconds / elapsed * 100;
                 }
                 catch { }
@@ -472,18 +477,8 @@ public sealed partial class GameBoost
         catch { return (fallback, null); }
     }
 
-    private static string? ImagePath(int pid)
-    {
-        var handle = OpenProcess(QueryLimitedInformation, false, pid);
-        if (handle == IntPtr.Zero) return null;
-        try
-        {
-            var buffer = new StringBuilder(1024);
-            var size = buffer.Capacity;
-            return QueryFullProcessImageName(handle, 0, buffer, ref size) ? buffer.ToString() : null;
-        }
-        finally { CloseHandle(handle); }
-    }
+    /// Read from the kernel's process list; no process is opened (see ProcessPaths).
+    private static string? ImagePath(int pid) => ProcessPaths.ImagePath(pid);
 
     private static (long Used, long Total) Ram() => SystemMonitor.Memory();
 
@@ -515,14 +510,4 @@ public sealed partial class GameBoost
         return map;
     }
 
-    private const uint QueryLimitedInformation = 0x1000;
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
-
-    [DllImport("kernel32.dll")]
-    private static extern bool CloseHandle(IntPtr handle);
 }
