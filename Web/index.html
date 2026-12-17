@@ -421,7 +421,7 @@
           <label class="row switch-row">
             <div>
               <div class="row-title">Give the game high priority</div>
-              <div class="row-sub">The game in front gets more CPU time than background apps. Some anti-cheat games don't allow it; then nothing changes.</div>
+              <div class="row-sub">The game in front gets more CPU time than background apps. Skipped for games with kernel anti-cheat (Call of Duty, Valorant, Fortnite…) so Grim never touches their process.</div>
             </div>
             <input type="checkbox" class="switch" data-gb="highPriority">
           </label>
@@ -843,7 +843,7 @@
           <label class="row switch-row">
             <div>
               <div class="row-title">Show a badge while muted</div>
-              <div class="row-sub">A small red “Mic muted” badge on the screen you're using. Exclusive full-screen games draw over it.</div>
+              <div class="row-sub">A small red “Mic muted” badge on the screen you're using. Hidden while a game or full-screen app is in front (anti-cheat safe); you hear a beep instead.</div>
             </div>
             <input type="checkbox" class="switch" data-mic="badge">
           </label>

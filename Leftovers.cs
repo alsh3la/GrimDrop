@@ -205,7 +205,7 @@ public static class Leftovers
         var list = new List<string>();
         foreach (var p in Process.GetProcesses())
             using (p)
-                try { if (p.MainModule?.FileName is { } f) list.Add(f); } catch { }
+                try { if (ProcessPaths.ImagePath(p.Id) is { } f) list.Add(f); } catch { }   // no process is opened (MainModule reads its memory)
         return list;
     }
 

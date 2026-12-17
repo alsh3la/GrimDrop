@@ -101,7 +101,7 @@ public sealed partial class GameBoost
         if (isGame)
         {
             AddGame(c.Path);
-            if (IsRunning(c.Pid)) _ = GameStartedAsync(c.Pid, c.Path);
+            if (ProcessPaths.IsRunning(c.Pid, System.IO.Path.GetFileNameWithoutExtension(c.Path))) _ = GameStartedAsync(c.Pid, c.Path);
         }
         else
         {
@@ -225,9 +225,12 @@ public sealed partial class GameBoost
     {
         if (_gamePid is not null) return;
         _gamePid = pid;
+        _gameExe = System.IO.Path.GetFileNameWithoutExtension(path);
+        GameGuard.SetGame(path);
         var game = AddGame(path);
         Set(() => { ActiveGame = game.Name; ActiveGamePath = game.Path; });
-        if (HighPriority) RaisePriority(pid, game.Name);
+        // Changing a protected game's priority means opening its process with write rights: never for anti-cheat titles.
+        if (HighPriority && !GameGuard.IsProtected(path)) RaisePriority(pid, game.Name);
         if (GamePreset is { } preset) DisplayPresetRequested?.Invoke(preset);
         if (!AutoBoost) return;
         var result = await BoostNowAsync();
@@ -238,6 +241,8 @@ public sealed partial class GameBoost
     {
         if (_gamePid is null) return;
         _gamePid = null;
+        _gameExe = null;
+        GameGuard.SetGame(null);
         var name = ActiveGame;
         Set(() => { ActiveGame = null; ActiveGamePath = null; });
         if (GamePreset is not null) DisplayPresetRequested?.Invoke(null);
@@ -296,15 +301,16 @@ public sealed partial class GameBoost
         return kind != BoostKind.Kept && category != "Game launcher";
     }
 
-    private static bool IsRunning(int pid)
-    {
-        try
-        {
-            using var p = Process.GetProcessById(pid);
-            return !p.HasExited;
-        }
-        catch { return false; }
-    }
+    /// From the system's process list: no handle is opened to the game (anti-cheats watch for that).
+    private static bool IsRunning(int pid) => ProcessPaths.IsRunning(pid, _gameExe);
+
+    private static string? _gameExe;
+
+    /// Games are never opened by the scan (no CPU-time reads): known games, game folders, anti-cheat titles.
+    private static bool IsGameOrProtected(string path) =>
+        GameGuard.IsProtectedFolder(path)
+        || string.Equals(path, GameGuard.GamePath, StringComparison.OrdinalIgnoreCase)
+        || LooksLikeGame(path);
 
     private static (int Pid, string Path, bool FullScreen)? Foreground()
     {

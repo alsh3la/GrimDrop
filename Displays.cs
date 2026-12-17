@@ -68,7 +68,8 @@ public sealed class Displays
         {
             List = await Task.Run(() => Read(_presets.Software));
             Status = List.Count == 0 ? "No monitor found." : null;
-            // Software dimming doesn't survive a restart or a display change; put it back.
+            // Software dimming doesn't survive a restart or a display change; put it back (not while a game runs).
+            if (!GameGuard.GameRunning)
             foreach (var d in List.Where(d => d.Software && d.Brightness < 100))
                 await Task.Run(() => ApplyGamma(Device(d.Id), d.Brightness));
         }
@@ -116,12 +117,16 @@ public sealed class Displays
     }
 
     /// Applies a preset to every monitor that supports it.
-    public async Task ApplyPresetAsync(string name)
+    public async Task ApplyPresetAsync(string name) => await ApplyPresetAsync(name, monitorOnly: false);
+
+    /// monitorOnly: DDC/CI monitors only, never the gamma ramp (used while a game runs; anti-cheats watch gamma changes).
+    private async Task ApplyPresetAsync(string name, bool monitorOnly)
     {
         if (!_presets.Values.TryGetValue(name, out var p)) return;
         if (List.Count == 0) await RefreshAsync();
         foreach (var d in List.ToList())
         {
+            if (monitorOnly && d.Software) continue;
             if (d.Brightness >= 0) await SetAsync(d.Id, "brightness", p.Brightness);
             if (d.Contrast >= 0) await SetAsync(d.Id, "contrast", p.Contrast);
         }
@@ -174,8 +179,8 @@ public sealed class Displays
         if (preset is not null)
         {
             await RefreshAsync();
-            _beforeGame = List.ToDictionary(d => d.Id, d => (d.Brightness, d.Contrast));
-            await ApplyPresetAsync(preset);
+            _beforeGame = List.Where(d => !d.Software).ToDictionary(d => d.Id, d => (d.Brightness, d.Contrast));
+            await ApplyPresetAsync(preset, monitorOnly: true);
         }
         else if (_beforeGame is { } before)
         {
@@ -185,6 +190,7 @@ public sealed class Displays
                 if (b >= 0) await SetAsync(id, "brightness", b);
                 if (c >= 0) await SetAsync(id, "contrast", c);
             }
+            await RefreshAsync();                                   // puts any software dimming back after the game
         }
     }
 

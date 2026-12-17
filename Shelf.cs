@@ -534,6 +534,13 @@ internal sealed class EdgeDropZone : IDisposable
     {
         try
         {
+            // Never poll the mouse while a game is running or an app is full screen (anti-cheats watch input polling).
+            if (GameGuard.Active)
+            {
+                _edgeSince = 0;
+                if (_shown) _ui.TryEnqueue(Hide);
+                return;
+            }
             var held = (GetAsyncKeyState(0x01 /* VK_LBUTTON */) & 0x8000) != 0;
             GetCursorPos(out var p);
             var monitor = MonitorFromPoint(p, 2);
