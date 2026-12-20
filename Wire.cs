@@ -34,6 +34,8 @@ public enum FrameKind : byte
     Boost = 18,         // {id, name: boost|reopen} → done{id, text: result} / failed. Paired + Power control only.
     Status = 21,        // phone → PC: {phone}. No reply. Sent only to devices that list "status".
     Search = 22,        // PC → phone: {id, name: query} → done{id, entries (p = path)}. Only to devices that list "search".
+    Mic = 23,           // phone → PC: {id, name: start|stop, rate} → done / failed{reason}. Paired devices only (PhoneMic.cs).
+    Audio = 24,         // phone → PC: [24][48 kHz mono 16-bit LE PCM, 20 ms]. No reply.
 }
 
 public sealed class WireHeader
@@ -55,6 +57,7 @@ public sealed class WireHeader
     [JsonPropertyName("entries")] public List<FsEntry>? Entries { get; set; }  // list reply
     [JsonPropertyName("caps")] public List<string>? Caps { get; set; }         // hello: what this device understands
     [JsonPropertyName("phone")] public PhoneStatus? Phone { get; set; }        // status
+    [JsonPropertyName("rate")] public int? Rate { get; set; }                  // mic: sample rate of the audio records
 }
 
 /// An iPhone's status (battery, storage…), as Grim on iPhone sends it.
@@ -84,7 +87,7 @@ public static class Wire
 
     /// Message kinds this PC understands, sent in hello. A device without `caps` is an older Grim/Drop:
     /// requests to it are still tried. Phones and Macs list what they understand (clip, info, alert).
-    public static readonly List<string> Capabilities = ["clip", "power", "stats", "shot", "boost", "list", "fetch", "status"];
+    public static readonly List<string> Capabilities = ["clip", "power", "stats", "shot", "boost", "list", "fetch", "status", "mic"];
     public const int ChunkSize = 256 * 1024;
     public const int MaxHeader = 64 * 1024;
     public const int MaxRecord = ChunkSize + 64 * 1024;

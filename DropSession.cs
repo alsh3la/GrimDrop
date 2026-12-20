@@ -125,6 +125,9 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
     /// Game Boost (also reachable from paired devices with Power control on).
     public GameBoost Boost { get; }
+
+    /// The iPhone as this PC's microphone (PhoneMic.cs).
+    public PhoneMic Mic { get; } = new();
     public ObservableCollection<DropPeer> Devices { get; } = new();
     public ObservableCollection<DropTransfer> Transfers { get; } = new();
 
@@ -510,6 +513,21 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
     private bool IsTrusted(DropLink link) => link.Fingerprint is { } fp && IsPaired(fp);
 
+    /// iPhone as this PC's microphone (PhoneMic.cs): start opens the virtual cable, stop closes it.
+    private async Task HandleMicAsync(DropLink link, string peer, WireHeader h)
+    {
+        string? refusal;
+        if (!IsTrusted(link)) refusal = "Pair this iPhone with “Always Allow” on the PC first.";
+        else if (h.Name == "start") refusal = h.Rate is null or PhoneMic.SampleRate
+            ? await Mic.StartAsync(peer, DeviceName)
+            : $"Unsupported sample rate {h.Rate}. Update Grim on the iPhone.";
+        else if (h.Name == "stop") { Mic.Stop(peer); refusal = null; }
+        else refusal = $"Unknown command “{h.Name}”.";
+
+        if (h.Id is not { } id) return;
+        await link.SendAsync(refusal is null ? FrameKind.Done : FrameKind.Failed, new WireHeader { Id = id, Reason = refusal });
+    }
+
     // MARK: Monitoring
 
     private async Task HandleStatsAsync(DropLink link, WireHeader h)
@@ -767,6 +785,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     {
         link.Dispose();
         if (!_links.TryGetValue(name, out var current) || current != link) return;
+        Mic.Stop(name);
         Log.Info("connect", $"{name} disconnected");
         _links.Remove(name);
         _sendQueues.Remove(name);
@@ -1142,6 +1161,14 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
                     case FrameKind.Status:
                         if (message.Header.Phone is { } status) SetStatus(peer, status);
+                        break;
+
+                    case FrameKind.Mic:
+                        await HandleMicAsync(link, peer, message.Header);
+                        break;
+
+                    case FrameKind.Audio:
+                        Mic.Feed(peer, message.Data.Span);
                         break;
 
                     case FrameKind.Ready or FrameKind.Reject or FrameKind.Done or FrameKind.Failed:

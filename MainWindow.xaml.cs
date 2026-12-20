@@ -106,6 +106,7 @@ public sealed partial class MainWindow : Window
             Notify($"Text from {peer}", text.ReplaceLineEndings(" "), ShowWindow);
 
         Session.Boost.Notice += (title, text) => Notify(title, text, ShowWindow);
+        Session.Mic.Notice += (title, text) => DispatcherQueue.TryEnqueue(() => Notify(title, text, ShowWindow));
         Maintenance = new Maintenance(DispatcherQueue, () => Session.Boost.ActiveGame is not null);
         Maintenance.Notice += (title, text) => Notify(title, text, ShowWindow);
         Git = new GitDashboard(DispatcherQueue);
