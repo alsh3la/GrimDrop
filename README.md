@@ -59,6 +59,17 @@ it with sample data. WebView2 Runtime ships with Windows 11.
   (default 85 °C, at most every 10 minutes).
 
 
+## Phone microphone (v2 extension)
+The iPhone becomes a microphone for Zoom, Teams, Discord… on this PC (`PhoneMic.cs`, `DropMic.swift`).
+- **mic** `{id, name: start|stop, rate: 48000}` → `done` or `failed{reason}`. Paired (**Always Allow**) devices only, one phone at a time.
+- **audio** `[24][PCM]`: 20 ms of 48 kHz mono 16-bit little-endian PCM per record, no reply.
+- Windows doesn't let apps add a microphone, so Grim plays the audio into **VB-Audio Virtual Cable** (free, vb-audio.com/Cable,
+  install once). In Zoom choose **CABLE Output** as the microphone.
+- WASAPI shared mode (event driven, Windows converts to the cable's format). Playback starts after 60 ms of audio; more than
+  250 ms queued drops the oldest, so the delay stays low after a Wi-Fi hiccup. The phone also drops packets if the link backs up.
+- Grim lists `mic` in hello `caps`; older phones never see the button.
+
+
 ## Game Boost
 Sidebar › **Game Boost** scans the apps running in your Windows session and groups them per program:
 - **Recommended to close** (ticked): browsers, cloud sync (OneDrive, Dropbox, iCloud…), work apps (Teams, Zoom, Slack…),

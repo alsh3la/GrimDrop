@@ -151,7 +151,7 @@ public sealed class DropLink : IDisposable
         Interlocked.Exchange(ref _lastReceived, Environment.TickCount64);
 
         var kind = (FrameKind)plaintext[0];
-        return kind == FrameKind.Data
+        return kind is FrameKind.Data or FrameKind.Audio
             ? new DropMessage(kind, new WireHeader(), plaintext.AsMemory(1))
             : new DropMessage(kind, Wire.ParseHeader(plaintext.AsSpan(1)), default);
     }
