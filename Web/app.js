@@ -306,7 +306,8 @@ function renderMusicBot(m) {
   $("mb-queue").innerHTML = q.length ? q.map((t, i) => `
     <div class="row"><div style="min-width:0"><div class="row-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${i + 1}. ${esc(t.title)}</div>
     <div class="row-sub">${t.requested_by ? esc(t.requested_by) : ""}${t.duration ? " · " + mbFmt(t.duration) : ""}</div></div>
-    <button class="btn small" data-mb="remove ${i + 1}">Remove</button></div>`).join("")
+    <div class="btn-row"><button class="btn small" data-mb="jump ${i + 1}" title="Play it now">▶ Now</button>
+    <button class="btn small" data-mb="remove ${i + 1}">Remove</button></div></div>`).join("")
     : `<div class="row"><div class="row-sub">The queue is empty.</div></div>`;
 
   const p = m.profiles || [];
