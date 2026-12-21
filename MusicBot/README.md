@@ -46,3 +46,20 @@ relays the PS group chat. With a YouTube Data API key the bot can also search wh
 - Owner alerts in Telegram: send `/owner <panel token>` to the bot in a private chat. Friends' requests arrive there
   with ▶ Start / ⏻ Turn off buttons; Start reaches Grim on the PC within ~20 s (the PC must be on). `/startbot`,
   `/stopbot`, `/status` work there too; `/owner off` stops the alerts.
+
+## iPhone first, BlueStacks as backup
+
+`config.json`:
+
+```json
+"device": "auto",
+"iphone": { "host": "192.168.1.50", "port": 22, "audio_output": "Speakers (Realtek(R) Audio)" }
+```
+
+- **auto**: on start, the launcher checks the iPhone (TCP to `port`, 22 = OpenSSH on a jailbroken iPhone; else a ping).
+  If it answers, BlueStacks isn't started and the music goes to `iphone.audio_output` (the PC output with the cable to
+  the iPhone's mic). If not, it starts BlueStacks as before. `"iphone"` / `"bluestacks"` force one.
+- Give the iPhone a fixed IP in the router, and keep the PlayStation App open in the party on it.
+- Cable: PC headphone out → 3.5 mm male-male → TRRS splitter (mic side) → Lightning to 3.5 mm adapter. Start at a low volume.
+- On the iPhone the PlayStation-chat `!commands` are off (they need Android/ADB); Telegram, the panel and Grim work as usual.
+- `start.bat --devices` lists the exact output names for `audio_output`.

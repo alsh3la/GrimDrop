@@ -36,6 +36,8 @@ DEFAULTS = {
     "panel": {"port": 8787, "token": ""},
     "telegram": {"token": "", "allowed_chats": [], "announce": True},
     "cloud": {"url": "", "agent_key": ""},
+    "device": "auto",                              # launcher.py: "auto" (iPhone if it answers, else BlueStacks)
+    "iphone": {"host": "", "port": 22, "timeout": 2, "tries": 2, "audio_output": ""},
     "bluestacks": {                                # launcher.py: one-click start (Grim on the PC uses it too)
         "path": "", "instance": "", "package": "com.scee.psxandroid", "minimize": True,
         "cores": 2, "low_priority": True, "close_on_stop": True, "boot_timeout": 150,
@@ -83,8 +85,13 @@ def load_config() -> dict:
 
 
 def save_config(cfg: dict) -> None:
+    out = json.loads(json.dumps(cfg))
+    saved = out.pop("_runtime_overrides", None)   # launcher.py's per-run changes (iPhone mode) never reach the file
+    if saved:
+        out["audio_output"] = saved["audio_output"]
+        out["chat"]["enabled"] = saved["chat_enabled"]
     with open(CONFIG, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
+        json.dump(out, f, ensure_ascii=False, indent=2)
     write_grim_link(cfg)
 
 
@@ -244,7 +251,7 @@ def lan_ip() -> str:
         return "127.0.0.1"
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: Optional[list[str]] = None, cfg: Optional[dict] = None) -> int:
     ap = argparse.ArgumentParser(description="PS Music Bot")
     ap.add_argument("--devices", action="store_true", help="list audio outputs")
     ap.add_argument("--play", metavar="SONG", help="play one song into the cable (audio test)")
@@ -254,7 +261,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    cfg = load_config()
+    cfg = cfg or load_config()
 
     if args.telegram:
         cfg.setdefault("telegram", {})["token"] = args.telegram.strip()
