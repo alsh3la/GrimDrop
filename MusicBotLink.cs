@@ -9,7 +9,8 @@ namespace Drop;
 /// PS Music Bot (MusicBot folder) from Grim: friends' "please start the bot" requests become notifications, and the
 /// tray can start the bot (MusicBot\run.bat: BlueStacks + PlayStation App + agent) or turn it off.
 /// MusicBot's setup writes %LOCALAPPDATA%\Grim\musicbot.json with its folder, the Cloudflare address and the owner token.
-/// Polls the Worker every 20 s while that file exists; nothing happens otherwise.
+/// Polls the Worker every 20 s while that file exists; nothing happens otherwise. "Start the bot" pressed by the
+/// owner in Telegram starts it here without a click.
 public sealed class MusicBotLink : IDisposable
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
@@ -68,6 +69,14 @@ public sealed class MusicBotLink : IDisposable
         if (!res.IsSuccessStatusCode) return;
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(_stop.Token));
         Online = doc.RootElement.TryGetProperty("online", out var o) && o.GetBoolean();
+        // The owner pressed "Start the bot" in Telegram: start it here, no click needed.
+        if (!Online && doc.RootElement.TryGetProperty("start", out var st) && st.GetBoolean()
+            && DateTime.Now - _startedAt > TimeSpan.FromMinutes(3))
+        {
+            Log.Info("musicbot", "start requested from Telegram");
+            _ui.TryEnqueue(() => { Start(); Notice?.Invoke("PS Music Bot", "Starting (requested from Telegram)…", null); });
+            return;
+        }
         if (Online || !doc.RootElement.TryGetProperty("pending", out var pending)) return;
 
         var fresh = new List<string>();

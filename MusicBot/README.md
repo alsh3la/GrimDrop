@@ -43,3 +43,6 @@ relays the PS group chat. With a YouTube Data API key the bot can also search wh
 - Friends press "Ask the owner to start it" (panel) or `/request` (Telegram) while the bot is off. Grim on the PC
   (`MusicBotLink.cs`) polls the Worker, shows a notification, and clicking it runs `run.bat`. The tray has
   "Start music bot" / "Turn music bot off"; the owner's panel has "Turn the bot off".
+- Owner alerts in Telegram: send `/owner <panel token>` to the bot in a private chat. Friends' requests arrive there
+  with ▶ Start / ⏻ Turn off buttons; Start reaches Grim on the PC within ~20 s (the PC must be on). `/startbot`,
+  `/stopbot`, `/status` work there too; `/owner off` stops the alerts.

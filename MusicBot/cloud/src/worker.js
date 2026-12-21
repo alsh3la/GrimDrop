@@ -43,6 +43,8 @@ function defaults() {
     history: [], allowedChats: [], panels: {}, picks: {}, username: "",
     profiles: [],                 // [{id, name, token}] — friends' own panel links (/?t=<token>)
     requests: [],                 // [{id, from, at}] — "please start the bot" while the PC is off (Grim on the PC shows them)
+    ownerChats: [],               // Telegram private chats of the owner (/owner <token>): requests + Start/Stop buttons
+    startRequested: 0,            // owner pressed Start in Telegram: Grim on the PC runs run.bat on its next poll
     maxQueue: 50, maxMinutes: 15,
   };
 }
@@ -135,10 +137,12 @@ export class Room extends DurableObject {
     }
     if (me.role !== "admin" && path !== "/api/seek") return new Response("Owner only", { status: 403 });
     if (path === "/api/requests") {                     // polled by Grim on the PC (owner token)
-      return json({ pending: this.s.requests, online: this.online() });
+      const start = !this.online() && Date.now() - this.s.startRequested < 3 * 60 * 1000;
+      return json({ pending: this.s.requests, online: this.online(), start });
     }
     if (path === "/api/requests/ack" && request.method === "POST") {
       this.s.requests = [];
+      this.s.startRequested = 0;
       await this.save();
       return json({ ok: true });
     }
@@ -184,6 +188,8 @@ export class Room extends DurableObject {
 
   async onAgentConnected(ws) {
     this.log("PC online");
+    this.s.startRequested = 0;
+    for (const chatId of this.s.ownerChats) await this.send(chatId, "✅ The music bot is on.", this.ownerButtons(true));
     if (this.s.requests.length) {
       const who = [...new Set(this.s.requests.map((r) => r.from))].join(", ");
       this.s.requests = [];
@@ -364,7 +370,11 @@ export class Room extends DurableObject {
         if (this.online()) return "🎵 The bot is already on.";
         const from = who.replace(/^telegram:/, "");
         const recent = s.requests.find((r) => r.from === from && Date.now() - r.at < 10 * 60 * 1000);
-        if (!recent) s.requests.push({ id: rid(), from, at: Date.now() });
+        if (!recent) {
+          s.requests.push({ id: rid(), from, at: Date.now() });
+          for (const chatId of s.ownerChats)
+            await this.send(chatId, `🎵 <b>${esc(from)}</b> wants music. The bot is off.`, this.ownerButtons(false));
+        }
         s.requests = s.requests.slice(-20);
         return "📨 Asked the owner to start the bot. Your songs can wait in the queue meanwhile.";
       }
@@ -489,6 +499,23 @@ export class Room extends DurableObject {
       const title = m.chat.title || m.chat.first_name || String(chatId);
       return this.send(chatId, `✅ Music bot enabled for <b>${esc(title)}</b>.\n\n${HELP}`);
     }
+    if (cmd === "owner") {
+      if (m.chat.type !== "private") return this.send(chatId, "Send /owner in a private chat with me.");
+      if (arg === "off") {
+        this.s.ownerChats = this.s.ownerChats.filter((c) => c !== chatId);
+        await this.save();
+        return this.send(chatId, "🔕 Owner alerts off.");
+      }
+      if (!safeEq(arg, this.env.PANEL_TOKEN)) return this.send(chatId, "✖ Wrong token.");
+      if (!this.s.ownerChats.includes(chatId)) this.s.ownerChats.push(chatId);
+      await this.save();
+      await this.tg("deleteMessage", { chat_id: chatId, message_id: m.message_id });
+      return this.send(chatId, "👑 You'll get friends' requests here, with buttons to start or stop the bot on your PC (Grim must be running).\n/owner off — stop these alerts.",
+        this.ownerButtons(this.online()));
+    }
+    if (this.s.ownerChats.includes(chatId) && ["startbot", "stopbot", "status"].includes(cmd)) {
+      return this.ownerAction(chatId, cmd === "startbot" ? "start" : cmd === "stopbot" ? "stop" : "status");
+    }
     if (!this.allowed(chatId)) {
       if (cmd === "start" || cmd === "help") return this.send(chatId, "🔒 This bot isn't enabled here. The owner sends <code>/claim &lt;token&gt;</code> in the group.");
       return;
@@ -536,6 +563,13 @@ export class Room extends DurableObject {
     const chatId = msg.chat?.id;
     const who = q.from?.first_name || "someone";
     const data = q.data || "";
+    if (data.startsWith("own:") && this.s.ownerChats.includes(chatId)) {
+      const action = data.slice(4);
+      await this.edit(chatId, msg.message_id, msg.text ? esc(msg.text) : "🎵");
+      if (action === "ignore") { this.s.requests = []; await this.save(); }
+      else await this.ownerAction(chatId, action);
+      return this.tg("answerCallbackQuery", { callback_query_id: q.id });
+    }
     if (!chatId || !this.allowed(chatId)) return this.tg("answerCallbackQuery", { callback_query_id: q.id, text: "Not enabled here." });
     let toast = "";
     if (data.startsWith("pick:")) {
@@ -565,6 +599,28 @@ export class Room extends DurableObject {
     await this.save();
     await this.refreshPanels(true);
     return this.tg("answerCallbackQuery", { callback_query_id: q.id, text: toast ? toast.slice(0, 190) : undefined });
+  }
+
+  ownerButtons(online) {
+    return online
+      ? [[{ text: "⏻ Turn the bot off", callback_data: "own:stop" }]]
+      : [[{ text: "▶ Start the bot", callback_data: "own:start" }, { text: "✖ Ignore", callback_data: "own:ignore" }]];
+  }
+
+  async ownerAction(chatId, action) {
+    if (action === "start") {
+      if (this.online()) return this.send(chatId, "🎵 Already on.", this.ownerButtons(true));
+      this.s.startRequested = Date.now();
+      await this.save();
+      return this.send(chatId, "⏳ Asked your PC to start the bot (Grim checks every 20 s; the PC must be on).");
+    }
+    if (action === "stop") {
+      const ok = this.toAgent({ type: "shutdown" });
+      return this.send(chatId, ok ? "⏻ Turning the bot off…" : "It's already off.", ok ? null : this.ownerButtons(false));
+    }
+    const q = this.s.requests.map((r) => r.from);
+    return this.send(chatId, `${this.online() ? "🟢 On" : "⚪ Off"}${q.length ? ` · asked by ${esc([...new Set(q)].join(", "))}` : ""}`,
+      this.ownerButtons(this.online()));
   }
 
   async announce(track) {
