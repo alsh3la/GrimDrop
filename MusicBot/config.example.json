@@ -30,5 +30,13 @@
     "token": "",
     "allowed_chats": [],
     "announce": true
+  },
+  "device": "auto",
+  "iphone": {
+    "host": "",
+    "port": 22,
+    "timeout": 2,
+    "tries": 2,
+    "audio_output": ""
   }
 }

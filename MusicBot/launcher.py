@@ -1,5 +1,8 @@
 """One-click start for the PS Music Bot (run.bat, or "Start music bot" in Grim).
 
+  0. Picks the device (config.json › device): "auto" uses the iPhone (iphone.host) if it answers on the network,
+     otherwise BlueStacks. On the iPhone, BlueStacks isn't started at all and the music goes to iphone.audio_output.
+
   1. Starts the bot's BlueStacks instance if it isn't running (found from the ADB port in config.json › chat.serial).
   2. Waits for Android, opens the PlayStation App, and (if config.json › bluestacks.party_steps is set) taps through
      to the party.
@@ -12,6 +15,7 @@ from __future__ import annotations
 import ctypes
 import os
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -153,11 +157,57 @@ def tap_text(adb: Adb, label: str, timeout: float = 15) -> bool:
     return False
 
 
-def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    cfg = bot.load_config()
-    bot.write_grim_link(cfg)
+def reachable(host: str, port: int, timeout: float) -> bool:
+    """True when the iPhone answers: a TCP connect to port (22 = OpenSSH on a jailbroken iPhone), else a ping."""
+    if not host:
+        return False
+    if port:
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except OSError:
+            pass
+    flag, wait = ("-n", ["-w", str(int(timeout * 1000))]) if IS_WINDOWS else ("-c", ["-W", str(max(1, int(timeout)))])
+    try:
+        r = subprocess.run(["ping", flag, "1", *wait, host], capture_output=True, timeout=timeout + 3,
+                           creationflags=subprocess.CREATE_NO_WINDOW if IS_WINDOWS else 0)
+        return r.returncode == 0 and b"unreachable" not in r.stdout.lower()
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def pick_device(cfg: dict) -> str:
+    """device: "auto" (iPhone if it answers, else BlueStacks), "iphone" or "bluestacks"."""
+    mode = str(cfg.get("device", "auto")).lower()
+    ip = cfg.get("iphone", {})
+    if mode == "bluestacks":
+        return "bluestacks"
+    if mode == "iphone":
+        return "iphone"
+    if not ip.get("host"):
+        return "bluestacks"
+    tries = max(1, int(ip.get("tries", 2)))
+    for i in range(tries):
+        if reachable(ip["host"], int(ip.get("port", 22)), float(ip.get("timeout", 2))):
+            return "iphone"
+        if i + 1 < tries:
+            time.sleep(1)
+    log(f"iPhone ({ip['host']}) didn't answer: using BlueStacks.")
+    return "bluestacks"
+
+
+def use_iphone(cfg: dict) -> None:
+    """The iPhone holds the party; the PC only plays the music into the cable going to its mic."""
+    ip = cfg.get("iphone", {})
+    cfg["_runtime_overrides"] = {"audio_output": cfg["audio_output"], "chat_enabled": cfg["chat"].get("enabled", True)}
+    if ip.get("audio_output"):
+        cfg["audio_output"] = ip["audio_output"]
+    cfg["chat"]["enabled"] = False      # PlayStation-chat !commands need Android (ADB); Telegram/panel/Grim still work
+    log(f"Using the iPhone ({ip.get('host') or 'no host set'}): open the PlayStation App on it and join the party.")
+
+
+def start_bluestacks(cfg: dict):
+    """Brings up the bot's BlueStacks instance with the PlayStation App. Returns a cleanup function, or None."""
     bs = cfg.get("bluestacks", {})
     serial = cfg["chat"].get("serial", "127.0.0.1:5555")
     port = serial.rsplit(":", 1)[-1]
@@ -169,7 +219,7 @@ def main() -> int:
     if not pids:
         if not instance:
             log(f"Couldn't tell which BlueStacks instance uses port {port}: set bluestacks.instance in config.json.")
-            return 1
+            return None
         player = find_player(bs.get("path", ""))
         log(f"Starting BlueStacks ({instance})…")
         subprocess.Popen([player, "--instance", instance, "--cmd", "launchApp", "--package", bs.get("package", "com.scee.psxandroid")],
@@ -185,7 +235,7 @@ def main() -> int:
     log("Waiting for Android…")
     if not wait_for_android(adb, int(bs.get("boot_timeout", 150))):
         log("BlueStacks didn't come up over ADB (Settings › Advanced › Android Debug Bridge must be on).")
-        return 1
+        return None
     package = bs.get("package", "com.scee.psxandroid")
     adb.shell(f"monkey -p {package} -c android.intent.category.LAUNCHER 1")
     log("PlayStation App opened")
@@ -204,16 +254,36 @@ def main() -> int:
                 log(f"Couldn't find “{label}” on screen: join the party by hand (or fix bluestacks.party_steps).")
                 break
 
+    def cleanup() -> None:
+        if bs.get("close_on_stop", True) and started_here:
+            log("Closing BlueStacks…")
+            close_instance(player_pids(instance) or pids)
+    return cleanup
+
+
+def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    cfg = bot.load_config()
+    bot.write_grim_link(cfg)
+
+    cleanup = None
+    if pick_device(cfg) == "iphone":
+        use_iphone(cfg)
+    else:
+        cleanup = start_bluestacks(cfg)
+        if cleanup is None:
+            return 1
+
     try:
         if cfg.get("cloud", {}).get("url"):
             from agent import CloudAgent
             CloudAgent(cfg, log).run()
         else:
-            bot.main([])
+            bot.main([], cfg)
     finally:
-        if bs.get("close_on_stop", True) and started_here:
-            log("Closing BlueStacks…")
-            close_instance(player_pids(instance) or pids)
+        if cleanup:
+            cleanup()
     return 0
 
 
