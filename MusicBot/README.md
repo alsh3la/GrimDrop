@@ -63,3 +63,22 @@ relays the PS group chat. With a YouTube Data API key the bot can also search wh
 - Cable: PC headphone out → 3.5 mm male-male → TRRS splitter (mic side) → Lightning to 3.5 mm adapter. Start at a low volume.
 - On the iPhone the PlayStation-chat `!commands` are off (they need Android/ADB); Telegram, the panel and Grim work as usual.
 - `start.bat --devices` lists the exact output names for `audio_output`.
+
+## MuMu Player instead of BlueStacks
+
+`config.json`: `"emulator": "mumu"` and `"mumu": { "index": 1 }` (the bot's instance number in MuMu Multi-instance).
+The launcher starts that instance with `MuMuManager.exe`, reads its ADB port from MuMu (no need to change `chat.serial`),
+opens the PlayStation App, minimizes and lightens it, and shuts it down when the bot stops (if it started it).
+In that instance's Device Settings › Sound set **Microphone = CABLE Output** (never "Line"/your headset: that echoes).
+
+## Group tidy-up and limits (Telegram, owner = whoever sent /owner privately)
+
+| Command | Default | What |
+|---|---|---|
+| `/limit <songs> <sec> <votes>` | 3 10 2 | Songs waiting per person, seconds between adds, votes to skip someone else's song |
+| `/voteskip` | | `/skip` on someone else's song counts as a vote; your own song skips at once |
+| `/idle <min\|off>` | 20 | No requests for that long → bot and emulator turn off; you get a Telegram alert |
+| `/radio on\|off` | off | Queue empty → related songs keep playing; a person's song cuts the radio song |
+| `/autodelete <sec\|off>` | 120 | Bot replies and commands are deleted after that (give the bot "Delete messages" admin right) |
+
+Members can't `/stop` or `/clear`. The owner has no limits.

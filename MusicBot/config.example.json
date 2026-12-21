@@ -38,5 +38,17 @@
     "timeout": 2,
     "tries": 2,
     "audio_output": ""
+  },
+  "emulator": "bluestacks",
+  "mumu": {
+    "path": "",
+    "index": 0,
+    "package": "com.scee.psxandroid",
+    "minimize": true,
+    "cores": 2,
+    "low_priority": true,
+    "close_on_stop": true,
+    "boot_timeout": 150,
+    "party_steps": []
   }
 }

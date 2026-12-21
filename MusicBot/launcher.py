@@ -1,5 +1,7 @@
 """One-click start for the PS Music Bot (run.bat, or "Start music bot" in Grim).
 
+  0. emulator: "bluestacks" (default) or "mumu" (MuMu Player via MuMuManager.exe, instance mumu.index; its ADB port
+     is read from MuMu, so chat.serial doesn't need changing).
   0. Picks the device (config.json › device): "auto" uses the iPhone (iphone.host) if it answers on the network,
      otherwise BlueStacks. On the iPhone, BlueStacks isn't started at all and the music goes to iphone.audio_output.
 
@@ -89,9 +91,9 @@ def lighten(pids: list[int], cores: int, low_priority: bool) -> None:
                 if keep:
                     q.cpu_affinity(keep)
         except Exception as e:
-            log(f"Couldn't adjust BlueStacks ({pid}): {e}")
+            log(f"Couldn't adjust the emulator ({pid}): {e}")
     if pids:
-        log(f"BlueStacks kept light: {'below-normal priority, ' if low_priority else ''}"
+        log(f"Emulator kept light: {'below-normal priority, ' if low_priority else ''}"
             f"{f'CPUs {keep[0]}-{keep[-1]}' if keep else 'all CPUs'}")
 
 
@@ -192,18 +194,157 @@ def pick_device(cfg: dict) -> str:
             return "iphone"
         if i + 1 < tries:
             time.sleep(1)
-    log(f"iPhone ({ip['host']}) didn't answer: using BlueStacks.")
+    log(f"iPhone ({ip['host']}) didn't answer: using the emulator.")
     return "bluestacks"
+
+
+def override(cfg: dict, path: str) -> None:
+    """Remember the value in config.json before changing it for this run only (bot.save_config puts it back)."""
+    saved = cfg.setdefault("_runtime_overrides", {})
+    if path in saved:
+        return
+    node = cfg
+    *parents, key = path.split(".")
+    for k in parents:
+        node = node.get(k, {})
+    saved[path] = node.get(key)
 
 
 def use_iphone(cfg: dict) -> None:
     """The iPhone holds the party; the PC only plays the music into the cable going to its mic."""
     ip = cfg.get("iphone", {})
-    cfg["_runtime_overrides"] = {"audio_output": cfg["audio_output"], "chat_enabled": cfg["chat"].get("enabled", True)}
+    override(cfg, "audio_output")
+    override(cfg, "chat.enabled")
     if ip.get("audio_output"):
         cfg["audio_output"] = ip["audio_output"]
     cfg["chat"]["enabled"] = False      # PlayStation-chat !commands need Android (ADB); Telegram/panel/Grim still work
     log(f"Using the iPhone ({ip.get('host') or 'no host set'}): open the PlayStation App on it and join the party.")
+
+
+def open_ps_app(adb: Adb, opts: dict, hide, name: str, launched=False) -> None:
+    """Opens the PlayStation App and taps through party_steps (both emulators)."""
+    package = opts.get("package", "com.scee.psxandroid")
+    if not launched:
+        adb.shell(f"monkey -p {package} -c android.intent.category.LAUNCHER 1")
+    log("PlayStation App opened")
+    if opts.get("minimize", True):
+        time.sleep(2)
+        hide()
+    steps = opts.get("party_steps") or []
+    if steps:
+        time.sleep(6)
+        for label in steps:
+            if tap_text(adb, label):
+                log(f"Tapped “{label}”")
+                time.sleep(2.5)
+            else:
+                log(f"Couldn't find “{label}” on screen: join the party by hand (or fix {name}.party_steps).")
+                break
+
+
+# ------------------------------------------------------------------ MuMu Player (MuMuManager.exe command line)
+
+MUMU_DIRS = [r"C:\Program Files\Netease\MuMuPlayer\nx_main", r"C:\Program Files\Netease\MuMuPlayer-12.0\shell",
+             r"C:\Program Files\Netease\MuMu Player 12\shell", r"C:\Program Files\Netease\MuMuPlayer\shell"]
+
+
+def find_mumu(configured: str) -> str:
+    for p in [configured, *(os.path.join(d, "MuMuManager.exe") for d in MUMU_DIRS)]:
+        if p and os.path.isfile(p):
+            return p
+    raise RuntimeError("MuMuManager.exe not found: set mumu.path in config.json "
+                       r"(usually C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe).")
+
+
+def mumu(manager: str, *args: str, timeout: float = 60) -> str:
+    r = subprocess.run([manager, *args], capture_output=True, timeout=timeout,
+                       creationflags=subprocess.CREATE_NO_WINDOW if IS_WINDOWS else 0)
+    return (r.stdout or b"").decode("utf-8", "replace") + (r.stderr or b"").decode("utf-8", "replace")
+
+
+def mumu_info(manager: str, index: int) -> dict:
+    """`MuMuManager info -v N` prints JSON: adb_host_ip, adb_port, is_process_started, is_android_started, pid, headless_pid…"""
+    import json
+    out = mumu(manager, "info", "-v", str(index), timeout=20)
+    start, end = out.find("{"), out.rfind("}")
+    try:
+        data = json.loads(out[start:end + 1]) if start >= 0 else {}
+    except ValueError:
+        data = {}
+    if str(index) in data and isinstance(data[str(index)], dict):      # some versions nest by index
+        data = data[str(index)]
+    return data
+
+
+def mumu_pids(info: dict) -> list[int]:
+    pids = []
+    for k in ("headless_pid", "pid"):
+        try:
+            v = int(info.get(k) or 0)
+            if v > 0:
+                pids.append(v)
+        except (TypeError, ValueError):
+            pass
+    return pids
+
+
+def start_mumu(cfg: dict):
+    """Brings up the bot's MuMu instance (mumu.index) with the PlayStation App. Returns a cleanup function, or None."""
+    mm = cfg.get("mumu", {})
+    index = int(mm.get("index", 0))
+    manager = find_mumu(mm.get("path", ""))
+    info = mumu_info(manager, index)
+    started_here = False
+    if not info.get("is_process_started"):
+        log(f"Starting MuMu (instance {index})…")
+        mumu(manager, "control", "-v", str(index), "launch")
+        started_here = True
+
+    log("Waiting for Android…")
+    end = time.time() + int(mm.get("boot_timeout", 150))
+    while time.time() < end:
+        info = mumu_info(manager, index)
+        if info.get("is_android_started") and info.get("adb_port"):
+            break
+        time.sleep(3)
+    else:
+        log("MuMu didn't finish starting. Check that instance mumu.index exists in MuMu Multi-instance.")
+        return None
+
+    serial = f"{info.get('adb_host_ip') or '127.0.0.1'}:{info['adb_port']}"
+    adb_path = cfg["chat"].get("adb_path", "")
+    if not adb_path:
+        here = os.path.dirname(manager)
+        for cand in (os.path.join(here, "adb.exe"), os.path.join(here, "..", "shell", "adb.exe")):
+            if os.path.isfile(cand):
+                adb_path = os.path.abspath(cand)
+                break
+    override(cfg, "chat.serial")
+    override(cfg, "chat.adb_path")
+    cfg["chat"]["serial"], cfg["chat"]["adb_path"] = serial, adb_path      # the PS-chat bridge uses MuMu's ADB this run
+    adb = Adb(adb_path, serial, log)
+    if not wait_for_android(adb, 60):
+        log(f"Couldn't reach MuMu over ADB ({serial}).")
+        return None
+
+    pids = mumu_pids(info)
+    hide = lambda: minimize(mumu_pids(mumu_info(manager, index)) or pids)    # noqa: E731
+    if mm.get("minimize", True):
+        hide()
+    lighten(pids, int(mm.get("cores", 2)), bool(mm.get("low_priority", True)))
+    package = mm.get("package", "com.scee.psxandroid")
+    launched = "error" not in mumu(manager, "control", "-v", str(index), "app", "launch", "-pkg", package, timeout=30).lower()
+    open_ps_app(adb, mm, hide, "mumu", launched=launched)
+
+    def cleanup() -> None:
+        if mm.get("close_on_stop", True) and started_here:
+            log("Closing MuMu…")
+            mumu(manager, "control", "-v", str(index), "shutdown", timeout=30)
+    return cleanup
+
+
+def start_emulator(cfg: dict):
+    return start_mumu(cfg) if str(cfg.get("emulator", "bluestacks")).lower() == "mumu" else start_bluestacks(cfg)
 
 
 def start_bluestacks(cfg: dict):
@@ -236,23 +377,7 @@ def start_bluestacks(cfg: dict):
     if not wait_for_android(adb, int(bs.get("boot_timeout", 150))):
         log("BlueStacks didn't come up over ADB (Settings › Advanced › Android Debug Bridge must be on).")
         return None
-    package = bs.get("package", "com.scee.psxandroid")
-    adb.shell(f"monkey -p {package} -c android.intent.category.LAUNCHER 1")
-    log("PlayStation App opened")
-    if bs.get("minimize", True):
-        time.sleep(2)
-        minimize(player_pids(instance) or pids)
-
-    steps = bs.get("party_steps") or []
-    if steps:
-        time.sleep(6)
-        for label in steps:
-            if tap_text(adb, label):
-                log(f"Tapped “{label}”")
-                time.sleep(2.5)
-            else:
-                log(f"Couldn't find “{label}” on screen: join the party by hand (or fix bluestacks.party_steps).")
-                break
+    open_ps_app(adb, bs, lambda: minimize(player_pids(instance) or pids), "bluestacks")
 
     def cleanup() -> None:
         if bs.get("close_on_stop", True) and started_here:
@@ -271,7 +396,11 @@ def main() -> int:
     if pick_device(cfg) == "iphone":
         use_iphone(cfg)
     else:
-        cleanup = start_bluestacks(cfg)
+        try:
+            cleanup = start_emulator(cfg)
+        except RuntimeError as e:
+            log(str(e))
+            return 1
         if cleanup is None:
             return 1
 
