@@ -65,7 +65,8 @@ Ok 'config.json updated (cloud mode)'
 Push-Location $bot; & $py -c "import sys; sys.path.insert(0, '.'); import bot; bot.write_grim_link(bot.load_config())"; Pop-Location
 
 Write-Host "`nDone." -ForegroundColor Cyan
-Write-Host "  Panel (share with friends): $url/?t=$panel"
+Write-Host "  Your OWNER panel (keep it private, full control): $url/?t=$panel"
+Write-Host "  Friends: add them in the panel > Profiles and send each one their own link."
 Write-Host "  Telegram: add the bot to your group and send  /claim $panel"
-Write-Host "  This PC: run start.bat - it now plays for the cloud bot."
+Write-Host "  This PC: run run.bat (BlueStacks + PlayStation App + bot in one click)."
 Done
