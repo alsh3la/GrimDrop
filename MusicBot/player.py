@@ -162,6 +162,30 @@ def search_many(query: str, count: int = 5) -> list[Track]:
     return tracks
 
 
+def playlist(url: str, limit: int = 100) -> list[Track]:
+    """Every entry of a playlist / mix / SoundCloud set (flat: no per-song lookups), up to `limit`."""
+    if yt_dlp is None:
+        raise PlayerError("yt-dlp isn't installed (pip install yt-dlp).")
+    opts = {"quiet": True, "no_warnings": True, "extract_flat": True, "skip_download": True, "playlistend": limit}
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as e:
+        raise PlayerError(f"Couldn't open the playlist: {str(e).splitlines()[0][:160]}") from e
+    tracks = []
+    for e in (info or {}).get("entries") or []:
+        if not e or not (e.get("id") or e.get("url")):
+            continue
+        u = e.get("url") if str(e.get("url", "")).startswith("http") else f"https://www.youtube.com/watch?v={e['id']}"
+        title = (e.get("title") or "").strip()
+        if title in ("[Deleted video]", "[Private video]"):
+            continue
+        tracks.append(Track(title=title or u, url=u, duration=int(e.get("duration") or 0)))
+    if not tracks:
+        raise PlayerError("That playlist is empty or private.")
+    return tracks[:limit]
+
+
 class Player:
     """Queue + one mpv process at a time. Thread-safe; `on_change` fires after every state change."""
 

@@ -13,7 +13,7 @@ import time
 import uuid
 from typing import Callable, Optional
 
-from player import Player, PlayerError, Track, search_many
+from player import Player, PlayerError, Track, playlist, search_many
 
 try:
     import websocket  # websocket-client
@@ -116,7 +116,8 @@ class CloudAgent:
         elif t == "seek":
             p.seek(float(m.get("seconds", 0)))
         elif t == "search":
-            threading.Thread(target=self._search, args=(m["id"], m.get("q", ""), int(m.get("n", 5))), daemon=True).start()
+            threading.Thread(target=self._search, args=(m["id"], m.get("q", ""), int(m.get("n", 5)), bool(m.get("playlist"))),
+                             daemon=True).start()
         elif t == "announce":
             if self.chat and self.cfg["chat"].get("announce", True):
                 self.chat.reply(m.get("text", ""))
@@ -130,9 +131,10 @@ class CloudAgent:
             if self._chat_waiting.pop(m.get("id"), None) and self.chat and m.get("text"):
                 self.chat.reply(m["text"])
 
-    def _search(self, sid: str, q: str, n: int) -> None:
+    def _search(self, sid: str, q: str, n: int, is_playlist: bool = False) -> None:
         try:
-            tracks = [{"title": t.title, "url": t.url, "duration": t.duration} for t in search_many(q, n)]
+            found = playlist(q, n) if is_playlist else search_many(q, n)
+            tracks = [{"title": t.title, "url": t.url, "duration": t.duration} for t in found]
             self.send({"type": "search_result", "id": sid, "tracks": tracks})
         except PlayerError as e:
             self.send({"type": "search_result", "id": sid, "error": str(e)})
