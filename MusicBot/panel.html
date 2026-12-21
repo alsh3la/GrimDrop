@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d12">
+<title>PS Music Bot</title>
+<style>
+  :root { --bg:#0b0d12; --card:#151922; --line:#232937; --text:#e9edf5; --dim:#8a93a6; --accent:#5b8cff; --danger:#f26d6d; --ok:#34d399; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,system-ui,sans-serif;
+         padding:max(16px,env(safe-area-inset-top)) 16px 40px; }
+  h1 { font-size:13px; letter-spacing:.12em; color:var(--dim); margin:4px 4px 14px; text-transform:uppercase; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; margin-bottom:14px; }
+  .np-title { font-size:18px; font-weight:650; margin:2px 0 4px; word-break:break-word; }
+  .dim { color:var(--dim); font-size:13px; }
+  .bar { height:4px; background:#2a3142; border-radius:4px; margin:12px 0 6px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:var(--accent); transition:width .5s linear; }
+  .row { display:flex; gap:8px; align-items:center; }
+  button { flex:1; border:0; border-radius:14px; padding:13px 0; font-size:15px; font-weight:600; color:var(--text);
+           background:#232a3a; }
+  button:active { opacity:.7; }
+  button.primary { background:var(--accent); }
+  button.danger { background:#3a2026; color:var(--danger); }
+  input[type=search] { flex:1; background:#0f1218; border:1px solid var(--line); color:var(--text); border-radius:14px;
+                       padding:13px 14px; font-size:16px; outline:none; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  ol { margin:0; padding:0; list-style:none; }
+  li { display:flex; gap:10px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
+  li:first-child { border-top:0; }
+  li .n { color:var(--dim); width:22px; text-align:right; font-variant-numeric:tabular-nums; }
+  li .t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  li button { flex:0 0 auto; padding:6px 10px; border-radius:10px; font-size:13px; background:#2a2030; color:var(--danger); }
+  .pill { display:inline-block; padding:3px 9px; border-radius:999px; font-size:12px; background:#1d2433; color:var(--dim); }
+  .pill.on { color:var(--ok); background:#12271f; }
+  .pill.off { color:var(--danger); background:#2a1a1e; }
+  #toast { position:fixed; left:16px; right:16px; bottom:max(16px,env(safe-area-inset-bottom)); background:#1f2636;
+           border:1px solid var(--line); padding:12px 14px; border-radius:14px; opacity:0; transition:opacity .25s; }
+  #toast.show { opacity:1; }
+  .log { font-size:12px; color:var(--dim); white-space:pre-wrap; max-height:180px; overflow:auto; }
+</style>
+</head>
+<body>
+<h1>PS Music Bot</h1>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <span class="dim" id="state">Idle</span>
+    <span class="pill" id="chat">Chat</span>
+  </div>
+  <div class="np-title" id="title">Nothing playing</div>
+  <div class="bar"><i id="progress"></i></div>
+  <div class="row dim" style="justify-content:space-between"><span id="pos">0:00</span><span id="dur"></span></div>
+  <div class="row" style="margin-top:12px">
+    <button onclick="cmd(paused ? 'resume' : 'pause')" id="pp">Pause</button>
+    <button class="primary" onclick="cmd('skip')">Skip</button>
+    <button class="danger" onclick="if(confirm('Stop and clear the queue?')) cmd('stop')">Stop</button>
+  </div>
+  <div class="row" style="margin-top:14px">
+    <span class="dim" style="width:64px">Volume</span>
+    <input type="range" min="0" max="130" id="vol" onchange="cmd('vol ' + this.value)">
+    <span class="dim" id="volv" style="width:34px;text-align:right"></span>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button onclick="cmd('shuffle')">Shuffle</button>
+    <button onclick="cmd('loop')" id="loop">Loop</button>
+  </div>
+</div>
+
+<div class="card">
+  <form class="row" onsubmit="event.preventDefault(); add(false)">
+    <input type="search" id="q" placeholder="Song name or link" autocomplete="off" enterkeyhint="go">
+  </form>
+  <div class="row" style="margin-top:10px">
+    <button class="primary" onclick="add(false)">Add to queue</button>
+    <button onclick="add(true)">Play next</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="dim" style="margin-bottom:6px">Queue</div>
+  <ol id="queue"></ol>
+</div>
+
+<div class="card">
+  <div class="dim" style="margin-bottom:6px">Activity</div>
+  <div class="log" id="log"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const token = new URLSearchParams(location.search).get('t') || '';
+let paused = false, timer;
+const $ = id => document.getElementById(id);
+const fmt = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2,'0')}:${x}` : `${m}:${x}`; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function toast(text) { if (!text) return; const t = $('toast'); t.textContent = text; t.classList.add('show');
+  clearTimeout(timer); timer = setTimeout(() => t.classList.remove('show'), 2600); }
+
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token, 'Content-Type': 'application/json' },
+                                body: body ? JSON.stringify(body) : undefined });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+async function cmd(text) { try { const r = await api('/api/command', { text }); toast(r.reply); refresh(); } catch (e) { toast(e.message); } }
+async function add(next) { const q = $('q').value.trim(); if (!q) return; $('q').value = ''; toast('Searching…');
+  await cmd((next ? 'playnext ' : 'play ') + q); }
+
+async function refresh() {
+  let s; try { s = await api('/api/state'); } catch (e) { $('state').textContent = 'Bot offline'; return; }
+  paused = s.paused;
+  $('pp').textContent = paused ? 'Resume' : 'Pause';
+  $('loop').textContent = s.loop ? 'Loop: on' : 'Loop';
+  $('vol').value = s.volume; $('volv').textContent = s.volume;
+  const c = s.current;
+  $('title').textContent = c ? c.title : 'Nothing playing';
+  $('state').textContent = c ? (paused ? 'Paused' : 'Playing') : 'Idle';
+  $('pos').textContent = fmt(s.position); $('dur').textContent = c && c.duration ? fmt(c.duration) : '';
+  $('progress').style.width = c && c.duration ? Math.min(100, s.position / c.duration * 100) + '%' : '0';
+  const chat = $('chat');
+  chat.className = 'pill ' + (!s.chat.enabled ? '' : s.chat.connected ? 'on' : 'off');
+  chat.textContent = !s.chat.enabled ? 'Chat off' : s.chat.connected ? 'Chat connected' : 'Chat offline';
+  chat.title = s.chat.error || '';
+  $('queue').innerHTML = s.queue.length ? s.queue.map((t, i) =>
+    `<li><span class="n">${i + 1}</span><span class="t">${esc(t.title)}</span><button onclick="cmd('remove ${i + 1}')">✕</button></li>`).join('')
+    : '<li class="dim">Empty. Add a song above or type !play in the group chat.</li>';
+  $('log').textContent = (s.history || []).slice().reverse().join('\n');
+}
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "audio_output": "CABLE-A Input",
+  "volume": 70,
+  "max_queue": 50,
+  "max_minutes": 15,
+  "panel": { "port": 8787, "token": "" },
+  "chat": {
+    "enabled": true,
+    "adb_path": "",
+    "serial": "127.0.0.1:5555",
+    "prefix": "!",
+    "poll_seconds": 2.0,
+    "replies": true,
+    "announce": true,
+    "cooldown_seconds": 2,
+    "input_id": "",
+    "send_id": "",
+    "send_words": ["send", "إرسال", "ارسال"],
+    "ignore_ids": [],
+    "top_margin": 0
+  }
+}
