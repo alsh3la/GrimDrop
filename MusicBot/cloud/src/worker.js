@@ -40,6 +40,7 @@ function defaults() {
   return {
     queue: [], current: null, paused: false, volume: 70, loop: false,
     history: [], allowedChats: [], panels: {}, picks: {}, username: "",
+    profiles: [],                 // [{id, name, token}] — friends' own panel links (/?t=<token>)
     maxQueue: 50, maxMinutes: 15,
   };
 }
@@ -92,26 +93,57 @@ export class Room extends DurableObject {
     }
 
     const token = url.searchParams.get("t") || request.headers.get("X-Token") || "";
-    if (!safeEq(token, this.env.PANEL_TOKEN)) return new Response("Missing or wrong token (?t=...)", { status: 401 });
+    const me = this.actor(token);
+    if (!me) return new Response("Missing or wrong token (?t=...)", { status: 401 });
 
     if (path === "/" || path === "/index.html")
       return new Response(PANEL, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
-    if (path === "/api/state") return json(this.state());
+    if (path === "/api/state") return json({ ...this.state(), me: { name: me.name, role: me.role } });
     if (path === "/api/command" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
       const text = String(body.text || "").trim();
       if (!text) return json({ error: "Empty command" }, 400);
-      const reply = await this.command(text, "panel");
+      const reply = await this.command(text, me.name, me);
       await this.save();
       return json({ reply });
     }
+    if (path.startsWith("/api/profiles")) {
+      if (me.role !== "admin") return json({ error: "Owner only" }, 403);
+      const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+      const name = String(body.name || "").trim().slice(0, 24);
+      if (path === "/api/profiles/add") {
+        if (!name) return json({ error: "Name required" }, 400);
+        if (this.s.profiles.length >= 20) return json({ error: "Too many profiles" }, 400);
+        this.s.profiles.push({ id: rid(), name, token: crypto.randomUUID().replace(/-/g, "").slice(0, 20) });
+      } else if (path === "/api/profiles/rename") {
+        const p = this.s.profiles.find((p) => p.id === body.id);
+        if (!p || !name) return json({ error: "Not found" }, 404);
+        p.name = name;
+      } else if (path === "/api/profiles/delete") {
+        this.s.profiles = this.s.profiles.filter((p) => p.id !== body.id);
+      } else if (path === "/api/profiles/relink") {          // new link (old one stops working)
+        const p = this.s.profiles.find((p) => p.id === body.id);
+        if (p) p.token = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+      }
+      await this.save();
+      return json({ profiles: this.s.profiles.map((p) => ({ ...p, link: `${url.origin}/?t=${p.token}` })) });
+    }
+    if (me.role !== "admin" && path !== "/api/seek") return new Response("Owner only", { status: 403 });
     if (path === "/api/seek" && request.method === "POST") {
+      if (me.role !== "admin") return json({ error: "Owner only" }, 403);
       const body = await request.json().catch(() => ({}));
       this.toAgent({ type: "seek", seconds: Number(body.seconds) || 0 });
       return json({ ok: true });
     }
     if (path === "/setup") return json(await this.setupTelegram(url.origin));
     return new Response("Not found", { status: 404 });
+  }
+
+  /** Owner (PANEL_TOKEN) or one of the profiles. */
+  actor(token) {
+    if (safeEq(token, this.env.PANEL_TOKEN)) return { role: "admin", name: "Owner" };
+    const p = this.s.profiles.find((p) => safeEq(token, p.token));
+    return p ? { role: "user", name: p.name, id: p.id } : null;
   }
 
   state() {
@@ -242,22 +274,35 @@ export class Room extends DurableObject {
 
   // ---------------------------------------------------------------- commands (panel, PS chat, Telegram)
 
-  async command(text, source) {
+  async command(text, source, me = { role: "admin" }) {
     let body = text.trim();
     if (body.startsWith("!") || body.startsWith("/")) body = body.slice(1);
     const sp = body.indexOf(" ");
     const name = (sp < 0 ? body : body.slice(0, sp)).toLowerCase();
     const arg = sp < 0 ? "" : body.slice(sp + 1).trim();
     let reply;
-    try { reply = await this.run(name, arg, source); }
+    try { reply = await this.run(name, arg, source, me); }
     catch (e) { reply = `⚠ ${e.message}`; }
     if (reply !== "") this.log(`${source}: ${text} → ${reply}`);
     await this.refreshPanels();
     return reply;
   }
 
-  async run(name, arg, who) {
+  async run(name, arg, who, me = { role: "admin" }) {
     const s = this.s;
+    // Profiles (friends' links) can add songs (always to the end of the queue), see the queue, remove their own
+    // songs and skip a song they asked for. Everything else is the owner's.
+    if (me.role === "user") {
+      if (name === "playnext" || name === "pn") name = "play";        // friends always queue at the end
+      const allowed = ["play", "p", "add", "skip", "s", "next", "remove", "rm", "np", "now", "queue", "q", "help", "h"];
+      if (!allowed.includes(name)) return "🔒 Only the owner can do that.";
+      if (["skip", "s", "next"].includes(name) && s.current && s.current.requested_by !== me.name)
+        return "🔒 You can only skip your own song.";
+      if (["remove", "rm"].includes(name)) {
+        const t = s.queue[parseInt(arg, 10) - 1];
+        if (t && t.requested_by !== me.name) return "🔒 You can only remove your own songs.";
+      }
+    }
     const offline = this.online() ? "" : "\n🔌 PC offline: the queue is saved and plays when it's back.";
     switch (name) {
       case "play": case "p": case "add": case "playnext": case "pn": {
