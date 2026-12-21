@@ -16,6 +16,7 @@ const HELP =
   "🎵 <b>PS Music Bot</b>\n" +
   "/play &lt;song or link&gt; — pick from 5 results\n" +
   "/p &lt;song&gt; — play the first result\n" +
+  "/playlist &lt;link&gt; — a whole YouTube / Spotify / SoundCloud playlist or album\n" +
   "/skip · /voteskip · /pause · /resume · /stop\n" +
   "/queue · /np · /vol &lt;0-130&gt; · /remove &lt;#&gt;\n" +
   "/shuffle · /loop · /panel · /announce on|off\n" +
@@ -380,15 +381,15 @@ export class Room extends DurableObject {
     return pos;
   }
 
-  async search(q, n = 5) {
-    q = (await this.musicLink(q.trim())) || q.trim();
+  async search(q, n = 5, playlist = false) {
+    q = playlist ? q.trim() : (await this.musicLink(q.trim())) || q.trim();
     if (this.online()) {
       const id = rid();
       const result = new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { this.pending.delete(id); reject(new Error("The PC didn't answer the search.")); }, 20000);
+        const timer = setTimeout(() => { this.pending.delete(id); reject(new Error("The PC didn't answer the search.")); }, playlist ? 60000 : 20000);
         this.pending.set(id, { resolve, reject, timer });
       });
-      this.toAgent({ type: "search", id, q, n });
+      this.toAgent({ type: "search", id, q, n, playlist });
       return result;
     }
     if (/^https?:\/\//.test(q)) return [{ title: q, url: q, duration: 0 }];
@@ -396,6 +397,73 @@ export class Room extends DurableObject {
       try { return await this.youtube(q, n); } catch (e) { console.log("api search", e.message); }
     }
     return this.youtubeWeb(q, n);
+  }
+
+  // ---------------------------------------------------------------- playlists
+
+  /** "list" (a whole playlist / album / set), "part" (a song link that sits in a playlist), or "". */
+  playlistKind(q) {
+    if (/open\.spotify\.com\/(?:intl-\w+\/)?(playlist|album)\//.test(q)) return "list";
+    if (/soundcloud\.com\/[^\s/]+\/sets\//.test(q)) return "list";
+    if (/(youtube\.com|youtu\.be)\/\S*[?&]list=/.test(q)) return /[?&]v=|youtu\.be\/[\w-]{11}/.test(q) ? "part" : "list";
+    if (/youtube\.com\/playlist/.test(q)) return "list";
+    return "";
+  }
+
+  async playlistTracks(url, n = 100) {
+    url = (url.match(/https?:\/\/\S+/) || [url])[0];
+    if (/open\.spotify\.com/.test(url)) return this.spotifyList(url, n);
+    if (this.online()) return this.search(url, n, true);
+    const list = (url.match(/[?&]list=([\w-]+)/) || [])[1];
+    if (!list) throw new Error("Turn the PC on to open that playlist.");
+    return this.youtubeList(list, n);
+  }
+
+  /** Spotify playlist/album: names from the public embed page; each song is found on YouTube when it plays. */
+  async spotifyList(url, n) {
+    const m = url.match(/open\.spotify\.com\/(?:intl-\w+\/)?(playlist|album)\/(\w+)/);
+    const r = await fetch(`https://open.spotify.com/embed/${m[1]}/${m[2]}`, { headers: { "user-agent": "Mozilla/5.0", "accept-language": "en" } });
+    const html = await r.text();
+    const raw = (html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/) || [])[1];
+    if (!raw) throw new Error("Couldn't read that Spotify list (is it private?).");
+    let list = null;
+    const walk = (o) => {
+      if (list || !o || typeof o !== "object") return;
+      if (Array.isArray(o.trackList)) { list = o.trackList; return; }
+      for (const k in o) walk(o[k]);
+    };
+    walk(JSON.parse(raw));
+    if (!list?.length) throw new Error("That Spotify list is empty or private.");
+    return list.slice(0, n).map((t) => {
+      const artist = String(t.subtitle || "").split(",")[0].trim();
+      const title = `${t.title}${artist ? ` – ${artist}` : ""}`;
+      return { title, url: `ytdl://ytsearch1:${t.title} ${artist}`.trim(), duration: Math.round((t.duration || 0) / 1000) };
+    });
+  }
+
+  /** YouTube playlist without the PC: the web "browse" endpoint (first ~100 songs, no key). */
+  async youtubeList(listId, n) {
+    const r = await fetch("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false", {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0", "accept-language": "en" },
+      body: JSON.stringify({ context: { client: { clientName: "WEB", clientVersion: "2.20250101.00.00", hl: "en", gl: "US" } }, browseId: `VL${listId}` }),
+    });
+    if (!r.ok) throw new Error(`YouTube ${r.status}`);
+    const data = await r.json();
+    const out = [];
+    const walk = (o) => {
+      if (!o || typeof o !== "object" || out.length >= n) return;
+      const v = o.playlistVideoRenderer;
+      if (v?.videoId) {
+        out.push({ title: v.title?.runs?.map((x) => x.text).join("") || v.title?.simpleText || v.videoId,
+          url: `https://www.youtube.com/watch?v=${v.videoId}`, duration: parseInt(v.lengthSeconds, 10) || 0 });
+        return;
+      }
+      for (const k in o) walk(o[k]);
+    };
+    walk(data);
+    if (!out.length) throw new Error("That playlist is empty or private.");
+    return out;
   }
 
   /** Spotify / Apple Music link → "Song Artist", so YouTube can find it (yt-dlp can't play those links). */
@@ -543,7 +611,7 @@ export class Room extends DurableObject {
     // songs and skip a song they asked for. Everything else is the owner's.
     if (me.role === "user") {
       if (name === "playnext" || name === "pn") name = "play";        // friends always queue at the end
-      const allowed = ["fav", "unfav", "favs", "myfav", "top", "history", "hist", "lists",
+      const allowed = ["playlist", "pl", "fav", "unfav", "favs", "myfav", "top", "history", "hist", "lists",
         "play", "p", "add", "skip", "s", "next", "voteskip", "vs", "remove", "rm", "np", "now", "queue", "q", "help", "h", "request", "start", "wake"];
       if (!allowed.includes(name)) return "🔒 Only the owner can do that.";
       if (["remove", "rm"].includes(name)) {
@@ -581,8 +649,21 @@ export class Room extends DurableObject {
         if (!this.toAgent({ type: "stop", id: t.id })) { s.current = null; await this.next(); }
         return `⏭ Skipped ${t.title}`;
       }
+      case "playlist": case "pl": {
+        if (!arg) return "📃 Usage: /playlist <YouTube, Spotify or SoundCloud playlist link>";
+        const requester = me.name && me.role !== "admin" ? me.name : who.replace(/^telegram:/, "");
+        const wait = this.limitCheck(requester, me);
+        if (wait) return wait;
+        const limitMin = s.maxMinutes * 60;
+        const tracks = (await this.playlistTracks(arg, 100)).filter((t) => !(limitMin && t.duration > limitMin));
+        if (!tracks.length) return "📃 Nothing playable in that playlist.";
+        const n = await this.addMany(tracks, requester, me);
+        if (!n) return `🚦 ${requester}, your queue spots are full.`;
+        return `📃 Added ${n} of ${tracks.length} songs${n < tracks.length ? (me.role === "admin" ? " (queue full)" : " (limit per person)") : ""}.${offline}`;
+      }
       case "play": case "p": case "add": case "playnext": case "pn": {
         if (!arg) return "♪ Usage: !play <song or link>";
+        if (this.playlistKind(arg) === "list") return this.run("playlist", arg, who, me);
         const requester = me.name && me.role !== "admin" ? me.name : who.replace(/^telegram:/, "");
         const wait = this.limitCheck(requester, me);
         if (wait) return wait;
@@ -590,8 +671,9 @@ export class Room extends DurableObject {
         track.requested_by = requester;
         const pos = await this.add(track, name === "playnext" || name === "pn");
         s.lastAdd[requester] = Date.now();
-        if (pos === 0 && this.online() && this.s.announce) return "";   // the announcement says it
-        return (pos === 0 ? `▶ Playing: ${label(track)}` : `♪ Added #${pos}: ${label(track)}`) + offline;
+        const hint = this.playlistKind(arg) === "part" ? "\n📃 That link is in a playlist: /playlist <link> adds all of it." : "";
+        if (pos === 0 && this.online() && this.s.announce && !hint) return "";   // the announcement says it
+        return (pos === 0 ? `▶ Playing: ${label(track)}` : `♪ Added #${pos}: ${label(track)}`) + offline + hint;
       }
       case "skip": case "s": case "next": {
         const t = s.current;
@@ -738,7 +820,7 @@ export class Room extends DurableObject {
   async askSong(chatId, waitKey, cmd, replyTo) {
     const now = Date.now();
     for (const [k, w] of Object.entries(this.s.awaiting)) if (now - w.at > 5 * 60 * 1000) delete this.s.awaiting[k];
-    this.s.awaiting[waitKey] = { cmd: { pn: "playnext", add: "p" }[cmd] || cmd, at: now };
+    this.s.awaiting[waitKey] = { cmd: { pn: "playnext", add: "p", pl: "playlist" }[cmd] || cmd, at: now };
     await this.save();
     const prompt = await this.tg("sendMessage", {
       chat_id: chatId, text: "🎵 Send the song name or a link:", parse_mode: "HTML",
@@ -774,7 +856,7 @@ export class Room extends DurableObject {
       allowed_updates: ["message", "callback_query"], drop_pending_updates: true,
     });
     await this.tg("setMyCommands", { commands: [
-      { command: "play", description: "Search and pick a song" }, { command: "p", description: "Play the first result" },
+      { command: "play", description: "Search and pick a song" }, { command: "p", description: "Play the first result" }, { command: "playlist", description: "Add a whole playlist (link)" },
       { command: "skip", description: "Next song" }, { command: "voteskip", description: "Vote to skip" },
       { command: "radio", description: "Related songs when the queue ends (owner)" },
       { command: "fav", description: "Save this song to your favourites" }, { command: "myfav", description: "Queue your favourites" },
@@ -888,15 +970,15 @@ export class Room extends DurableObject {
         ? "🔔 A message for every new song is on. /announce off to stop it."
         : "🔕 No message for every song (also in the PlayStation chat). Use /np or /panel to see what's playing; /announce on to turn the messages back on.", m.message_id).then(async (r) => { await this.save(); await this.ensureAlarm(); return r; });
     }
-    if (!arg && ["play", "p", "playnext", "pn", "add"].includes(cmd)) return this.askSong(chatId, waitKey, cmd, m.message_id);
-    if (cmd === "play") {
+    if (!arg && ["play", "p", "playnext", "pn", "add", "playlist", "pl"].includes(cmd)) return this.askSong(chatId, waitKey, cmd, m.message_id);
+    if (cmd === "play" && this.playlistKind(arg) !== "list") {
       const wait = this.limitCheck(who, me);
       const r = wait ? await this.reply(chatId, esc(wait), m.message_id) : await this.pick(chatId, arg, m.message_id, who, me);
       await this.save(); await this.ensureAlarm();
       return r;
     }
 
-    const map = { p: "play", playnext: "playnext", skip: "skip", next: "skip", pause: this.s.paused ? "resume" : "pause",
+    const map = { play: "play", playlist: "playlist", pl: "playlist", p: "play", playnext: "playnext", skip: "skip", next: "skip", pause: this.s.paused ? "resume" : "pause",
       resume: "resume", stop: "stop", queue: "queue", q: "queue", np: "np", vol: "vol", volume: "vol",
       remove: "remove", shuffle: "shuffle", loop: "loop", clear: "clear", request: "request", wake: "request",
       voteskip: "voteskip", vs: "voteskip", radio: "radio",
