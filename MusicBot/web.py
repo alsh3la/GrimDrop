@@ -54,6 +54,9 @@ def serve(bot, port: int, token: str, log: Callable[[str], None]) -> None:
                 state["chat"] = {"enabled": chat is not None,
                                  "connected": bool(chat and chat.connected),
                                  "error": chat.last_error if chat else ""}
+                tg = getattr(bot, "telegram", None)
+                state["telegram"] = {"enabled": tg is not None, "connected": bool(tg and tg.connected),
+                                     "username": tg.username if tg else "", "error": tg.last_error if tg else ""}
                 state["history"] = bot.history[-15:]
                 return self._json(200, state)
             self._send(404, b"Not found", "text/plain")

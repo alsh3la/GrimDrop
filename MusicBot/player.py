@@ -139,6 +139,29 @@ def search(query: str, requested_by: str = "") -> Track:
                  duration=int(info.get("duration") or 0), requested_by=requested_by)
 
 
+def search_many(query: str, count: int = 5) -> list[Track]:
+    """Top `count` YouTube results (title, link, duration) for a picker. A link returns just that track."""
+    if query.startswith(("http://", "https://")):
+        return [search(query)]
+    if yt_dlp is None:
+        raise PlayerError("yt-dlp isn't installed (pip install yt-dlp).")
+    opts = {"quiet": True, "no_warnings": True, "extract_flat": True, "skip_download": True}
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"ytsearch{count}:{query}", download=False)
+    except Exception as e:
+        raise PlayerError(f"Search failed: {str(e).splitlines()[0][:160]}") from e
+    tracks = []
+    for e in (info or {}).get("entries") or []:
+        if not e or not e.get("id"):
+            continue
+        url = e.get("url") if str(e.get("url", "")).startswith("http") else f"https://www.youtube.com/watch?v={e['id']}"
+        tracks.append(Track(title=(e.get("title") or query).strip(), url=url, duration=int(e.get("duration") or 0)))
+    if not tracks:
+        raise PlayerError(f"Nothing found for “{query}”.")
+    return tracks
+
+
 class Player:
     """Queue + one mpv process at a time. Thread-safe; `on_change` fires after every state change."""
 

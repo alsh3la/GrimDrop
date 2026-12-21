@@ -3,7 +3,10 @@
   "volume": 70,
   "max_queue": 50,
   "max_minutes": 15,
-  "panel": { "port": 8787, "token": "" },
+  "panel": {
+    "port": 8787,
+    "token": ""
+  },
   "chat": {
     "enabled": true,
     "adb_path": "",
@@ -15,8 +18,17 @@
     "cooldown_seconds": 2,
     "input_id": "",
     "send_id": "",
-    "send_words": ["send", "إرسال", "ارسال"],
+    "send_words": [
+      "send",
+      "إرسال",
+      "ارسال"
+    ],
     "ignore_ids": [],
     "top_margin": 0
+  },
+  "telegram": {
+    "token": "",
+    "allowed_chats": [],
+    "announce": true
   }
 }
