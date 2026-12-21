@@ -2,3 +2,4 @@ config.json
 psbot-screen.xml
 tools/
 __pycache__/
+python_path.txt

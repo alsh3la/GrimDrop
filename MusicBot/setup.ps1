@@ -8,16 +8,34 @@ function Ok($t)   { Write-Host "  OK  $t" -ForegroundColor Green }
 function Warn($t) { Write-Host "  !!  $t" -ForegroundColor Yellow }
 
 Step 'Python'
-function Find-Python { $c = Get-Command py -ErrorAction SilentlyContinue; if (-not $c) { $c = Get-Command python -ErrorAction SilentlyContinue }; $c }
-$py = Find-Python
-if (-not $py) {
-    winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements
-    $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
-    $py = Find-Python
+# A real python.exe: the "python" command can be the Microsoft Store shortcut (WindowsApps), which only opens the Store.
+function Test-Python($exe) {
+    if (-not $exe -or $exe -like '*\WindowsApps\*' -or -not (Test-Path $exe)) { return $false }
+    try { $v = & $exe -c "import sys; print(sys.version_info[0])" 2>$null; return ($v -eq '3') } catch { return $false }
 }
-if (-not $py) { Warn 'Python not found. Install it from python.org, then run setup again.'; exit }
-$pyExe = $py.Source
-Ok (& $pyExe --version)
+function Find-Python {
+    $launcher = Get-Command py -ErrorAction SilentlyContinue
+    if ($launcher) {
+        try { $p = & $launcher.Source -3 -c "import sys; print(sys.executable)" 2>$null; if (Test-Python $p) { return $p } } catch { }
+    }
+    foreach ($c in (Get-Command python, python3 -All -ErrorAction SilentlyContinue)) { if (Test-Python $c.Source) { return $c.Source } }
+    $roots = @("$env:LOCALAPPDATA\Programs\Python", "$env:ProgramFiles", "${env:ProgramFiles(x86)}", 'C:\')
+    foreach ($r in $roots) {
+        $hit = Get-ChildItem -Path $r -Filter 'Python3*' -Directory -ErrorAction SilentlyContinue |
+               Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' } |
+               Where-Object { Test-Python $_ } | Select-Object -First 1
+        if ($hit) { return $hit }
+    }
+    return $null
+}
+$pyExe = Find-Python
+if (-not $pyExe) {
+    winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements
+    $pyExe = Find-Python
+}
+if (-not $pyExe) { Warn 'Python not found. Install it from python.org (tick "Add python.exe to PATH"), then run setup again.'; Read-Host 'Enter to close'; Read-Host 'Enter to close'; exit }
+Set-Content -Path 'python_path.txt' -Value $pyExe -Encoding ASCII     # start.bat uses this exact python
+Ok "$(& $pyExe --version)  ($pyExe)"
 
 Step 'yt-dlp'
 & $pyExe -m pip install --upgrade --quiet pip yt-dlp
@@ -45,12 +63,12 @@ else { Warn "$($cfg.audio_output) not found. Install VB-CABLE A+B from vb-audio.
 Step 'BlueStacks (bot instance)'
 $adb = @($cfg.chat.adb_path, 'C:\Program Files\BlueStacks_nxt\HD-Adb.exe', 'C:\Program Files\BlueStacks\HD-Adb.exe') |
        Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if (-not $adb) { Warn 'HD-Adb.exe not found: set chat.adb_path in config.json.'; exit }
+if (-not $adb) { Warn 'HD-Adb.exe not found: set chat.adb_path in config.json.'; Read-Host 'Enter to close'; exit }
 $serial = $cfg.chat.serial
 Write-Host "  BlueStacks › Settings › Advanced › Android Debug Bridge must be ON in the bot instance (it shows the port)."
 & $adb connect $serial | Out-Host
 $state = (& $adb -s $serial get-state 2>$null)
-if ($state -ne 'device') { Warn "Can't reach $serial. Check the ADB port in the bot instance and set chat.serial."; exit }
+if ($state -ne 'device') { Warn "Can't reach $serial. Check the ADB port in the bot instance and set chat.serial."; Read-Host 'Enter to close'; exit }
 Ok "Connected to $serial"
 
 $ime = & $adb -s $serial shell ime list -s
@@ -66,3 +84,4 @@ if ($ime -notmatch 'com.android.adbkeyboard') {
 Ok 'ADBKeyBoard ready (Arabic replies)'
 
 Write-Host "`nDone. Next: in the bot instance set Settings › Devices › Microphone = CABLE-A Output, open the group chat, then run start.bat" -ForegroundColor Cyan
+Read-Host "`nEnter to close"
