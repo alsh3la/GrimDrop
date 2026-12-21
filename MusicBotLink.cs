@@ -239,6 +239,10 @@ public sealed class MusicBotLink : IDisposable
             if (_log.Count > 300) _log.RemoveRange(0, _log.Count - 300);
         }
         _ui.TryEnqueue(() => Changed?.Invoke());
+        // launcher.py's mic check: a wrong emulator microphone echoes the party, so say it loudly
+        var i = line.IndexOf("MIC CHECK:", StringComparison.Ordinal);
+        if (i >= 0)
+            _ui.TryEnqueue(() => Notice?.Invoke("Music bot: check the microphone", line[(i + 10)..].Trim(), OpenFolder));
     }
 
     // ---- page actions --------------------------------------------------------------------------------------
