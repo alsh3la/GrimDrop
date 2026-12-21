@@ -169,7 +169,7 @@ async function refresh() {
     const mine = me.role !== 'user' || t.requested_by === me.name;
     const who = t.requested_by ? `<div class="dim" style="font-size:12px">${esc(t.requested_by)}</div>` : '';
     return `<li${mine && me.role === 'user' ? ' style="background:#16203a;border-radius:10px;padding-left:6px"' : ''}><span class="n">${i + 1}</span>` +
-      `<span class="t">${esc(t.title)}${who}</span>${mine ? `<button onclick="cmd('remove ${i + 1}')">✕</button>` : ''}</li>`;
+      `<span class="t">${esc(t.title)}${who}</span>${mine ? `<button title="Play now" onclick="cmd('jump ${i + 1}')">▶</button><button onclick="cmd('remove ${i + 1}')">✕</button>` : ''}</li>`;
   }).join('')
     : '<li class="dim">Empty. Add a song above or type !play in the group chat.</li>';
   $('log').textContent = (s.history || []).slice().reverse().join('\n');

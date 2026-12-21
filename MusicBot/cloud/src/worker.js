@@ -18,7 +18,7 @@ const HELP =
   "/p &lt;song&gt; — play the first result\n" +
   "/playlist &lt;link&gt; — a whole YouTube / Spotify / SoundCloud playlist or album\n" +
   "/skip · /voteskip · /pause · /resume · /stop\n" +
-  "/queue · /np · /vol &lt;0-130&gt; · /remove &lt;#&gt;\n" +
+  "/queue · /np · /vol &lt;0-130&gt; · /remove &lt;#&gt; · /jump &lt;# or name&gt;\n" +
   "/shuffle · /loop · /panel · /announce on|off\n" +
   "⭐ /fav [song] · /favs · /myfav · /unfav &lt;#&gt; · 🏆 /top · 🕘 /history\n" +
   "💾 Owner: /save &lt;name&gt; · /load &lt;name&gt; · /lists · /dellist &lt;name&gt;\n" +
@@ -611,7 +611,7 @@ export class Room extends DurableObject {
     // songs and skip a song they asked for. Everything else is the owner's.
     if (me.role === "user") {
       if (name === "playnext" || name === "pn") name = "play";        // friends always queue at the end
-      const allowed = ["playlist", "pl", "fav", "unfav", "favs", "myfav", "top", "history", "hist", "lists",
+      const allowed = ["jump", "playnow", "j", "playlist", "pl", "fav", "unfav", "favs", "myfav", "top", "history", "hist", "lists",
         "play", "p", "add", "skip", "s", "next", "voteskip", "vs", "remove", "rm", "np", "now", "queue", "q", "help", "h", "request", "start", "wake"];
       if (!allowed.includes(name)) return "🔒 Only the owner can do that.";
       if (["remove", "rm"].includes(name)) {
@@ -648,6 +648,27 @@ export class Room extends DurableObject {
         s.votes = { id: "", voters: [] };
         if (!this.toAgent({ type: "stop", id: t.id })) { s.current = null; await this.next(); }
         return `⏭ Skipped ${t.title}`;
+      }
+      case "jump": case "playnow": case "j": {
+        if (!s.queue.length) return "♪ The queue is empty.";
+        const num = parseInt(arg, 10);
+        let i = num >= 1 && num <= s.queue.length ? num - 1 : -1;
+        if (i < 0 && arg) {
+          const words = arg.toLowerCase().split(/\s+/).filter(Boolean);
+          i = s.queue.findIndex((t) => words.every((w) => t.title.toLowerCase().includes(w)));
+        }
+        if (i < 0) return `♪ Not in the queue: ${arg || "(give a number or part of the name)"}`;
+        const t = s.queue[i];
+        if (me.role !== "admin") {
+          if (!mine(t)) return "🔒 You can only jump to your own song.";
+          if (s.current && !mine(s.current) && !s.current.radio) return "🔒 Someone else's song is playing: wait for it, or /voteskip.";
+        }
+        s.queue.splice(i, 1);
+        s.queue.unshift(t);
+        s.votes = { id: "", voters: [] };
+        if (s.current) { if (!this.toAgent({ type: "stop", id: s.current.id })) { s.current = null; await this.next(); } }
+        else if (this.online()) await this.next();
+        return `⏩ Playing now: ${t.title}`;
       }
       case "playlist": case "pl": {
         if (!arg) return "📃 Usage: /playlist <YouTube, Spotify or SoundCloud playlist link>";
@@ -862,7 +883,7 @@ export class Room extends DurableObject {
       { command: "fav", description: "Save this song to your favourites" }, { command: "myfav", description: "Queue your favourites" },
       { command: "favs", description: "Your favourites" }, { command: "history", description: "Last played, tap to replay" },
       { command: "top", description: "Most played and top requesters" }, { command: "load", description: "Play a saved playlist (owner)" }, { command: "pause", description: "Pause / resume" },
-      { command: "stop", description: "Stop and clear the queue" }, { command: "queue", description: "Show the queue" },
+      { command: "stop", description: "Stop and clear the queue" }, { command: "queue", description: "Show the queue (tap to play now)" }, { command: "jump", description: "Play a queued song now: /jump 5" },
       { command: "np", description: "Now playing" }, { command: "announce", description: "Song messages on/off" }, { command: "vol", description: "Volume 0-130" },
       { command: "panel", description: "Control buttons" }, { command: "request", description: "Ask the owner to start the bot" },
       { command: "help", description: "All commands" },
@@ -983,7 +1004,14 @@ export class Room extends DurableObject {
       remove: "remove", shuffle: "shuffle", loop: "loop", clear: "clear", request: "request", wake: "request",
       voteskip: "voteskip", vs: "voteskip", radio: "radio",
       fav: "fav", unfav: "unfav", favs: "favs", myfav: "myfav", save: "save", load: "load", lists: "lists", dellist: "dellist",
-      top: "top" };
+      top: "top", jump: "jump", playnow: "jump", j: "jump" };
+    if ((cmd === "queue" || cmd === "q") && !arg && this.s.queue.length) {
+      const q = this.s.queue.slice(0, 10);
+      const r = await this.reply(chatId, `♪ <b>Queue</b> (${this.s.queue.length}) · tap to play it now`, m.message_id,
+        q.map((t, i) => [{ text: `▶ ${i + 1}. ${t.title.slice(0, 45)}${t.requested_by ? ` · ${t.requested_by}` : ""}`.slice(0, 64), callback_data: `jump:${t.id}` }]));
+      await this.save(); await this.ensureAlarm();
+      return r;
+    }
     if (cmd === "history" || cmd === "hist") {
       const list = this.s.played.slice(-10).reverse();
       const r = list.length
@@ -1055,6 +1083,9 @@ export class Room extends DurableObject {
         } catch (e) { text = `⚠ ${esc(e.message)}`; }
         await this.edit(chatId, msg.message_id, text);
       }
+    } else if (data.startsWith("jump:")) {
+      const i = this.s.queue.findIndex((t) => t.id === data.slice(5));
+      toast = i < 0 ? "⌛ Already played or removed." : await this.command(`jump ${i + 1}`, `telegram:${who}`, me);
     } else if (data.startsWith("hist:")) {
       const t = this.s.played.find((x) => String(x.at) === data.slice(5));
       if (!t) toast = "⌛ Not in the history any more.";
