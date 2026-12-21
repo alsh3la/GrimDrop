@@ -38,7 +38,7 @@ Set-Content -Path 'python_path.txt' -Value $pyExe -Encoding ASCII     # start.ba
 Ok "$(& $pyExe --version)  ($pyExe)"
 
 Step 'yt-dlp'
-& $pyExe -m pip install --upgrade --quiet pip yt-dlp
+& $pyExe -m pip install --upgrade --quiet pip yt-dlp websocket-client
 Ok "yt-dlp $(& $pyExe -m yt_dlp --version)"
 
 Step 'mpv'

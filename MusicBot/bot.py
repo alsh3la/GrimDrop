@@ -35,6 +35,7 @@ DEFAULTS = {
     "audio_filter": None,
     "panel": {"port": 8787, "token": ""},
     "telegram": {"token": "", "allowed_chats": [], "announce": True},
+    "cloud": {"url": "", "agent_key": ""},      # set by cloud\\deploy.bat: the Worker runs the bot, this PC plays
     "chat": {
         "enabled": True,
         "adb_path": "",
@@ -266,6 +267,16 @@ def main(argv: Optional[list[str]] = None) -> int:
             if n.text or n.desc or "EditText" in n.cls:
                 print(f"  y={n.y1:4d} {n.cls.split('.')[-1]:14s} id={n.rid.split('/')[-1]:24s} "
                       f"{'[click] ' if n.clickable else ''}{(n.text or n.desc)[:60]}")
+        return 0
+
+    if cfg.get("cloud", {}).get("url") and not args.play:
+        from agent import CloudAgent
+        try:
+            agent = CloudAgent(cfg, log)
+        except (PlayerError, RuntimeError) as e:
+            print(f"✖ {e}")
+            return 1
+        agent.run()
         return 0
 
     try:

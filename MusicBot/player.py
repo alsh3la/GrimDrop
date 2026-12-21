@@ -167,7 +167,8 @@ class Player:
 
     def __init__(self, device: str, mpv_path: str = "", volume: int = 70, audio_filter: str = DEFAULT_FILTER,
                  max_queue: int = 50, on_change: Optional[Callable[[], None]] = None,
-                 on_track: Optional[Callable[[Track], None]] = None, log: Callable[[str], None] = print):
+                 on_track: Optional[Callable[[Track], None]] = None, log: Callable[[str], None] = print,
+                 on_finish: Optional[Callable[[Track, bool], None]] = None):
         self.mpv = find_mpv(mpv_path)
         self.device_name = device
         self.device = resolve_device(self.mpv, device)
@@ -176,6 +177,7 @@ class Player:
         self.max_queue = max_queue
         self.on_change = on_change or (lambda: None)
         self.on_track = on_track or (lambda t: None)
+        self.on_finish = on_finish or (lambda t, skipped: None)   # (track, skipped/stopped)
         self.log = log
 
         self.queue: list[Track] = []
@@ -314,6 +316,10 @@ class Player:
             except Exception as e:  # never let the chat reply stop the music
                 self.log(f"announce failed: {e}")
             code = self._play(track)
+            try:
+                self.on_finish(track, self._skip.is_set())
+            except Exception as e:
+                self.log(f"finish hook failed: {e}")
             if code not in (0, None) and not self._skip.is_set():
                 self.log(f"mpv exited with {code} for {track.title}")
                 time.sleep(1)

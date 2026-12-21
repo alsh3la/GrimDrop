@@ -15,6 +15,7 @@ mpv (yt-dlp) ─► CABLE-A Input ═ CABLE-A Output ─► BlueStacks bot insta
 | `player.py` | Queue, yt-dlp search, one mpv per track into the bot's cable, controlled over mpv's JSON IPC pipe. Loudness normalising + limiter for voice chat |
 | `chat.py` | `uiautomator dump` of the open chat every 2 s, new `!` commands found by overlap with the last screen, replies via ADBKeyBoard (`ADB_INPUT_B64`) |
 | `telegram_bot.py` | Telegram front-end (long polling, standard library only): /play shows 5 results as buttons, /panel keeps a message with ⏯ ⏭ ⏹ 🔉 🔊 🔀 updated, only groups claimed with `/claim <panel token>` |
+| `agent.py` + `cloud/` | Cloud mode: Worker (`cloud/src/worker.js`) is the brain, `agent.py` plays on the PC |
 | `web.py` + `panel.html` | Control panel and JSON API (token) |
 | `bot.py` | Commands shared by chat and panel, start-up, `--devices` / `--play` / `--dump` |
 | `setup.ps1` | Python, yt-dlp, mpv (winget), config, cable check, ADBKeyBoard into the bot instance |
@@ -28,3 +29,9 @@ If the chat isn't read correctly, run `start.bat --dump` and set `chat.input_id`
 
 Telegram: create a bot with @BotFather, run `start.bat --telegram <bot token>`, start the bot, add it to your group
 and send `/claim <panel token>` there (the message is deleted right away).
+
+## Cloud mode (Cloudflare)
+`cloud\deploy.bat` puts the bot's brain on a Cloudflare Worker + Durable Object (free plan): queue, Telegram (webhook),
+and the web panel at `https://psbot.<you>.workers.dev/?t=<token>`. The bot answers and keeps the queue even when the
+PC is off; the PC (`start.bat`, now `agent.py`) connects over a WebSocket and only plays audio, searches with yt-dlp and
+relays the PS group chat. With a YouTube Data API key the bot can also search while the PC is off.
