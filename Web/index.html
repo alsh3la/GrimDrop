@@ -54,6 +54,10 @@
           <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 8.2v7.6M18 10.2c0 4-6 3-10.6 6.4"/></svg>
           <span>Git</span>
         </button>
+        <button class="nav-item" data-page="music">
+          <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+          <span>Music Bot</span>
+        </button>
         <button class="nav-item" data-page="settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
           <span>Settings</span>
@@ -646,6 +650,111 @@
             </div>
             <input type="checkbox" class="switch" id="git-auto">
           </label>
+        </div>
+      </section>
+
+      <!-- Music Bot (MusicBotLink.cs) -->
+      <section class="page hidden" id="page-music">
+        <header class="page-head">
+          <h1>Music Bot</h1>
+          <p>The PlayStation party music bot: BlueStacks, the PlayStation App and the player start together and run hidden. Friends add songs from Telegram or their own links.</p>
+        </header>
+
+        <div class="card hidden" id="mb-setup">
+          <div class="row">
+            <div>
+              <div class="row-title">Not set up yet</div>
+              <div class="row-sub" id="mb-setup-text">In the Drop folder run MusicBot\setup.bat, then MusicBot\cloud\deploy.bat.</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="mb-main">
+          <div class="card boost-hero">
+            <div class="boost-ram">
+              <div class="boost-ram-head"><span class="row-title" id="mb-status"><span class="dot" id="mb-dot"></span> Off</span><span class="mono" id="mb-pos"></span></div>
+              <div class="row-sub" id="mb-now">Nothing playing</div>
+              <div class="bar big"><i id="mb-bar"></i></div>
+              <div class="row-sub" id="mb-requests"></div>
+            </div>
+            <div class="boost-actions">
+              <button class="btn primary" id="mb-start">
+                <svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></svg><span>Start bot</span>
+              </button>
+              <button class="btn danger hidden" id="mb-stop">
+                <svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 7.5a8 8 0 1 0 11.4 0"/></svg><span>Turn off</span>
+              </button>
+            </div>
+          </div>
+          <div id="mb-error" class="boost-result hidden"><span id="mb-error-text"></span></div>
+
+          <div class="section-label">Player</div>
+          <div class="card">
+            <div class="row">
+              <div class="btn-row">
+                <button class="btn small" data-mb="pause" id="mb-pp">Pause</button>
+                <button class="btn small" data-mb="skip">Skip</button>
+                <button class="btn small" data-mb="shuffle">Shuffle</button>
+                <button class="btn small" data-mb="loop" id="mb-loop">Loop</button>
+                <button class="btn small danger" data-mb="stop">Stop &amp; clear</button>
+              </div>
+              <div class="btn-row">
+                <button class="btn small" data-mb="vol -10">−</button>
+                <span class="mono" id="mb-vol">70</span>
+                <button class="btn small" data-mb="vol +10">+</button>
+              </div>
+            </div>
+            <div class="row">
+              <input class="search" id="mb-q" placeholder="Song name or link" spellcheck="false" style="flex:1">
+              <div class="btn-row">
+                <button class="btn small primary" id="mb-add">Add</button>
+                <button class="btn small" id="mb-next">Play next</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-label">Queue</div>
+          <div class="card list" id="mb-queue"></div>
+
+          <div class="section-label">Profiles</div>
+          <div class="card">
+            <div class="list" id="mb-profiles"></div>
+            <div class="row">
+              <input class="search" id="mb-pname" placeholder="Friend's name" maxlength="24" spellcheck="false" style="flex:1">
+              <button class="btn small primary" id="mb-padd">Add friend</button>
+            </div>
+          </div>
+
+          <div class="section-label">Options</div>
+          <div class="card">
+            <label class="row switch-row">
+              <div>
+                <div class="row-title">Start by itself when a friend asks</div>
+                <div class="row-sub">Otherwise Grim shows a notification and you click it. "Start the bot" in Telegram always starts it.</div>
+              </div>
+              <input type="checkbox" class="switch" id="mb-auto">
+            </label>
+            <div class="row">
+              <div>
+                <div class="row-title">Web panel</div>
+                <div class="row-sub">Your owner panel (full control). Keep it private.</div>
+              </div>
+              <div class="btn-row">
+                <button class="btn small" id="mb-copy-panel">Copy link</button>
+                <button class="btn small" id="mb-open-panel">Open</button>
+              </div>
+            </div>
+            <div class="row">
+              <div>
+                <div class="row-title">MusicBot folder</div>
+                <div class="row-sub mono" id="mb-folder">–</div>
+              </div>
+              <button class="btn small" id="mb-open-folder">Open</button>
+            </div>
+          </div>
+
+          <div class="section-label">Log</div>
+          <div class="card"><pre class="mono" id="mb-log" style="margin:0;max-height:220px;overflow:auto;white-space:pre-wrap;user-select:text">Not started from Grim yet.</pre></div>
         </div>
       </section>
 

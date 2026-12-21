@@ -57,6 +57,7 @@ public sealed class WebBridge : IDisposable
         _window.Spotlight.Changed += PushSpotlight;
         _window.Shelf.Changed += PushSpotlight;
         _window.Speaker.Changed += PushSpeaker;
+        _window.MusicBot.Changed += PushMusicBot;
         _window.Mic.Changed += PushMic;
         _window.Grab.Changed += PushGrab;
         _window.Awake.Changed += PushAwake;
@@ -136,6 +137,7 @@ public sealed class WebBridge : IDisposable
                     PushUpdate();
                     PushSpotlight();
                     PushSpeaker();
+                    PushMusicBot();
                     PushMic();
                     PushGrab();
                     PushAwake();
@@ -211,6 +213,21 @@ public sealed class WebBridge : IDisposable
                 case "shelfOpen": _window.Shelf.Show(); break;
                 case "spkConnect": await _window.Speaker.ConnectAsync(Str(msg, "id")); break;
                 case "spkStop": _window.Speaker.Disconnect(); break;
+                case "mbWatch":
+                    _window.MusicBot.Watching = msg?["on"]?.GetValue<bool>() ?? false;
+                    if (_window.MusicBot.Watching) await _window.MusicBot.ProfilesAsync();
+                    break;
+                case "mbStart": _window.MusicBot.Start(); break;
+                case "mbStop": _window.MusicBot.Stop(); break;
+                case "mbAuto": _window.MusicBot.AutoStart = msg?["on"]?.GetValue<bool>() ?? false; break;
+                case "mbCmd": Post(new { type = "mbReply", text = await _window.MusicBot.CommandAsync(Str(msg, "text")) }); break;
+                case "mbProfiles": await _window.MusicBot.ProfilesAsync(Str(msg, "action"), Str(msg, "id"), Str(msg, "name")); break;
+                case "mbPanel": _window.MusicBot.OpenPanel(); break;
+                case "mbFolder": _window.MusicBot.OpenFolder(); break;
+                case "mbCopy":
+                    _session.CopyLocal(Str(msg, "text"));
+                    Post(new { type = "mbReply", text = $"Copied {Str(msg, "label")}" });
+                    break;
                 case "spkAuto": _window.Speaker.AutoConnect = msg?["on"]?.GetValue<bool>() ?? false; break;
                 case "spkPair": Process.Start(new ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true })?.Dispose(); break;
                 case "shelfEdge": _window.Shelf.EdgeZone = msg?["on"]?.GetValue<bool>() ?? true; break;
@@ -549,6 +566,18 @@ public sealed class WebBridge : IDisposable
     /// Switches the page (Spotlight's "Open Grim › …" actions).
     public void Navigate(string page) => Post(new { type = "go", page });
 
+    private void PushMusicBot()
+    {
+        if (!_ready) return;
+        var m = _window.MusicBot;
+        Post(new
+        {
+            type = "musicbot", configured = m.Configured, cloud = m.CloudReady, online = m.Online, running = m.Running,
+            busy = m.Busy, error = m.Error, auto = m.AutoStart, panel = m.PanelUrl, folder = m.Folder,
+            state = m.State, profiles = m.Profiles, log = m.LogLines.TakeLast(80),
+        });
+    }
+
     private void PushSpeaker()
     {
         if (!_ready) return;
@@ -739,6 +768,7 @@ public sealed class WebBridge : IDisposable
         _window.Spotlight.Changed -= PushSpotlight;
         _window.Shelf.Changed -= PushSpotlight;
         _window.Speaker.Changed -= PushSpeaker;
+        _window.MusicBot.Changed -= PushMusicBot;
         _window.Mic.Changed -= PushMic;
         _window.Grab.Changed -= PushGrab;
         _window.Awake.Changed -= PushAwake;
