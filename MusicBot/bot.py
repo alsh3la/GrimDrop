@@ -225,7 +225,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     cfg = load_config()
 
     if args.devices:
-        for dev_id, name in list_audio_devices(find_mpv(cfg.get("mpv_path", ""))):
+        try:
+            devices = list_audio_devices(find_mpv(cfg.get("mpv_path", "")))
+        except PlayerError as e:
+            print(f"✖ {e}")
+            return 1
+        for dev_id, name in devices:
             mark = "  ◀ bot" if cfg["audio_output"].lower() in name.lower() else ""
             print(f"{name}   [{dev_id}]{mark}")
         return 0

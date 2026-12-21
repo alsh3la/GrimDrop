@@ -51,15 +51,29 @@ class PlayerError(Exception):
 
 
 def find_mpv(configured: str = "") -> str:
-    """mpv.exe from config, next to the bot (tools/mpv), or PATH."""
+    """mpv.exe from config, next to the bot (tools/mpv), PATH, or where installers put it
+    (the winget/Inno installer doesn't add mpv to PATH)."""
     here = os.path.dirname(os.path.abspath(__file__))
-    for candidate in (configured,
-                      os.path.join(here, "tools", "mpv", "mpv.exe"),
-                      os.path.join(here, "tools", "mpv.exe"),
-                      shutil.which("mpv") or ""):
+    env = os.environ.get
+    candidates = [configured,
+                  os.path.join(here, "tools", "mpv", "mpv.exe"),
+                  os.path.join(here, "tools", "mpv.exe"),
+                  shutil.which("mpv") or "",
+                  os.path.join(env("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Links", "mpv.exe")]
+    for root in (env("ProgramFiles", ""), env("ProgramFiles(x86)", ""),
+                 os.path.join(env("LOCALAPPDATA", ""), "Programs"),
+                 os.path.join(env("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Packages")):
+        if not root or not os.path.isdir(root):
+            continue
+        for name in os.listdir(root):
+            if "mpv" in name.lower():
+                base = os.path.join(root, name)
+                for sub in ("", "mpv"):
+                    candidates.append(os.path.join(base, sub, "mpv.exe"))
+    for candidate in candidates:
         if candidate and os.path.isfile(candidate):
             return candidate
-    raise PlayerError("mpv not found. Run setup.ps1 or put mpv.exe in MusicBot\\tools\\mpv\\.")
+    raise PlayerError("mpv not found. Run setup.bat, or set mpv_path in config.json to mpv.exe.")
 
 
 def find_ytdlp_exe() -> str:
