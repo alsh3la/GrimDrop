@@ -343,7 +343,7 @@ export class Room extends DurableObject {
   }
 
   async search(q, n = 5) {
-    q = q.trim();
+    q = (await this.musicLink(q.trim())) || q.trim();
     if (this.online()) {
       const id = rid();
       const result = new Promise((resolve, reject) => {
@@ -358,6 +358,31 @@ export class Room extends DurableObject {
       try { return await this.youtube(q, n); } catch (e) { console.log("api search", e.message); }
     }
     return this.youtubeWeb(q, n);
+  }
+
+  /** Spotify / Apple Music link → "Song Artist", so YouTube can find it (yt-dlp can't play those links). */
+  async musicLink(q) {
+    const m = q.match(/https?:\/\/(open\.spotify\.com\/(?:intl-\w+\/)?track\/\w+|music\.apple\.com\/\S+)/);
+    if (!m) return "";
+    try {
+      const r = await fetch(m[0].split("?")[0] + (m[0].includes("music.apple.com") && m[0].includes("?i=") ? "?" + m[0].split("?")[1] : ""),
+        { headers: { "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1)", "accept-language": "en" } });
+      const html = await r.text();
+      const meta = (p) => (html.match(new RegExp(`<meta[^>]+property="${p}"[^>]+content="([^"]*)"`)) || [])[1] || "";
+      const dec = (t) => t.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'");
+      let title = dec(meta("og:title"));
+      const desc = dec(meta("og:description"));
+      if (m[1].startsWith("open.spotify")) {
+        const artist = desc.split(" · ")[0];            // "Artist · Album · Song · 2020"
+        return title ? `${title} ${artist}`.trim() : "";
+      }
+      const t = dec((html.match(/<title>([^<]*)<\/title>/) || [])[1] || "");   // "Song by Artist on Apple Music"
+      const am = t.match(/^(.*?) by (.*?) (?:on|-) Apple Music/);
+      return am ? `${am[1]} ${am[2]}` : title;
+    } catch (e) {
+      console.log("musicLink", e.message);
+      return "";
+    }
   }
 
   // PC off and no API key: YouTube's own web search endpoint (what youtube.com calls). No key, no daily quota.
@@ -648,7 +673,8 @@ export class Room extends DurableObject {
     return { ok: !!hook, bot: this.s.username, webhook: `${origin}/telegram` };
   }
 
-  allowed(chatId) { return this.s.allowedChats.includes(chatId); }
+  // claimed groups, and the owner's private chat with the bot (after /owner <token>)
+  allowed(chatId) { return this.s.allowedChats.includes(chatId) || this.s.ownerChats.includes(chatId); }
 
   async onTelegram(u) {
     if (u.message) return this.onMessage(u.message);
