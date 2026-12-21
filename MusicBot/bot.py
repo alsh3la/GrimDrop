@@ -38,6 +38,9 @@ DEFAULTS = {
     "cloud": {"url": "", "agent_key": ""},
     "device": "auto",                              # launcher.py: "auto" (iPhone if it answers, else BlueStacks)
     "iphone": {"host": "", "port": 22, "timeout": 2, "tries": 2, "audio_output": ""},
+    "emulator": "bluestacks",                      # launcher.py: "bluestacks" or "mumu"
+    "mumu": {"path": "", "index": 0, "package": "com.scee.psxandroid", "minimize": True, "cores": 2,
+             "low_priority": True, "close_on_stop": True, "boot_timeout": 150, "party_steps": []},
     "bluestacks": {                                # launcher.py: one-click start (Grim on the PC uses it too)
         "path": "", "instance": "", "package": "com.scee.psxandroid", "minimize": True,
         "cores": 2, "low_priority": True, "close_on_stop": True, "boot_timeout": 150,
@@ -86,10 +89,13 @@ def load_config() -> dict:
 
 def save_config(cfg: dict) -> None:
     out = json.loads(json.dumps(cfg))
-    saved = out.pop("_runtime_overrides", None)   # launcher.py's per-run changes (iPhone mode) never reach the file
-    if saved:
-        out["audio_output"] = saved["audio_output"]
-        out["chat"]["enabled"] = saved["chat_enabled"]
+    saved = out.pop("_runtime_overrides", None)   # launcher.py's per-run changes (iPhone / MuMu) never reach the file
+    for path, value in (saved or {}).items():     # {"chat.serial": original, ...}
+        node = out
+        *parents, key = path.split(".")
+        for k in parents:
+            node = node.setdefault(k, {})
+        node[key] = value
     with open(CONFIG, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
     write_grim_link(cfg)
