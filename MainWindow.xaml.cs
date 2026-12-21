@@ -118,8 +118,8 @@ public sealed partial class MainWindow : Window
         MusicBot = new MusicBotLink(DispatcherQueue);
         // A friend's request shows even with the window in front: clicking it starts the bot.
         MusicBot.Notice += (title, text, onClick) => _tray.Notify(title, text, onClick);
-        _tray.MusicBotState = () => MusicBot.Configured ? MusicBot.Online : null;
-        _tray.MusicBotRequested += () => { if (MusicBot.Online) MusicBot.Stop(); else MusicBot.Start(); };
+        _tray.MusicBotState = () => MusicBot.Configured ? MusicBot.Online || MusicBot.Running : null;
+        _tray.MusicBotRequested += () => { if (MusicBot.Online || MusicBot.Running) MusicBot.Stop(); else MusicBot.Start(); };
         Shelf = new Shelf(this, DispatcherQueue);
         Speaker = new PhoneSpeaker(DispatcherQueue);
         Speaker.Changed += () => Session.SetQuiet(Speaker.ConnectedId != null);

@@ -255,6 +255,104 @@ function watchStats() {
 document.addEventListener("visibilitychange", watchStats);
 document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", watchStats));
 
+// MARK: Music Bot
+
+let mb = null;
+function watchMusicBot() {
+  const on = !$("page-music").classList.contains("hidden") && !document.hidden;
+  send("mbWatch", { on });
+}
+document.addEventListener("visibilitychange", watchMusicBot);
+document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", watchMusicBot));
+
+function mbFmt(s) { s = Math.max(0, Math.floor(s || 0)); const m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, "0")}`; }
+function mbToast(text) {
+  const box = $("mb-error"); box.classList.remove("hidden"); $("mb-error-text").textContent = text;
+  clearTimeout(mbToast.t); mbToast.t = setTimeout(() => box.classList.add("hidden"), 3500);
+}
+
+function renderMusicBot(m) {
+  mb = m;
+  $("mb-setup").classList.toggle("hidden", m.configured && m.cloud);
+  $("mb-main").classList.toggle("hidden", !(m.configured && m.cloud));
+  if (!m.configured) $("mb-setup-text").textContent = "In the Drop folder run MusicBot\\setup.bat, then MusicBot\\cloud\\deploy.bat.";
+  else if (!m.cloud) $("mb-setup-text").textContent = "Run MusicBot\\cloud\\deploy.bat to put the bot on Cloudflare.";
+  if (!m.configured || !m.cloud) return;
+
+  const s = m.state || {};
+  const on = m.online, starting = m.running && !on;
+  $("mb-dot").className = "dot" + (on ? " ok" : starting || m.busy ? " busy" : "");
+  $("mb-status").lastChild.textContent = on ? " On" : m.busy ? " Turning off…" : starting ? " Starting…" : " Off";
+  $("mb-start").classList.toggle("hidden", on || m.running);
+  $("mb-stop").classList.toggle("hidden", !(on || m.running));
+  $("mb-stop").disabled = !!m.busy;
+  const c = s.current;
+  $("mb-now").textContent = c ? `${s.paused ? "⏸" : "▶"} ${c.title}${c.requested_by ? " · by " + c.requested_by : ""}` : "Nothing playing";
+  $("mb-pos").textContent = c ? `${mbFmt(s.position)}${c.duration ? " / " + mbFmt(c.duration) : ""}` : "";
+  $("mb-bar").style.width = c && c.duration ? Math.min(100, (s.position / c.duration) * 100) + "%" : "0";
+  const req = [...new Set((s.requests || []).map((r) => r.from))];
+  $("mb-requests").textContent = !on && req.length ? `🎵 ${req.join(", ")} asked to start the bot` : "";
+  if (m.error) mbToast(m.error);
+
+  $("mb-pp").textContent = s.paused ? "Resume" : "Pause";
+  $("mb-pp").dataset.mb = s.paused ? "resume" : "pause";
+  $("mb-loop").textContent = s.loop ? "Loop: on" : "Loop";
+  $("mb-vol").textContent = s.volume ?? "–";
+  $("mb-auto").checked = !!m.auto;
+  $("mb-folder").textContent = m.folder || "–";
+
+  const q = s.queue || [];
+  $("mb-queue").innerHTML = q.length ? q.map((t, i) => `
+    <div class="row"><div style="min-width:0"><div class="row-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${i + 1}. ${esc(t.title)}</div>
+    <div class="row-sub">${t.requested_by ? esc(t.requested_by) : ""}${t.duration ? " · " + mbFmt(t.duration) : ""}</div></div>
+    <button class="btn small" data-mb="remove ${i + 1}">Remove</button></div>`).join("")
+    : `<div class="row"><div class="row-sub">The queue is empty.</div></div>`;
+
+  const p = m.profiles || [];
+  $("mb-profiles").innerHTML = p.length ? p.map((x) => `
+    <div class="row"><div class="row-title">${esc(x.name)}</div><div class="btn-row">
+      <button class="btn small" data-mbcopy="${esc(x.link)}" data-label="${esc(x.name)}'s link">Copy link</button>
+      <button class="btn small" data-mbprof="relink" data-id="${x.id}" data-name="${esc(x.name)}">New link</button>
+      <button class="btn small danger" data-mbprof="delete" data-id="${x.id}" data-name="${esc(x.name)}">Remove</button></div></div>`).join("")
+    : `<div class="row"><div class="row-sub">No friends yet. Each friend gets a link that adds songs under their name.</div></div>`;
+
+  const log = $("mb-log"), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
+  log.textContent = (m.log || []).length ? m.log.join("\n") : (m.running ? "Starting…" : "Not started from Grim yet.");
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+
+$("mb-start").addEventListener("click", () => send("mbStart"));
+$("mb-stop").addEventListener("click", () => { if (confirm("Turn the music bot off? BlueStacks closes too.")) send("mbStop"); });
+$("mb-auto").addEventListener("change", (e) => send("mbAuto", { on: e.target.checked }));
+$("mb-open-panel").addEventListener("click", () => send("mbPanel"));
+$("mb-copy-panel").addEventListener("click", () => mb?.panel && send("mbCopy", { text: mb.panel, label: "your panel link" }));
+$("mb-open-folder").addEventListener("click", () => send("mbFolder"));
+function mbAdd(next) {
+  const q = $("mb-q").value.trim(); if (!q) return;
+  $("mb-q").value = ""; mbToast("Searching…");
+  send("mbCmd", { text: (next ? "playnext " : "play ") + q });
+}
+$("mb-add").addEventListener("click", () => mbAdd(false));
+$("mb-next").addEventListener("click", () => mbAdd(true));
+$("mb-q").addEventListener("keydown", (e) => { if (e.key === "Enter") mbAdd(false); });
+$("mb-padd").addEventListener("click", () => {
+  const n = $("mb-pname").value.trim(); if (!n) return;
+  $("mb-pname").value = ""; send("mbProfiles", { action: "add", name: n });
+});
+$("page-music").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.mb) {
+    let text = b.dataset.mb;
+    if (/^vol [+-]/.test(text) && mb?.state) text = "vol " + Math.max(0, Math.min(130, (mb.state.volume || 0) + Number(text.slice(4))));
+    if (text === "stop" && !confirm("Stop and clear the queue?")) return;
+    send("mbCmd", { text });
+  } else if (b.dataset.mbcopy) send("mbCopy", { text: b.dataset.mbcopy, label: b.dataset.label });
+  else if (b.dataset.mbprof) {
+    const what = b.dataset.mbprof === "delete" ? `Remove ${b.dataset.name}?` : `New link for ${b.dataset.name}? The old one stops working.`;
+    if (confirm(what)) send("mbProfiles", { action: b.dataset.mbprof, id: b.dataset.id });
+  }
+});
+
 function spark(id, values, max, level = "") {
   const svg = $(id);
   svg.setAttribute("class", "spark" + (level ? " " + level : ""));
@@ -1700,6 +1798,8 @@ function onMessage(msg) {
   else if (msg.type === "update") renderUpdate(msg);
   else if (msg.type === "spot") renderSpot(msg);
   else if (msg.type === "speaker") renderSpeaker(msg);
+  else if (msg.type === "musicbot") renderMusicBot(msg);
+  else if (msg.type === "mbReply") { if (msg.text) mbToast(msg.text); }
   else if (msg.type === "go") goTo(msg.page);
   else if (msg.type === "remoteFiles") renderRemoteFiles(msg);
   else if (msg.type === "remoteFetch") remoteFetched(msg);
