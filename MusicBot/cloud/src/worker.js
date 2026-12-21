@@ -19,6 +19,8 @@ const HELP =
   "/skip · /voteskip · /pause · /resume · /stop\n" +
   "/queue · /np · /vol &lt;0-130&gt; · /remove &lt;#&gt;\n" +
   "/shuffle · /loop · /panel · /announce on|off\n" +
+  "⭐ /fav [song] · /favs · /myfav · /unfav &lt;#&gt; · 🏆 /top · 🕘 /history\n" +
+  "💾 Owner: /save &lt;name&gt; · /load &lt;name&gt; · /lists · /dellist &lt;name&gt;\n" +
   "Owner: /radio on|off · /idle &lt;min|off&gt; · /autodelete &lt;sec|off&gt; · /limit &lt;songs&gt; &lt;sec&gt; &lt;votes&gt;\n" +
   "/request — bot off? ask the owner to start it";
 
@@ -52,6 +54,10 @@ function defaults() {
     idleMinutes: 20, lastActive: 0,  // nobody asked for a song for this long → turn the bot (and the emulator) off
     radio: false, radioSeen: [],     // queue empty → keep going with a related song
     autoDelete: 120, deletes: [],    // group replies/commands deleted after N seconds (0 = keep)
+    favs: {},                        // person → [{title, url, duration}]   (/fav, /myfav)
+    lists: {},                       // playlist name → [tracks]             (/save, /load)
+    stats: { songs: {}, people: {} }, // url → {title, n} · person → n       (/top)
+    played: [],                      // last 30 played                         (/history)
   };
 }
 
@@ -315,10 +321,42 @@ export class Room extends DurableObject {
     if (!track) return;
     this.s.current = track;
     this.s.paused = false;
+    this.recordPlay(track);
     this.live = { position: 0, at: Date.now(), playing: track.id };
     if (this.toAgent({ type: "play", track, volume: this.s.volume })) {
       await this.announce(track);
     }
+  }
+
+  recordPlay(t) {
+    const s = this.s;
+    s.played = [...s.played, { title: t.title, url: t.url, duration: t.duration || 0, by: t.requested_by || "", radio: !!t.radio, at: Date.now() }].slice(-30);
+    if (t.radio) return;
+    const song = s.stats.songs[t.url] || { title: t.title, n: 0 };
+    song.n++; song.title = t.title;
+    s.stats.songs[t.url] = song;
+    if (t.requested_by) s.stats.people[t.requested_by] = (s.stats.people[t.requested_by] || 0) + 1;
+    const urls = Object.keys(s.stats.songs);
+    if (urls.length > 500) {                            // keep the 400 most played
+      const keep = new Set(urls.sort((a, b) => s.stats.songs[b].n - s.stats.songs[a].n).slice(0, 400));
+      for (const u of urls) if (!keep.has(u)) delete s.stats.songs[u];
+    }
+  }
+
+  plain(t) { return { title: t.title, url: t.url, duration: t.duration || 0 }; }
+
+  /** Adds tracks for `name`, stopping at the per-person limit (owner: none). Returns how many went in. */
+  async addMany(tracks, name, me) {
+    let added = 0;
+    for (const t of tracks) {
+      if (me.role !== "admin") {
+        const waiting = this.s.queue.filter((q) => q.requested_by === name && !q.radio).length;
+        if (this.s.perUser > 0 && waiting >= this.s.perUser) break;
+      }
+      try { await this.add({ ...this.plain(t), requested_by: name }); added++; } catch { break; }
+    }
+    if (added) this.s.lastAdd[name] = Date.now();
+    return added;
   }
 
   async add(track, front = false) {
@@ -505,14 +543,15 @@ export class Room extends DurableObject {
     // songs and skip a song they asked for. Everything else is the owner's.
     if (me.role === "user") {
       if (name === "playnext" || name === "pn") name = "play";        // friends always queue at the end
-      const allowed = ["play", "p", "add", "skip", "s", "next", "voteskip", "vs", "remove", "rm", "np", "now", "queue", "q", "help", "h", "request", "start", "wake"];
+      const allowed = ["fav", "unfav", "favs", "myfav", "top", "history", "hist", "lists",
+        "play", "p", "add", "skip", "s", "next", "voteskip", "vs", "remove", "rm", "np", "now", "queue", "q", "help", "h", "request", "start", "wake"];
       if (!allowed.includes(name)) return "🔒 Only the owner can do that.";
       if (["remove", "rm"].includes(name)) {
         const t = s.queue[parseInt(arg, 10) - 1];
         if (t && t.requested_by !== me.name) return "🔒 You can only remove your own songs.";
       }
     }
-    if (me.role === "member" && ["stop", "leave", "clear"].includes(name)) return "🔒 Only the owner can do that.";
+    if (me.role !== "admin" && ["stop", "leave", "clear", "save", "load", "dellist"].includes(name)) return "🔒 Only the owner can do that.";
     const mine = (t) => t && t.requested_by === (me.name || who.replace(/^telegram:/, ""));
     // someone else's song (not the radio's): a vote, not a skip
     if (me.role !== "admin" && ["skip", "s", "next"].includes(name) && s.current && !mine(s.current) && !s.current.radio) name = "voteskip";
@@ -590,6 +629,80 @@ export class Room extends DurableObject {
         return "🔀 Shuffled";
       case "loop": s.loop = !s.loop; return s.loop ? "🔁 Loop on" : "➡ Loop off";
       case "clear": s.queue = []; return "♪ Queue cleared";
+      case "fav": {
+        const person = me.name || who.replace(/^telegram:/, "");
+        let t = s.current;
+        if (arg) [t] = await this.search(arg, 1);
+        if (!t) return "♪ Nothing is playing. /fav <song> to save one.";
+        const list = s.favs[person] || [];
+        if (list.some((x) => x.url === t.url)) return `⭐ Already in your favourites: ${t.title}`;
+        if (list.length >= 100) return "⭐ Your favourites are full (100). /unfav <#> first.";
+        s.favs[person] = [...list, this.plain(t)];
+        return `⭐ Saved for ${person}: ${t.title} (${s.favs[person].length})`;
+      }
+      case "favs": {
+        const person = me.name || who.replace(/^telegram:/, "");
+        const list = s.favs[person] || [];
+        if (!list.length) return "⭐ No favourites yet. /fav while a song plays.";
+        return `⭐ ${person}: ` + list.slice(0, 15).map((t, i) => `${i + 1}. ${t.title.slice(0, 40)}`).join(" · ")
+          + (list.length > 15 ? ` (+${list.length - 15})` : "") + " · /myfav plays them";
+      }
+      case "unfav": {
+        const person = me.name || who.replace(/^telegram:/, "");
+        const list = s.favs[person] || [];
+        const i = parseInt(arg, 10);
+        if (!(i >= 1 && i <= list.length)) return "⭐ Usage: /unfav <#> (numbers from /favs)";
+        const [t] = list.splice(i - 1, 1);
+        s.favs[person] = list;
+        return `✖ Removed from favourites: ${t.title}`;
+      }
+      case "myfav": {
+        const person = me.name || who.replace(/^telegram:/, "");
+        const list = [...(s.favs[person] || [])];
+        if (!list.length) return "⭐ No favourites yet. /fav while a song plays.";
+        for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+        const n = await this.addMany(list, person, me);
+        if (!n) return `🚦 ${person}, your queue spots are full. Try again when one has played.`;
+        return `⭐ Added ${n} of your ${list.length} favourites${n < list.length ? " (limit per person)" : ""}.${offline}`;
+      }
+      case "save": {
+        const key = arg.trim().toLowerCase().slice(0, 30);
+        if (!key) return "💾 Usage: /save <name>";
+        const tracks = [s.current, ...s.queue].filter((t) => t && !t.radio).map((t) => this.plain(t));
+        if (!tracks.length) return "💾 Nothing playing or queued to save.";
+        if (!s.lists[key] && Object.keys(s.lists).length >= 20) return "💾 20 playlists max. /dellist <name> first.";
+        s.lists[key] = tracks.slice(0, 100);
+        return `💾 Saved “${key}”: ${s.lists[key].length} songs. /load ${key} to play it.`;
+      }
+      case "load": {
+        const key = arg.trim().toLowerCase();
+        const list = s.lists[key];
+        if (!list) return Object.keys(s.lists).length ? `💾 No “${key}”. Playlists: ${Object.keys(s.lists).join(", ")}` : "💾 No playlists yet. /save <name>";
+        const n = await this.addMany(list, who.replace(/^telegram:/, "") || "Owner", me);
+        return `💾 Added “${key}”: ${n} songs.${offline}`;
+      }
+      case "lists": {
+        const keys = Object.keys(s.lists);
+        return keys.length ? "💾 " + keys.map((k) => `${k} (${s.lists[k].length})`).join(" · ") : "💾 No playlists yet. /save <name>";
+      }
+      case "dellist": {
+        const key = arg.trim().toLowerCase();
+        if (!s.lists[key]) return `💾 No “${key}”.`;
+        delete s.lists[key];
+        return `✖ Deleted playlist “${key}”.`;
+      }
+      case "top": {
+        const songs = Object.values(s.stats.songs).sort((a, b) => b.n - a.n).slice(0, 5);
+        const people = Object.entries(s.stats.people).sort((a, b) => b[1] - a[1]).slice(0, 3);
+        if (!songs.length) return "🏆 No stats yet.";
+        return "🏆 Top songs: " + songs.map((t, i) => `${i + 1}. ${t.title.slice(0, 40)} ×${t.n}`).join(" · ")
+          + (people.length ? "\n👥 Top requesters: " + people.map(([n, c]) => `${n} ${c}`).join(" · ") : "");
+      }
+      case "history": case "hist": {
+        const list = s.played.slice(-10).reverse();
+        if (!list.length) return "🕘 Nothing played yet.";
+        return "🕘 " + list.map((t, i) => `${i + 1}. ${t.title.slice(0, 40)}${t.by ? ` (${t.by})` : ""}`).join(" · ");
+      }
       case "radio":
         if (me.role !== "admin") return "🔒 Only the owner can do that.";
         if (arg === "on" || arg === "off") s.radio = arg === "on";
@@ -663,7 +776,10 @@ export class Room extends DurableObject {
     await this.tg("setMyCommands", { commands: [
       { command: "play", description: "Search and pick a song" }, { command: "p", description: "Play the first result" },
       { command: "skip", description: "Next song" }, { command: "voteskip", description: "Vote to skip" },
-      { command: "radio", description: "Related songs when the queue ends (owner)" }, { command: "pause", description: "Pause / resume" },
+      { command: "radio", description: "Related songs when the queue ends (owner)" },
+      { command: "fav", description: "Save this song to your favourites" }, { command: "myfav", description: "Queue your favourites" },
+      { command: "favs", description: "Your favourites" }, { command: "history", description: "Last played, tap to replay" },
+      { command: "top", description: "Most played and top requesters" }, { command: "load", description: "Play a saved playlist (owner)" }, { command: "pause", description: "Pause / resume" },
       { command: "stop", description: "Stop and clear the queue" }, { command: "queue", description: "Show the queue" },
       { command: "np", description: "Now playing" }, { command: "announce", description: "Song messages on/off" }, { command: "vol", description: "Volume 0-130" },
       { command: "panel", description: "Control buttons" }, { command: "request", description: "Ask the owner to start the bot" },
@@ -783,7 +899,18 @@ export class Room extends DurableObject {
     const map = { p: "play", playnext: "playnext", skip: "skip", next: "skip", pause: this.s.paused ? "resume" : "pause",
       resume: "resume", stop: "stop", queue: "queue", q: "queue", np: "np", vol: "vol", volume: "vol",
       remove: "remove", shuffle: "shuffle", loop: "loop", clear: "clear", request: "request", wake: "request",
-      voteskip: "voteskip", vs: "voteskip", radio: "radio" };
+      voteskip: "voteskip", vs: "voteskip", radio: "radio",
+      fav: "fav", unfav: "unfav", favs: "favs", myfav: "myfav", save: "save", load: "load", lists: "lists", dellist: "dellist",
+      top: "top" };
+    if (cmd === "history" || cmd === "hist") {
+      const list = this.s.played.slice(-10).reverse();
+      const r = list.length
+        ? await this.reply(chatId, "🕘 <b>Last played</b> · tap to play again", m.message_id,
+            list.map((t) => [{ text: `↻ ${t.title.slice(0, 50)}${t.by ? ` · ${t.by}` : ""}`.slice(0, 64), callback_data: `hist:${t.at}` }]))
+        : await this.reply(chatId, "🕘 Nothing played yet.", m.message_id);
+      await this.save(); await this.ensureAlarm();
+      return r;
+    }
     if (!map[cmd]) { await this.save(); await this.ensureAlarm(); return; }
     const reply = await this.command(`${map[cmd]} ${arg}`.trim(), `telegram:${who}`, me);
     if (reply) await this.reply(chatId, esc(reply), m.message_id);
@@ -845,6 +972,20 @@ export class Room extends DurableObject {
           if (!this.online()) text += "\n🔌 PC offline: plays when it's back.";
         } catch (e) { text = `⚠ ${esc(e.message)}`; }
         await this.edit(chatId, msg.message_id, text);
+      }
+    } else if (data.startsWith("hist:")) {
+      const t = this.s.played.find((x) => String(x.at) === data.slice(5));
+      if (!t) toast = "⌛ Not in the history any more.";
+      else {
+        const wait = this.limitCheck(who, me);
+        if (wait) toast = wait;
+        else {
+          try {
+            const pos = await this.add({ ...this.plain(t), requested_by: who });
+            this.s.lastAdd[who] = Date.now();
+            toast = pos === 0 ? `▶ ${t.title}` : `➕ #${pos}: ${t.title}`;
+          } catch (e) { toast = `⚠ ${e.message}`; }
+        }
       }
     } else if (data.startsWith("ctl:")) {
       const action = data.slice(4);

@@ -343,6 +343,69 @@ def start_mumu(cfg: dict):
     return cleanup
 
 
+# ------------------------------------------------------------------ mic check (the echo you get with Line / a headset mic)
+
+MIC_NAME = re.compile(r"((?:Line|Microphone|Headset Microphone|Mic|CABLE[- ]?\w* Output|Stereo Mix)[^\"\n\r]{0,40}\([^)\"\n\r]{2,60}\))", re.I)
+
+
+def mic_names(text: str) -> list[str]:
+    return [m.group(1).strip() for m in MIC_NAME.finditer(text)]
+
+
+def mic_verdict(names: list[str], want: str = "CABLE Output") -> tuple[str, str]:
+    """('ok'|'bad'|'unknown', message)."""
+    if any("cable" in n.lower() and "output" in n.lower() for n in names):
+        return "ok", f"Mic check: the emulator's microphone is {want}."
+    if names:
+        return "bad", (f"MIC CHECK: the emulator's microphone looks like “{names[0]}”, not {want}. "
+                       "The party will hear itself (echo). Set Microphone = CABLE Output in the bot instance's sound settings.")
+    return "unknown", f"Mic check: couldn't read the emulator's microphone. Make sure it is {want}."
+
+
+def read_text_files(root: str, max_files: int = 200) -> str:
+    out, seen = [], 0
+    for dirpath, _, files in os.walk(root):
+        for f in files:
+            if not f.lower().endswith((".json", ".ini", ".conf", ".cfg", ".xml")) or seen >= max_files:
+                continue
+            p = os.path.join(dirpath, f)
+            try:
+                if os.path.getsize(p) < 2_000_000:
+                    with open(p, encoding="utf-8", errors="replace") as fh:
+                        out.append(fh.read())
+                    seen += 1
+            except OSError:
+                pass
+    return "\n".join(out)
+
+
+def check_mic(cfg: dict) -> str:
+    """Best effort: reads the emulator's own settings for the bot instance. Logs and returns ok / bad / unknown."""
+    try:
+        text = ""
+        if str(cfg.get("emulator", "bluestacks")).lower() == "mumu":
+            mm = cfg.get("mumu", {})
+            base = os.path.dirname(os.path.dirname(find_mumu(mm.get("path", ""))))     # …\MuMuPlayer
+            index = int(mm.get("index", 0))
+            vms = os.path.join(base, "vms")
+            if os.path.isdir(vms):
+                for d in os.listdir(vms):
+                    if re.search(rf"-{index}$", d):
+                        text += read_text_files(os.path.join(vms, d))
+        else:
+            port = cfg["chat"].get("serial", "").rsplit(":", 1)[-1]
+            inst = cfg.get("bluestacks", {}).get("instance") or instance_for_port(port)
+            for path in CONF_PATHS:
+                if os.path.isfile(path):
+                    with open(path, encoding="utf-8", errors="replace") as f:
+                        text += "\n".join(l for l in f if inst and l.startswith(f"bst.instance.{inst}.") or "audio" in l.lower() or "mic" in l.lower())
+        verdict, message = mic_verdict(mic_names(text))
+    except Exception as e:
+        verdict, message = "unknown", f"Mic check skipped: {e}"
+    log(message)
+    return verdict
+
+
 def start_emulator(cfg: dict):
     return start_mumu(cfg) if str(cfg.get("emulator", "bluestacks")).lower() == "mumu" else start_bluestacks(cfg)
 
@@ -396,6 +459,7 @@ def main() -> int:
     if pick_device(cfg) == "iphone":
         use_iphone(cfg)
     else:
+        check_mic(cfg)
         try:
             cleanup = start_emulator(cfg)
         except RuntimeError as e:
