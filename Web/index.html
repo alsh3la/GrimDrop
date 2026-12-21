@@ -725,6 +725,45 @@
             </div>
           </div>
 
+          <div class="section-label">Device</div>
+          <div class="card">
+            <div class="row">
+              <div>
+                <div class="row-title">Emulator</div>
+                <div class="row-sub">Where the bot's PlayStation App runs. Applies the next time the bot starts.</div>
+              </div>
+              <select class="select" id="mb-emu">
+                <option value="bluestacks">BlueStacks</option>
+                <option value="mumu">MuMu Player</option>
+              </select>
+            </div>
+            <div class="row hidden" id="mb-mumu-row">
+              <div>
+                <div class="row-title">MuMu instance</div>
+                <div class="row-sub">The bot's own instance (Microphone = CABLE Output), not the one you play on.</div>
+              </div>
+              <select class="select" id="mb-mumu"></select>
+            </div>
+            <div class="row">
+              <div>
+                <div class="row-title">Use the iPhone</div>
+                <div class="row-sub">Auto: the iPhone if it answers on the network, otherwise the emulator.</div>
+              </div>
+              <select class="select" id="mb-device">
+                <option value="auto">Auto</option>
+                <option value="bluestacks">Emulator only</option>
+                <option value="iphone">iPhone only</option>
+              </select>
+            </div>
+            <div class="row" id="mb-iphone-row">
+              <div>
+                <div class="row-title">iPhone IP</div>
+                <div class="row-sub">Give it a fixed IP in the router. Empty = never use the iPhone.</div>
+              </div>
+              <input class="search mono" id="mb-iphone" placeholder="192.168.1.50" spellcheck="false" style="width:150px">
+            </div>
+          </div>
+
           <div class="section-label">Options</div>
           <div class="card">
             <label class="row switch-row">
