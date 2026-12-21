@@ -1,4 +1,4 @@
-# PS Music Bot: one-time setup. Right-click › Run with PowerShell (or: powershell -ExecutionPolicy Bypass -File setup.ps1)
+# PS Music Bot: one-time setup. Right-click > Run with PowerShell (or: powershell -ExecutionPolicy Bypass -File setup.ps1)
 # Installs Python, yt-dlp and mpv if missing, checks the bot's virtual cable, and installs ADBKeyBoard
 # into the bot's BlueStacks instance (needed to type Arabic replies in the group chat).
 $ErrorActionPreference = 'Stop'
@@ -38,26 +38,46 @@ Set-Content -Path 'python_path.txt' -Value $pyExe -Encoding ASCII     # start.ba
 Ok "$(& $pyExe --version)  ($pyExe)"
 
 Step 'yt-dlp'
-& $pyExe -m pip install --upgrade --quiet pip yt-dlp
+& $pyExe -m pip install --upgrade --quiet pip yt-dlp websocket-client
 Ok "yt-dlp $(& $pyExe -m yt_dlp --version)"
 
 Step 'mpv'
-$mpv = Get-Command mpv -ErrorAction SilentlyContinue
-if (-not $mpv -and -not (Test-Path 'tools\mpv\mpv.exe')) {
-    winget install -e --id shinchiro.mpv --accept-package-agreements --accept-source-agreements
-    $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
-    $mpv = Get-Command mpv -ErrorAction SilentlyContinue
+# The winget installer (shinchiro) doesn't add mpv to PATH, so look where installers put it.
+function Find-Mpv {
+    $c = Get-Command mpv -ErrorAction SilentlyContinue; if ($c) { return $c.Source }
+    foreach ($p in @("$PSScriptRoot\tools\mpv\mpv.exe", "$env:LOCALAPPDATA\Microsoft\WinGet\Links\mpv.exe")) { if (Test-Path $p) { return $p } }
+    $keys = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    foreach ($e in (Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '*mpv*' })) {
+        foreach ($dir in @($e.InstallLocation, (Split-Path ($e.DisplayIcon -replace '"|,.*$','') -ErrorAction SilentlyContinue))) {
+            if ($dir -and (Test-Path (Join-Path $dir 'mpv.exe'))) { return (Join-Path $dir 'mpv.exe') }
+        }
+    }
+    foreach ($r in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA\Microsoft\WinGet\Packages")) {
+        if (-not $r -or -not (Test-Path $r)) { continue }
+        $hit = Get-ChildItem -Path $r -Filter mpv.exe -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($hit) { return $hit.FullName }
+    }
+    return $null
 }
-if ($mpv -or (Test-Path 'tools\mpv\mpv.exe')) { Ok 'mpv found' } else { Warn 'mpv not found: install it from mpv.io or put mpv.exe in MusicBot\tools\mpv\' }
+$mpvExe = Find-Mpv
+if (-not $mpvExe) {
+    winget install -e --id shinchiro.mpv --accept-package-agreements --accept-source-agreements
+    $mpvExe = Find-Mpv
+}
+if ($mpvExe) { Ok "mpv: $mpvExe" } else { Warn 'mpv not found: download it from mpv.io and put mpv.exe in MusicBot\tools\mpv\' }
 
 Step 'Config'
 if (-not (Test-Path 'config.json')) { Copy-Item 'config.example.json' 'config.json'; Ok 'config.json created' } else { Ok 'config.json exists' }
+if ($mpvExe) {
+    & $pyExe -c "import json,sys; p='config.json'; c=json.load(open(p,encoding='utf-8')); c['mpv_path']=sys.argv[1]; json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)" $mpvExe
+    Ok 'mpv_path saved in config.json'
+}
 
 Step 'Virtual cable for the bot'
-& $pyExe bot.py --devices
-$cfg = Get-Content config.json -Raw | ConvertFrom-Json
-$found = (& $pyExe bot.py --devices) -match [regex]::Escape($cfg.audio_output)
-if ($found) { Ok "$($cfg.audio_output) found" }
+$cfg = Get-Content config.json -Raw -Encoding UTF8 | ConvertFrom-Json
+$devices = & $pyExe bot.py --devices 2>&1
+$devices | ForEach-Object { Write-Host "  $_" }
+if ($devices -match [regex]::Escape($cfg.audio_output)) { Ok "$($cfg.audio_output) found" }
 else { Warn "$($cfg.audio_output) not found. Install VB-CABLE A+B from vb-audio.com/Cable (restart after), or set audio_output in config.json." }
 
 Step 'BlueStacks (bot instance)'
@@ -65,7 +85,7 @@ $adb = @($cfg.chat.adb_path, 'C:\Program Files\BlueStacks_nxt\HD-Adb.exe', 'C:\P
        Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $adb) { Warn 'HD-Adb.exe not found: set chat.adb_path in config.json.'; Read-Host 'Enter to close'; exit }
 $serial = $cfg.chat.serial
-Write-Host "  BlueStacks › Settings › Advanced › Android Debug Bridge must be ON in the bot instance (it shows the port)."
+Write-Host "  BlueStacks > Settings > Advanced > Android Debug Bridge must be ON in the bot instance (it shows the port)."
 & $adb connect $serial | Out-Host
 $state = (& $adb -s $serial get-state 2>$null)
 if ($state -ne 'device') { Warn "Can't reach $serial. Check the ADB port in the bot instance and set chat.serial."; Read-Host 'Enter to close'; exit }
@@ -83,5 +103,5 @@ if ($ime -notmatch 'com.android.adbkeyboard') {
 & $adb -s $serial shell ime set com.android.adbkeyboard/.AdbIME | Out-Host
 Ok 'ADBKeyBoard ready (Arabic replies)'
 
-Write-Host "`nDone. Next: in the bot instance set Settings › Devices › Microphone = CABLE-A Output, open the group chat, then run start.bat" -ForegroundColor Cyan
+Write-Host "`nDone. Next: in the bot instance set Settings > Devices > Microphone = CABLE-A Output, open the group chat, then run start.bat" -ForegroundColor Cyan
 Read-Host "`nEnter to close"

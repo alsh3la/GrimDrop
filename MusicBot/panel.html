@@ -123,8 +123,13 @@ async function refresh() {
   $('pos').textContent = fmt(s.position); $('dur').textContent = c && c.duration ? fmt(c.duration) : '';
   $('progress').style.width = c && c.duration ? Math.min(100, s.position / c.duration * 100) + '%' : '0';
   const chat = $('chat');
-  chat.className = 'pill ' + (!s.chat.enabled ? '' : s.chat.connected ? 'on' : 'off');
-  chat.textContent = !s.chat.enabled ? 'Chat off' : s.chat.connected ? 'Chat connected' : 'Chat offline';
+  if (s.agent) {                       // cloud panel: show whether the PC (audio) is online
+    chat.className = 'pill ' + (s.agent.online ? 'on' : 'off');
+    chat.textContent = s.agent.online ? 'PC online' : 'PC offline';
+  } else {
+    chat.className = 'pill ' + (!s.chat.enabled ? '' : s.chat.connected ? 'on' : 'off');
+    chat.textContent = !s.chat.enabled ? 'Chat off' : s.chat.connected ? 'Chat connected' : 'Chat offline';
+  }
   chat.title = s.chat.error || '';
   $('queue').innerHTML = s.queue.length ? s.queue.map((t, i) =>
     `<li><span class="n">${i + 1}</span><span class="t">${esc(t.title)}</span><button onclick="cmd('remove ${i + 1}')">✕</button></li>`).join('')

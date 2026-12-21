@@ -51,15 +51,29 @@ class PlayerError(Exception):
 
 
 def find_mpv(configured: str = "") -> str:
-    """mpv.exe from config, next to the bot (tools/mpv), or PATH."""
+    """mpv.exe from config, next to the bot (tools/mpv), PATH, or where installers put it
+    (the winget/Inno installer doesn't add mpv to PATH)."""
     here = os.path.dirname(os.path.abspath(__file__))
-    for candidate in (configured,
-                      os.path.join(here, "tools", "mpv", "mpv.exe"),
-                      os.path.join(here, "tools", "mpv.exe"),
-                      shutil.which("mpv") or ""):
+    env = os.environ.get
+    candidates = [configured,
+                  os.path.join(here, "tools", "mpv", "mpv.exe"),
+                  os.path.join(here, "tools", "mpv.exe"),
+                  shutil.which("mpv") or "",
+                  os.path.join(env("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Links", "mpv.exe")]
+    for root in (env("ProgramFiles", ""), env("ProgramFiles(x86)", ""),
+                 os.path.join(env("LOCALAPPDATA", ""), "Programs"),
+                 os.path.join(env("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Packages")):
+        if not root or not os.path.isdir(root):
+            continue
+        for name in os.listdir(root):
+            if "mpv" in name.lower():
+                base = os.path.join(root, name)
+                for sub in ("", "mpv"):
+                    candidates.append(os.path.join(base, sub, "mpv.exe"))
+    for candidate in candidates:
         if candidate and os.path.isfile(candidate):
             return candidate
-    raise PlayerError("mpv not found. Run setup.ps1 or put mpv.exe in MusicBot\\tools\\mpv\\.")
+    raise PlayerError("mpv not found. Run setup.bat, or set mpv_path in config.json to mpv.exe.")
 
 
 def find_ytdlp_exe() -> str:
@@ -125,12 +139,36 @@ def search(query: str, requested_by: str = "") -> Track:
                  duration=int(info.get("duration") or 0), requested_by=requested_by)
 
 
+def search_many(query: str, count: int = 5) -> list[Track]:
+    """Top `count` YouTube results (title, link, duration) for a picker. A link returns just that track."""
+    if query.startswith(("http://", "https://")):
+        return [search(query)]
+    if yt_dlp is None:
+        raise PlayerError("yt-dlp isn't installed (pip install yt-dlp).")
+    opts = {"quiet": True, "no_warnings": True, "extract_flat": True, "skip_download": True}
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"ytsearch{count}:{query}", download=False)
+    except Exception as e:
+        raise PlayerError(f"Search failed: {str(e).splitlines()[0][:160]}") from e
+    tracks = []
+    for e in (info or {}).get("entries") or []:
+        if not e or not e.get("id"):
+            continue
+        url = e.get("url") if str(e.get("url", "")).startswith("http") else f"https://www.youtube.com/watch?v={e['id']}"
+        tracks.append(Track(title=(e.get("title") or query).strip(), url=url, duration=int(e.get("duration") or 0)))
+    if not tracks:
+        raise PlayerError(f"Nothing found for “{query}”.")
+    return tracks
+
+
 class Player:
     """Queue + one mpv process at a time. Thread-safe; `on_change` fires after every state change."""
 
     def __init__(self, device: str, mpv_path: str = "", volume: int = 70, audio_filter: str = DEFAULT_FILTER,
                  max_queue: int = 50, on_change: Optional[Callable[[], None]] = None,
-                 on_track: Optional[Callable[[Track], None]] = None, log: Callable[[str], None] = print):
+                 on_track: Optional[Callable[[Track], None]] = None, log: Callable[[str], None] = print,
+                 on_finish: Optional[Callable[[Track, bool], None]] = None):
         self.mpv = find_mpv(mpv_path)
         self.device_name = device
         self.device = resolve_device(self.mpv, device)
@@ -139,6 +177,7 @@ class Player:
         self.max_queue = max_queue
         self.on_change = on_change or (lambda: None)
         self.on_track = on_track or (lambda t: None)
+        self.on_finish = on_finish or (lambda t, skipped: None)   # (track, skipped/stopped)
         self.log = log
 
         self.queue: list[Track] = []
@@ -277,6 +316,10 @@ class Player:
             except Exception as e:  # never let the chat reply stop the music
                 self.log(f"announce failed: {e}")
             code = self._play(track)
+            try:
+                self.on_finish(track, self._skip.is_set())
+            except Exception as e:
+                self.log(f"finish hook failed: {e}")
             if code not in (0, None) and not self._skip.is_set():
                 self.log(f"mpv exited with {code} for {track.title}")
                 time.sleep(1)

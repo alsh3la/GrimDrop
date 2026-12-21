@@ -34,6 +34,8 @@ DEFAULTS = {
     "max_minutes": 15,
     "audio_filter": None,
     "panel": {"port": 8787, "token": ""},
+    "telegram": {"token": "", "allowed_chats": [], "announce": True},
+    "cloud": {"url": "", "agent_key": ""},      # set by cloud\\deploy.bat: the Worker runs the bot, this PC plays
     "chat": {
         "enabled": True,
         "adb_path": "",
@@ -95,6 +97,10 @@ class Bot:
         if with_chat and cfg["chat"].get("enabled", True):
             from chat import ChatBridge
             self.chat = ChatBridge(cfg["chat"], self.command, log)
+        self.telegram = None
+        if with_chat and cfg.get("telegram", {}).get("token"):
+            from telegram_bot import TelegramBot
+            self.telegram = TelegramBot(self, cfg["telegram"], lambda: save_config(self.cfg), log)
 
     # ---- commands (chat and panel share these) -----------------------------------------------------------
 
@@ -177,6 +183,8 @@ class Bot:
     def _announce(self, track: Track) -> None:
         if self.chat and self.cfg["chat"].get("announce", True):
             self.chat.reply(f"▶ Now playing: {track.label()}")
+        if self.telegram:
+            self.telegram.announce(track)
 
     # ---- run ---------------------------------------------------------------------------------------------
 
@@ -188,6 +196,9 @@ class Bot:
         if self.chat:
             threading.Thread(target=self.chat.run_forever, args=(lambda: self.stopping,),
                              name="psbot-chat", daemon=True).start()
+        if self.telegram:
+            threading.Thread(target=self.telegram.run_forever, args=(lambda: self.stopping,),
+                             name="psbot-telegram", daemon=True).start()
         log(f"Audio → {self.cfg['audio_output']}  ({self.player.device})")
         log(f"Panel → http://{lan_ip()}:{panel.get('port', 8787)}/?t={panel['token']}")
         log("Ready. Ctrl+C to quit.")
@@ -219,13 +230,25 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--play", metavar="SONG", help="play one song into the cable (audio test)")
     ap.add_argument("--dump", action="store_true", help="save the BlueStacks screen to psbot-screen.xml")
     ap.add_argument("--no-chat", action="store_true", help="panel only, don't read the chat")
+    ap.add_argument("--telegram", metavar="TOKEN", help="save the Telegram bot token (from @BotFather) and exit")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     cfg = load_config()
 
+    if args.telegram:
+        cfg.setdefault("telegram", {})["token"] = args.telegram.strip()
+        save_config(cfg)
+        print(f"✔ Telegram token saved. Start the bot, add it to your group and send: /claim {cfg['panel']['token']}")
+        return 0
+
     if args.devices:
-        for dev_id, name in list_audio_devices(find_mpv(cfg.get("mpv_path", ""))):
+        try:
+            devices = list_audio_devices(find_mpv(cfg.get("mpv_path", "")))
+        except PlayerError as e:
+            print(f"✖ {e}")
+            return 1
+        for dev_id, name in devices:
             mark = "  ◀ bot" if cfg["audio_output"].lower() in name.lower() else ""
             print(f"{name}   [{dev_id}]{mark}")
         return 0
@@ -244,6 +267,16 @@ def main(argv: Optional[list[str]] = None) -> int:
             if n.text or n.desc or "EditText" in n.cls:
                 print(f"  y={n.y1:4d} {n.cls.split('.')[-1]:14s} id={n.rid.split('/')[-1]:24s} "
                       f"{'[click] ' if n.clickable else ''}{(n.text or n.desc)[:60]}")
+        return 0
+
+    if cfg.get("cloud", {}).get("url") and not args.play:
+        from agent import CloudAgent
+        try:
+            agent = CloudAgent(cfg, log)
+        except (PlayerError, RuntimeError) as e:
+            print(f"✖ {e}")
+            return 1
+        agent.run()
         return 0
 
     try:
