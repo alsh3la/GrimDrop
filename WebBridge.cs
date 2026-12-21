@@ -215,7 +215,20 @@ public sealed class WebBridge : IDisposable
                 case "spkStop": _window.Speaker.Disconnect(); break;
                 case "mbWatch":
                     _window.MusicBot.Watching = msg?["on"]?.GetValue<bool>() ?? false;
-                    if (_window.MusicBot.Watching) await _window.MusicBot.ProfilesAsync();
+                    if (_window.MusicBot.Watching)
+                    {
+                        _window.MusicBot.LoadDevice();
+                        _ = _window.MusicBot.LoadMumuInstancesAsync();
+                        await _window.MusicBot.ProfilesAsync();
+                    }
+                    break;
+                case "mbDevice":
+                    Post(new
+                    {
+                        type = "mbReply",
+                        text = _window.MusicBot.SetDevice(Str(msg, "emulator"), msg?["index"]?.GetValue<int>() ?? 0,
+                                                          Str(msg, "device"), Str(msg, "iphone")),
+                    });
                     break;
                 case "mbStart": _window.MusicBot.Start(); break;
                 case "mbStop": _window.MusicBot.Stop(); break;
@@ -575,6 +588,11 @@ public sealed class WebBridge : IDisposable
             type = "musicbot", configured = m.Configured, cloud = m.CloudReady, online = m.Online, running = m.Running,
             busy = m.Busy, error = m.Error, auto = m.AutoStart, panel = m.PanelUrl, folder = m.Folder,
             state = m.State, profiles = m.Profiles, log = m.LogLines.TakeLast(80),
+            dev = new
+            {
+                emulator = m.Device.Emulator, index = m.Device.Index, device = m.Device.Device, iphone = m.Device.IphoneHost,
+                instances = m.MumuInstances.Select(x => new { index = x.Index, name = x.Name }),
+            },
         });
     }
 

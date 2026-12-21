@@ -299,6 +299,7 @@ function renderMusicBot(m) {
   $("mb-loop").textContent = s.loop ? "Loop: on" : "Loop";
   $("mb-vol").textContent = s.volume ?? "–";
   $("mb-auto").checked = !!m.auto;
+  renderMbDevice(m.dev);
   $("mb-folder").textContent = m.folder || "–";
 
   const q = s.queue || [];
@@ -324,6 +325,27 @@ function renderMusicBot(m) {
 $("mb-start").addEventListener("click", () => send("mbStart"));
 $("mb-stop").addEventListener("click", () => { if (confirm("Turn the music bot off? BlueStacks closes too.")) send("mbStop"); });
 $("mb-auto").addEventListener("change", (e) => send("mbAuto", { on: e.target.checked }));
+
+function renderMbDevice(d) {
+  if (!d) return;
+  const active = document.activeElement;
+  const emu = $("mb-emu"), inst = $("mb-mumu"), dev = $("mb-device"), ip = $("mb-iphone");
+  if (active !== emu) emu.value = d.emulator === "mumu" ? "mumu" : "bluestacks";
+  const list = (d.instances && d.instances.length) ? d.instances : [0, 1, 2, 3].map((i) => ({ index: i, name: i ? `Instance ${i}` : "Main" }));
+  if (!list.some((x) => x.index === d.index)) list.push({ index: d.index, name: `Instance ${d.index}` });
+  const html = list.map((x) => `<option value="${x.index}">#${x.index} · ${esc(x.name)}</option>`).join("");
+  if (active !== inst && inst.dataset.html !== html) { inst.innerHTML = html; inst.dataset.html = html; }
+  if (active !== inst) inst.value = String(d.index);
+  if (active !== dev) dev.value = ["auto", "bluestacks", "iphone"].includes(d.device) ? d.device : "auto";
+  if (active !== ip) ip.value = d.iphone || "";
+  $("mb-mumu-row").classList.toggle("hidden", emu.value !== "mumu");
+}
+function saveMbDevice() {
+  $("mb-mumu-row").classList.toggle("hidden", $("mb-emu").value !== "mumu");
+  send("mbDevice", { emulator: $("mb-emu").value, index: parseInt($("mb-mumu").value || "0", 10),
+                     device: $("mb-device").value, iphone: $("mb-iphone").value.trim() });
+}
+["mb-emu", "mb-mumu", "mb-device", "mb-iphone"].forEach((id) => $(id).addEventListener("change", saveMbDevice));
 $("mb-open-panel").addEventListener("click", () => send("mbPanel"));
 $("mb-copy-panel").addEventListener("click", () => mb?.panel && send("mbCopy", { text: mb.panel, label: "your panel link" }));
 $("mb-open-folder").addEventListener("click", () => send("mbFolder"));

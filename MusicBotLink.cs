@@ -267,6 +267,91 @@ public sealed class MusicBotLink : IDisposable
         Changed?.Invoke();
     }
 
+    // ---- device switcher (config.json in the MusicBot folder; launcher.py reads it on the next start) --------
+
+    public sealed record DeviceChoice(string Emulator, int Index, string Device, string IphoneHost);
+    public DeviceChoice Device { get; private set; } = new("bluestacks", 0, "auto", "");
+    public IReadOnlyList<(int Index, string Name)> MumuInstances { get; private set; } = [];
+
+    private string? ConfigPath => Folder is { } f ? Path.Combine(f, "config.json") : null;
+
+    public void LoadDevice()
+    {
+        try
+        {
+            if (ConfigPath is not { } p || !File.Exists(p)) return;
+            var c = JsonNode.Parse(File.ReadAllText(p))!;
+            Device = new(c["emulator"]?.GetValue<string>() ?? "bluestacks",
+                         c["mumu"]?["index"]?.GetValue<int>() ?? 0,
+                         c["device"]?.GetValue<string>() ?? "auto",
+                         c["iphone"]?["host"]?.GetValue<string>() ?? "");
+        }
+        catch { }
+    }
+
+    public string SetDevice(string emulator, int index, string device, string iphoneHost)
+    {
+        if (ConfigPath is not { } p || !File.Exists(p)) return "config.json not found: run setup.bat first.";
+        try
+        {
+            var c = JsonNode.Parse(File.ReadAllText(p))!.AsObject();
+            c["emulator"] = emulator is "mumu" ? "mumu" : "bluestacks";
+            var mm = c["mumu"] as JsonObject ?? new JsonObject();
+            mm["index"] = Math.Clamp(index, 0, 64);
+            c["mumu"] = mm;
+            c["device"] = device is "iphone" or "bluestacks" ? device : "auto";
+            var ip = c["iphone"] as JsonObject ?? new JsonObject();
+            ip["host"] = iphoneHost.Trim();
+            c["iphone"] = ip;
+            var opts = new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            };
+            File.WriteAllText(p, c.ToJsonString(opts), new UTF8Encoding(false));
+            LoadDevice();
+            Changed?.Invoke();
+            return Running ? "Saved. It applies the next time the bot starts." : "Saved.";
+        }
+        catch (Exception ex) { return $"Couldn't save config.json: {ex.Message}"; }
+    }
+
+    /// <summary>MuMu's instances (index + name) from `MuMuManager info -v all`, for the picker.</summary>
+    public async Task LoadMumuInstancesAsync()
+    {
+        string[] candidates =
+        [
+            @"C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe",
+            @"C:\Program Files\Netease\MuMuPlayer-12.0\shell\MuMuManager.exe",
+        ];
+        var exe = candidates.FirstOrDefault(File.Exists);
+        if (exe is null) return;
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo(exe, "info -v all")
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+                StandardOutputEncoding = Encoding.UTF8,
+            });
+            if (proc is null) return;
+            using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var text = await proc.StandardOutput.ReadToEndAsync(wait.Token);
+            var start = text.IndexOf('{');
+            if (start < 0) return;
+            var root = JsonNode.Parse(text[start..])!.AsObject();
+            var list = new List<(int, string)>();
+            if (root["index"] is not null)                       // a single instance comes back unwrapped
+                list.Add((int.TryParse(root["index"]!.ToString(), out var i0) ? i0 : 0, root["name"]?.ToString() ?? "MuMu"));
+            else
+                foreach (var (k, v) in root)
+                    if (int.TryParse(k, out var i) && v is JsonObject o)
+                        list.Add((i, o["name"]?.ToString() ?? $"MuMu {i}"));
+            MumuInstances = list.OrderBy(x => x.Item1).ToList();
+            _ui.TryEnqueue(() => Changed?.Invoke());
+        }
+        catch { }
+    }
+
     public void OpenPanel()
     {
         if (PanelUrl is { } url) Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
