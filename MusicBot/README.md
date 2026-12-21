@@ -35,3 +35,11 @@ and send `/claim <panel token>` there (the message is deleted right away).
 and the web panel at `https://psbot.<you>.workers.dev/?t=<token>`. The bot answers and keeps the queue even when the
 PC is off; the PC (`start.bat`, now `agent.py`) connects over a WebSocket and only plays audio, searches with yt-dlp and
 relays the PS group chat. With a YouTube Data API key the bot can also search while the PC is off.
+
+## One click and requests
+- `run.bat` (launcher.py): starts the bot's BlueStacks instance (found from the ADB port), opens the PlayStation App,
+  optionally taps through `bluestacks.party_steps`, keeps BlueStacks minimized at below-normal priority on 2 CPUs,
+  runs the bot, and closes the instance it opened when the bot stops.
+- Friends press "Ask the owner to start it" (panel) or `/request` (Telegram) while the bot is off. Grim on the PC
+  (`MusicBotLink.cs`) polls the Worker, shows a notification, and clicking it runs `run.bat`. The tray has
+  "Start music bot" / "Turn music bot off"; the owner's panel has "Turn the bot off".

@@ -62,6 +62,7 @@ Step 'Config'
 & $py -c "import json,sys; p=sys.argv[1]; c=json.load(open(p,encoding='utf-8')); c.setdefault('cloud',{}); c['cloud']['url']=sys.argv[2]; c['cloud']['agent_key']=sys.argv[3]; c['panel']['token']=sys.argv[4]; c.setdefault('telegram',{})['token']=sys.argv[5]; json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)" "$bot\config.json" $url $agentKey $panel $tg
 & $py -m pip install --quiet websocket-client
 Ok 'config.json updated (cloud mode)'
+Push-Location $bot; & $py -c "import sys; sys.path.insert(0, '.'); import bot; bot.write_grim_link(bot.load_config())"; Pop-Location
 
 Write-Host "`nDone." -ForegroundColor Cyan
 Write-Host "  Panel (share with friends): $url/?t=$panel"

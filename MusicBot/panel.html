@@ -49,6 +49,11 @@
     <span class="dim" id="state">Idle</span>
     <span class="pill" id="chat">Chat</span>
   </div>
+  <div id="offline" style="display:none;margin:4px 0 10px">
+    <div class="dim" id="offlineText">The bot is off.</div>
+    <button class="primary" style="width:100%;margin-top:8px" id="askBtn" onclick="ask()">Ask the owner to start it</button>
+    <button class="danger" style="width:100%;margin-top:8px;display:none" id="stopBot" onclick="stopBot()">Turn the bot off</button>
+  </div>
   <div class="np-title" id="title">Nothing playing</div>
   <div class="dim" id="by"></div>
   <div class="bar"><i id="progress"></i></div>
@@ -134,6 +139,16 @@ async function refresh() {
   $('loop').textContent = s.loop ? 'Loop: on' : 'Loop';
   $('vol').value = s.volume; $('volv').textContent = s.volume;
   const c = s.current;
+  if (s.agent) {
+    const off = !s.agent.online, owner = me.role !== 'user';
+    $('offline').style.display = off || owner ? '' : 'none';
+    $('askBtn').style.display = off && !owner ? '' : 'none';
+    $('stopBot').style.display = !off && owner ? '' : 'none';
+    const req = (s.requests || []).map(r => r.from);
+    $('offlineText').textContent = !off ? '' : owner
+      ? (req.length ? `${[...new Set(req)].join(', ')} asked to start the bot. Start it from Grim on the PC.` : 'The bot is off. Start it from Grim on the PC.')
+      : 'The bot is off. Songs you add wait in the queue.';
+  }
   $('title').textContent = c ? c.title : 'Nothing playing';
   $('by').textContent = c && c.requested_by ? 'by ' + c.requested_by : '';
   const mineNow = c && (me.role !== 'user' || c.requested_by === me.name);
@@ -159,6 +174,8 @@ async function refresh() {
     : '<li class="dim">Empty. Add a song above or type !play in the group chat.</li>';
   $('log').textContent = (s.history || []).slice().reverse().join('\n');
 }
+async function ask() { try { const r = await api('/api/request', {}); toast(r.reply); } catch (e) { toast(e.message); } }
+async function stopBot() { if (!confirm('Turn the bot off on the PC?')) return; try { const r = await api('/api/agent/stop', {}); toast(r.reply); } catch (e) { toast(e.message); } }
 async function profiles(path = '', body = {}) {
   let r;
   try { r = path ? await api('/api/profiles/' + path, body) : await api('/api/profiles'); } catch (e) { toast(e.message); return; }

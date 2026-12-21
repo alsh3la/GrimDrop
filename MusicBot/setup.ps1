@@ -38,7 +38,7 @@ Set-Content -Path 'python_path.txt' -Value $pyExe -Encoding ASCII     # start.ba
 Ok "$(& $pyExe --version)  ($pyExe)"
 
 Step 'yt-dlp'
-& $pyExe -m pip install --upgrade --quiet pip yt-dlp websocket-client
+& $pyExe -m pip install --upgrade --quiet pip yt-dlp websocket-client psutil
 Ok "yt-dlp $(& $pyExe -m yt_dlp --version)"
 
 Step 'mpv'
@@ -103,5 +103,7 @@ if ($ime -notmatch 'com.android.adbkeyboard') {
 & $adb -s $serial shell ime set com.android.adbkeyboard/.AdbIME | Out-Host
 Ok 'ADBKeyBoard ready (Arabic replies)'
 
+& $pyExe -c "import sys; sys.path.insert(0, '.'); import bot; bot.write_grim_link(bot.load_config())"
+Ok 'Grim (PC app) can now start/stop the bot and show requests'
 Write-Host "`nDone. Next: in the bot instance set Settings > Devices > Microphone = CABLE-A Output, open the group chat, then run start.bat" -ForegroundColor Cyan
 Read-Host "`nEnter to close"

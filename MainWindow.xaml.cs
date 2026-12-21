@@ -25,6 +25,8 @@ public sealed partial class MainWindow : Window
     public Maintenance Maintenance { get; }
     public GitDashboard Git { get; }
     public Updater Updater { get; }
+    /// PS Music Bot: friends' start requests and tray start/stop (MusicBotLink.cs).
+    public MusicBotLink MusicBot { get; }
     public Spotlight Spotlight { get; }
     public Shelf Shelf { get; }
     public PhoneSpeaker Speaker { get; }
@@ -113,6 +115,11 @@ public sealed partial class MainWindow : Window
         Git.Notice += (title, text) => Notify(title, text, ShowWindow);
         Updater = new Updater(DispatcherQueue);
         Updater.Notice += (title, text) => Notify(title, text, ShowWindow);
+        MusicBot = new MusicBotLink(DispatcherQueue);
+        // A friend's request shows even with the window in front: clicking it starts the bot.
+        MusicBot.Notice += (title, text, onClick) => _tray.Notify(title, text, onClick);
+        _tray.MusicBotState = () => MusicBot.Configured ? MusicBot.Online : null;
+        _tray.MusicBotRequested += () => { if (MusicBot.Online) MusicBot.Stop(); else MusicBot.Start(); };
         Shelf = new Shelf(this, DispatcherQueue);
         Speaker = new PhoneSpeaker(DispatcherQueue);
         Speaker.Changed += () => Session.SetQuiet(Speaker.ConnectedId != null);
@@ -129,6 +136,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             Mic.Dispose();
+            MusicBot.Dispose();
             Awake.Dispose();
             Grab.Dispose();
             _tray.Dispose();
