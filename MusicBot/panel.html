@@ -42,7 +42,7 @@
 </style>
 </head>
 <body>
-<h1>PS Music Bot</h1>
+<h1>PS Music Bot <span id="hello" style="text-transform:none;letter-spacing:0"></span></h1>
 
 <div class="card">
   <div class="row" style="justify-content:space-between">
@@ -50,19 +50,20 @@
     <span class="pill" id="chat">Chat</span>
   </div>
   <div class="np-title" id="title">Nothing playing</div>
+  <div class="dim" id="by"></div>
   <div class="bar"><i id="progress"></i></div>
   <div class="row dim" style="justify-content:space-between"><span id="pos">0:00</span><span id="dur"></span></div>
   <div class="row" style="margin-top:12px">
-    <button onclick="cmd(paused ? 'resume' : 'pause')" id="pp">Pause</button>
-    <button class="primary" onclick="cmd('skip')">Skip</button>
-    <button class="danger" onclick="if(confirm('Stop and clear the queue?')) cmd('stop')">Stop</button>
+    <button onclick="cmd(paused ? 'resume' : 'pause')" id="pp" class="owner">Pause</button>
+    <button class="primary" onclick="cmd('skip')" id="skip">Skip</button>
+    <button class="danger owner" onclick="if(confirm('Stop and clear the queue?')) cmd('stop')">Stop</button>
   </div>
-  <div class="row" style="margin-top:14px">
+  <div class="row owner" style="margin-top:14px">
     <span class="dim" style="width:64px">Volume</span>
     <input type="range" min="0" max="130" id="vol" onchange="cmd('vol ' + this.value)">
     <span class="dim" id="volv" style="width:34px;text-align:right"></span>
   </div>
-  <div class="row" style="margin-top:10px">
+  <div class="row owner" style="margin-top:10px">
     <button onclick="cmd('shuffle')">Shuffle</button>
     <button onclick="cmd('loop')" id="loop">Loop</button>
   </div>
@@ -74,7 +75,7 @@
   </form>
   <div class="row" style="margin-top:10px">
     <button class="primary" onclick="add(false)">Add to queue</button>
-    <button onclick="add(true)">Play next</button>
+    <button onclick="add(true)" class="owner">Play next</button>
   </div>
 </div>
 
@@ -83,7 +84,16 @@
   <ol id="queue"></ol>
 </div>
 
-<div class="card">
+<div class="card owner" id="profilesCard" style="display:none">
+  <div class="dim" style="margin-bottom:6px">Profiles: each friend gets their own link</div>
+  <ol id="profiles"></ol>
+  <form class="row" style="margin-top:10px" onsubmit="event.preventDefault(); addProfile()">
+    <input type="search" id="pname" placeholder="Friend's name" autocomplete="off" maxlength="24">
+    <button class="primary" style="flex:0 0 90px">Add</button>
+  </form>
+</div>
+
+<div class="card owner">
   <div class="dim" style="margin-bottom:6px">Activity</div>
   <div class="log" id="log"></div>
 </div>
@@ -92,7 +102,7 @@
 
 <script>
 const token = new URLSearchParams(location.search).get('t') || '';
-let paused = false, timer;
+let paused = false, timer, me = { role: 'admin', name: '' }, profilesLoaded = false;
 const $ = id => document.getElementById(id);
 const fmt = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2,'0')}:${x}` : `${m}:${x}`; };
@@ -114,11 +124,20 @@ async function add(next) { const q = $('q').value.trim(); if (!q) return; $('q')
 async function refresh() {
   let s; try { s = await api('/api/state'); } catch (e) { $('state').textContent = 'Bot offline'; return; }
   paused = s.paused;
+  if (s.me) {
+    me = s.me;
+    $('hello').textContent = me.role === 'user' ? '· ' + me.name : '';
+    document.querySelectorAll('.owner').forEach(el => el.style.display = me.role === 'user' ? 'none' : '');
+    if (me.role === 'admin' && s.device === 'cloud' && !profilesLoaded) { profilesLoaded = true; $('profilesCard').style.display = ''; profiles(); }
+  }
   $('pp').textContent = paused ? 'Resume' : 'Pause';
   $('loop').textContent = s.loop ? 'Loop: on' : 'Loop';
   $('vol').value = s.volume; $('volv').textContent = s.volume;
   const c = s.current;
   $('title').textContent = c ? c.title : 'Nothing playing';
+  $('by').textContent = c && c.requested_by ? 'by ' + c.requested_by : '';
+  const mineNow = c && (me.role !== 'user' || c.requested_by === me.name);
+  $('skip').disabled = !mineNow; $('skip').style.opacity = mineNow ? 1 : .4;
   $('state').textContent = c ? (paused ? 'Paused' : 'Playing') : 'Idle';
   $('pos').textContent = fmt(s.position); $('dur').textContent = c && c.duration ? fmt(c.duration) : '';
   $('progress').style.width = c && c.duration ? Math.min(100, s.position / c.duration * 100) + '%' : '0';
@@ -131,10 +150,29 @@ async function refresh() {
     chat.textContent = !s.chat.enabled ? 'Chat off' : s.chat.connected ? 'Chat connected' : 'Chat offline';
   }
   chat.title = s.chat.error || '';
-  $('queue').innerHTML = s.queue.length ? s.queue.map((t, i) =>
-    `<li><span class="n">${i + 1}</span><span class="t">${esc(t.title)}</span><button onclick="cmd('remove ${i + 1}')">✕</button></li>`).join('')
+  $('queue').innerHTML = s.queue.length ? s.queue.map((t, i) => {
+    const mine = me.role !== 'user' || t.requested_by === me.name;
+    const who = t.requested_by ? `<div class="dim" style="font-size:12px">${esc(t.requested_by)}</div>` : '';
+    return `<li${mine && me.role === 'user' ? ' style="background:#16203a;border-radius:10px;padding-left:6px"' : ''}><span class="n">${i + 1}</span>` +
+      `<span class="t">${esc(t.title)}${who}</span>${mine ? `<button onclick="cmd('remove ${i + 1}')">✕</button>` : ''}</li>`;
+  }).join('')
     : '<li class="dim">Empty. Add a song above or type !play in the group chat.</li>';
   $('log').textContent = (s.history || []).slice().reverse().join('\n');
+}
+async function profiles(path = '', body = {}) {
+  let r;
+  try { r = path ? await api('/api/profiles/' + path, body) : await api('/api/profiles'); } catch (e) { toast(e.message); return; }
+  $('profiles').innerHTML = r.profiles.length ? r.profiles.map(p =>
+    `<li><span class="t"><b>${esc(p.name)}</b></span>` +
+    `<button style="background:#1f2a40;color:var(--text)" onclick="copyLink('${p.link}', '${esc(p.name).replace(/'/g, "")}')">Copy link</button>` +
+    `<button onclick="if(confirm('New link for ${esc(p.name).replace(/'/g, "")}? The old one stops working.')) profiles('relink', {id:'${p.id}'})" style="background:#1f2a40;color:var(--dim)">↻</button>` +
+    `<button onclick="if(confirm('Delete ${esc(p.name).replace(/'/g, "")}?')) profiles('delete', {id:'${p.id}'})">✕</button></li>`).join('')
+    : '<li class="dim">No profiles yet. Add your friends below.</li>';
+}
+async function addProfile() { const n = $('pname').value.trim(); if (!n) return; $('pname').value = ''; await profiles('add', { name: n }); }
+async function copyLink(link, name) {
+  try { await navigator.clipboard.writeText(link); toast(`Link for ${name} copied`); }
+  catch { prompt('Copy this link', link); }
 }
 refresh(); setInterval(refresh, 2000);
 </script>
