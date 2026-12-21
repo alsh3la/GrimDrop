@@ -21,5 +21,5 @@ Commands: `!play <song or link>` `!playnext` `!skip` `!pause` `!resume` `!stop` 
 `!remove <#>` `!shuffle` `!loop` `!clear` `!help`.
 
 Setup: install VB-CABLE A+B, create a BlueStacks instance for the bot (ADB on, Microphone = CABLE-A Output,
-Speakers = CABLE-B Input), run `setup.ps1`, open the group chat in that instance, run `start.bat`.
+Speakers = CABLE-B Input), run `setup.bat`, open the group chat in that instance, run `start.bat`.
 If the chat isn't read correctly, run `start.bat --dump` and set `chat.input_id` / `chat.send_id` in `config.json`.
