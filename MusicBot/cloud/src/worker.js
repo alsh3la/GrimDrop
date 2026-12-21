@@ -254,8 +254,40 @@ export class Room extends DurableObject {
       return result;
     }
     if (/^https?:\/\//.test(q)) return [{ title: q, url: q, duration: 0 }];
-    if (this.env.YT_API_KEY) return this.youtube(q, n);
-    throw new Error("The PC is offline. Turn it on (or add a YouTube API key to search while it's off).");
+    if (this.env.YT_API_KEY) {
+      try { return await this.youtube(q, n); } catch (e) { console.log("api search", e.message); }
+    }
+    return this.youtubeWeb(q, n);
+  }
+
+  // PC off and no API key: YouTube's own web search endpoint (what youtube.com calls). No key, no daily quota.
+  async youtubeWeb(q, n) {
+    const r = await fetch("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0", "accept-language": "en" },
+      body: JSON.stringify({
+        context: { client: { clientName: "WEB", clientVersion: "2.20250101.00.00", hl: "en", gl: "US" } },
+        query: q, params: "EgIQAQ==",                    // videos only
+      }),
+    });
+    if (!r.ok) throw new Error(`YouTube search failed (${r.status}). Try again or turn the PC on.`);
+    const data = await r.json();
+    const found = [];
+    const walk = (o) => {
+      if (!o || typeof o !== "object" || found.length >= n) return;
+      if (o.videoRenderer?.videoId) {
+        const v = o.videoRenderer;
+        const len = v.lengthText?.simpleText || "";          // "3:45" or "1:02:03"; empty for live
+        const duration = len ? len.split(":").reduce((acc, x) => acc * 60 + (parseInt(x, 10) || 0), 0) : 0;
+        const title = v.title?.runs?.map((x) => x.text).join("") || v.title?.simpleText || q;
+        found.push({ title, url: `https://www.youtube.com/watch?v=${v.videoId}`, duration });
+        return;
+      }
+      for (const k in o) walk(o[k]);
+    };
+    walk(data);
+    if (!found.length) throw new Error(`Nothing found for “${q}”.`);
+    return found;
   }
 
   async youtube(q, n) {

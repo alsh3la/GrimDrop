@@ -32,7 +32,7 @@ Step 'Secrets'
 function New-Secret { -join ((1..32) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) }) }
 $tg = $cfg.telegram.token
 if (-not $tg) { $tg = Read-Host 'Telegram bot token (from @BotFather)' }
-$yt = Read-Host 'YouTube Data API key (optional, Enter to skip)'
+$yt = ''   # not needed: the bot searches YouTube without a key or a daily limit
 $panel = $cfg.panel.token; if (-not $panel) { $panel = New-Secret }
 $agentKey = $cfg.cloud.agent_key; if (-not $agentKey) { $agentKey = New-Secret }
 $hook = New-Secret
