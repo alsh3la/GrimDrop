@@ -40,7 +40,7 @@ export default {
 function defaults() {
   return {
     queue: [], current: null, paused: false, volume: 70, loop: false,
-    history: [], allowedChats: [], panels: {}, picks: {}, username: "",
+    history: [], allowedChats: [], panels: {}, picks: {}, awaiting: {}, username: "",
     profiles: [],                 // [{id, name, token}] — friends' own panel links (/?t=<token>)
     requests: [],                 // [{id, from, at}] — "please start the bot" while the PC is off (Grim on the PC shows them)
     ownerChats: [],               // Telegram private chats of the owner (/owner <token>): requests + Start/Stop buttons
@@ -438,6 +438,18 @@ export class Room extends DurableObject {
     if (!data.ok && !String(data.description || "").includes("not modified")) console.log(method, data.description);
     return data.ok ? data.result : null;
   }
+  async askSong(chatId, waitKey, cmd, replyTo) {
+    const now = Date.now();
+    for (const [k, w] of Object.entries(this.s.awaiting)) if (now - w.at > 5 * 60 * 1000) delete this.s.awaiting[k];
+    this.s.awaiting[waitKey] = { cmd: { pn: "playnext", add: "p" }[cmd] || cmd, at: now };
+    await this.save();
+    return this.tg("sendMessage", {
+      chat_id: chatId, text: "🎵 Send the song name or a link:", parse_mode: "HTML",
+      reply_parameters: { message_id: replyTo, allow_sending_without_reply: true },
+      reply_markup: { force_reply: true, selective: true, input_field_placeholder: "Song name or link" },
+    });
+  }
+
   send(chat_id, text, buttons, reply_to) {
     return this.tg("sendMessage", {
       chat_id, text, parse_mode: "HTML", disable_web_page_preview: true,
@@ -480,10 +492,20 @@ export class Room extends DurableObject {
   }
 
   async onMessage(m) {
-    const text = (m.text || "").trim();
-    if (!text.startsWith("/")) return;
+    let text = (m.text || "").trim();
     const chatId = m.chat.id;
     const who = m.from?.first_name || "someone";
+    const waitKey = `${chatId}:${m.from?.id}`;
+    if (!text.startsWith("/")) {
+      // The answer to "Send the song…" after a bare /play (picked from Telegram's command menu, which sends at once).
+      const w = this.s.awaiting?.[waitKey];
+      if (!w || !text) return;
+      delete this.s.awaiting[waitKey];
+      if (Date.now() - w.at > 5 * 60 * 1000) { await this.save(); return; }
+      text = `/${w.cmd} ${text}`;
+    } else if (this.s.awaiting?.[waitKey]) {
+      delete this.s.awaiting[waitKey];
+    }
     const sp = text.indexOf(" ");
     const head = sp < 0 ? text : text.slice(0, sp);
     const arg = sp < 0 ? "" : text.slice(sp + 1).trim();
@@ -528,7 +550,8 @@ export class Room extends DurableObject {
     }
     if (cmd === "start" || cmd === "help") return this.send(chatId, HELP);
     if (cmd === "panel") return this.postPanel(chatId);
-    if (cmd === "play") return arg ? this.pick(chatId, arg, m.message_id, who) : this.send(chatId, "Send: /play &lt;song or link&gt;");
+    if (!arg && ["play", "p", "playnext", "pn", "add"].includes(cmd)) return this.askSong(chatId, waitKey, cmd, m.message_id);
+    if (cmd === "play") return this.pick(chatId, arg, m.message_id, who);
 
     const map = { p: "play", playnext: "playnext", skip: "skip", next: "skip", pause: this.s.paused ? "resume" : "pause",
       resume: "resume", stop: "stop", queue: "queue", q: "queue", np: "np", vol: "vol", volume: "vol",
