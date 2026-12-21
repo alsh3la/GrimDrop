@@ -80,12 +80,35 @@ $devices | ForEach-Object { Write-Host "  $_" }
 if ($devices -match [regex]::Escape($cfg.audio_output)) { Ok "$($cfg.audio_output) found" }
 else { Warn "$($cfg.audio_output) not found. Install VB-CABLE A+B from vb-audio.com/Cable (restart after), or set audio_output in config.json." }
 
-Step 'BlueStacks (bot instance)'
-$adb = @($cfg.chat.adb_path, 'C:\Program Files\BlueStacks_nxt\HD-Adb.exe', 'C:\Program Files\BlueStacks\HD-Adb.exe') |
-       Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if (-not $adb) { Warn 'HD-Adb.exe not found: set chat.adb_path in config.json.'; Read-Host 'Enter to close'; exit }
-$serial = $cfg.chat.serial
-Write-Host "  BlueStacks > Settings > Advanced > Android Debug Bridge must be ON in the bot instance (it shows the port)."
+if ($cfg.emulator -eq 'mumu') {
+    Step 'MuMu (bot instance)'
+    $mm = @($cfg.mumu.path, 'C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe',
+            'C:\Program Files\Netease\MuMuPlayer-12.0\shell\MuMuManager.exe') |
+          Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $mm) { Warn 'MuMuManager.exe not found: set mumu.path in config.json.'; Read-Host 'Enter to close'; exit }
+    $idx = [string]$cfg.mumu.index
+    Write-Host "  Starting MuMu instance $idx (it stays open for this setup)..."
+    & $mm control -v $idx launch | Out-Null
+    $info = $null
+    for ($i = 0; $i -lt 50; $i++) {
+        $raw = (& $mm info -v $idx) -join "`n"
+        $j = $raw.Substring([Math]::Max(0, $raw.IndexOf('{')))
+        try { $info = $j | ConvertFrom-Json } catch { $info = $null }
+        if ($info -and $info.is_android_started -and $info.adb_port) { break }
+        Start-Sleep 3
+    }
+    if (-not ($info -and $info.adb_port)) { Warn "MuMu instance $idx didn't start. Check mumu.index (MuMu Multi-instance shows the numbers)."; Read-Host 'Enter to close'; exit }
+    $serial = "127.0.0.1:$($info.adb_port)"
+    $adb = @($cfg.chat.adb_path, (Join-Path (Split-Path $mm) 'adb.exe')) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $adb) { Warn 'adb.exe not found next to MuMuManager.exe: set chat.adb_path in config.json.'; Read-Host 'Enter to close'; exit }
+} else {
+    Step 'BlueStacks (bot instance)'
+    $adb = @($cfg.chat.adb_path, 'C:\Program Files\BlueStacks_nxt\HD-Adb.exe', 'C:\Program Files\BlueStacks\HD-Adb.exe') |
+           Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $adb) { Warn 'HD-Adb.exe not found: set chat.adb_path in config.json.'; Read-Host 'Enter to close'; exit }
+    $serial = $cfg.chat.serial
+    Write-Host "  BlueStacks > Settings > Advanced > Android Debug Bridge must be ON in the bot instance (it shows the port)."
+}
 & $adb connect $serial | Out-Host
 $state = (& $adb -s $serial get-state 2>$null)
 if ($state -ne 'device') { Warn "Can't reach $serial. Check the ADB port in the bot instance and set chat.serial."; Read-Host 'Enter to close'; exit }
