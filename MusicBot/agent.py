@@ -120,6 +120,12 @@ class CloudAgent:
         elif t == "announce":
             if self.chat and self.cfg["chat"].get("announce", True):
                 self.chat.reply(m.get("text", ""))
+        elif t == "shutdown":                          # "Turn the bot off" from the panel or Grim
+            self.log("Cloud: shutdown requested")
+            self.stopping = True
+            p.stop()
+            if self.ws:
+                self.ws.close()
         elif t == "reply":
             if self._chat_waiting.pop(m.get("id"), None) and self.chat and m.get("text"):
                 self.chat.reply(m["text"])
@@ -148,7 +154,7 @@ class CloudAgent:
 
     # ---- run ---------------------------------------------------------------------------------------------
 
-    def run(self) -> None:
+    def run(self, on_ready: Optional[Callable[[], None]] = None) -> None:
         threading.Thread(target=self._status_loop, daemon=True).start()
         if self.chat:
             threading.Thread(target=self.chat.run_forever, args=(lambda: self.stopping,), daemon=True).start()
@@ -156,6 +162,8 @@ class CloudAgent:
         panel = f"{self.cfg['cloud']['url'].rstrip('/')}/?t={self.cfg['panel']['token']}"
         self.log(f"Panel → {panel}")
         self.log("Agent running. Ctrl+C to quit.")
+        if on_ready:
+            on_ready()
         try:
             while not self.stopping:
                 self.ws = websocket.WebSocketApp(self.url, header=[f"Authorization: Bearer {self.key}"],

@@ -35,7 +35,12 @@ DEFAULTS = {
     "audio_filter": None,
     "panel": {"port": 8787, "token": ""},
     "telegram": {"token": "", "allowed_chats": [], "announce": True},
-    "cloud": {"url": "", "agent_key": ""},      # set by cloud\\deploy.bat: the Worker runs the bot, this PC plays
+    "cloud": {"url": "", "agent_key": ""},
+    "bluestacks": {                                # launcher.py: one-click start (Grim on the PC uses it too)
+        "path": "", "instance": "", "package": "com.scee.psxandroid", "minimize": True,
+        "cores": 2, "low_priority": True, "close_on_stop": True, "boot_timeout": 150,
+        "party_steps": [],                         # texts to tap in PS App to join the party, e.g. ["Party", "My group", "Join"]
+    },      # set by cloud\\deploy.bat: the Worker runs the bot, this PC plays
     "chat": {
         "enabled": True,
         "adb_path": "",
@@ -80,6 +85,21 @@ def load_config() -> dict:
 def save_config(cfg: dict) -> None:
     with open(CONFIG, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
+    write_grim_link(cfg)
+
+
+def write_grim_link(cfg: dict) -> None:
+    """%LOCALAPPDATA%\\Grim\\musicbot.json: lets Grim (the PC app) show friends' requests and start/stop the bot."""
+    base = os.environ.get("LOCALAPPDATA")
+    if not base:
+        return
+    try:
+        os.makedirs(os.path.join(base, "Grim"), exist_ok=True)
+        with open(os.path.join(base, "Grim", "musicbot.json"), "w", encoding="utf-8") as f:
+            json.dump({"folder": HERE, "cloud_url": cfg.get("cloud", {}).get("url", ""),
+                       "token": cfg.get("panel", {}).get("token", "")}, f, indent=2)
+    except OSError:
+        pass
 
 
 class Bot:

@@ -11,6 +11,9 @@ internal sealed class TrayIcon : IDisposable
     public event Action? QuitRequested;
     public event Action? ToggleMicRequested;
     public event Action? KeepAwakeRequested;
+    public event Action? MusicBotRequested;
+    /// null = PS Music Bot not set up (no menu item); true = running (item turns it off).
+    public Func<bool?>? MusicBotState { get; set; }
     public Func<bool>? IsAwake { get; set; }
 
     /// Read when the menu opens, for the microphone item.
@@ -24,7 +27,7 @@ internal sealed class TrayIcon : IDisposable
     private const int NimAdd = 0, NimModify = 1, NimDelete = 2;
     private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifInfo = 0x10;
     private const uint NinBalloonUserClick = 0x0400 + 5, NinBalloonTimeout = 0x0400 + 4;
-    private const uint MenuOpen = 1, MenuClipboard = 2, MenuQuit = 3, MenuMic = 4, MenuAwake = 5;
+    private const uint MenuOpen = 1, MenuClipboard = 2, MenuQuit = 3, MenuMic = 4, MenuAwake = 5, MenuMusicBot = 6;
 
     private readonly IntPtr _hwnd;
     private readonly SubclassProc _proc;                   // kept alive for the native callback
@@ -114,6 +117,8 @@ internal sealed class TrayIcon : IDisposable
         AppendMenu(menu, IsClipboardSyncOn?.Invoke() == true ? 0x8u /* MF_CHECKED */ : 0u, (UIntPtr)MenuClipboard, "Clipboard sync");
         AppendMenu(menu, 0, (UIntPtr)MenuMic, IsMicMuted?.Invoke() == true ? "Unmute microphone" : "Mute microphone");
         AppendMenu(menu, IsAwake?.Invoke() == true ? 0x8u : 0u, (UIntPtr)MenuAwake, IsAwake?.Invoke() == true ? "Keep awake (on)" : "Keep awake for 1 hour");
+        if (MusicBotState?.Invoke() is { } botOn)
+            AppendMenu(menu, 0, (UIntPtr)MenuMusicBot, botOn ? "Turn music bot off" : "Start music bot");
         AppendMenu(menu, 0x800 /* MF_SEPARATOR */, UIntPtr.Zero, null);
         AppendMenu(menu, 0, (UIntPtr)MenuQuit, "Quit Grim");
 
@@ -129,6 +134,7 @@ internal sealed class TrayIcon : IDisposable
             case MenuClipboard: ToggleClipboardRequested?.Invoke(); break;
             case MenuMic: ToggleMicRequested?.Invoke(); break;
             case MenuAwake: KeepAwakeRequested?.Invoke(); break;
+            case MenuMusicBot: MusicBotRequested?.Invoke(); break;
             case MenuQuit: QuitRequested?.Invoke(); break;
         }
     }

@@ -18,7 +18,8 @@ const HELP =
   "/p &lt;song&gt; — play the first result\n" +
   "/skip · /pause · /resume · /stop\n" +
   "/queue · /np · /vol &lt;0-130&gt; · /remove &lt;#&gt;\n" +
-  "/shuffle · /loop · /panel";
+  "/shuffle · /loop · /panel\n" +
+  "/request — bot off? ask the owner to start it";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -41,6 +42,7 @@ function defaults() {
     queue: [], current: null, paused: false, volume: 70, loop: false,
     history: [], allowedChats: [], panels: {}, picks: {}, username: "",
     profiles: [],                 // [{id, name, token}] — friends' own panel links (/?t=<token>)
+    requests: [],                 // [{id, from, at}] — "please start the bot" while the PC is off (Grim on the PC shows them)
     maxQueue: 50, maxMinutes: 15,
   };
 }
@@ -128,7 +130,22 @@ export class Room extends DurableObject {
       await this.save();
       return json({ profiles: this.s.profiles.map((p) => ({ ...p, link: `${url.origin}/?t=${p.token}` })) });
     }
+    if (path === "/api/request" && request.method === "POST") {
+      return json({ reply: await this.command("request", me.name, me) });
+    }
     if (me.role !== "admin" && path !== "/api/seek") return new Response("Owner only", { status: 403 });
+    if (path === "/api/requests") {                     // polled by Grim on the PC (owner token)
+      return json({ pending: this.s.requests, online: this.online() });
+    }
+    if (path === "/api/requests/ack" && request.method === "POST") {
+      this.s.requests = [];
+      await this.save();
+      return json({ ok: true });
+    }
+    if (path === "/api/agent/stop" && request.method === "POST") {
+      const ok = this.toAgent({ type: "shutdown" });
+      return json({ ok, reply: ok ? "⏻ Stopping the bot on the PC…" : "The bot is already off." });
+    }
     if (path === "/api/seek" && request.method === "POST") {
       if (me.role !== "admin") return json({ error: "Owner only" }, 403);
       const body = await request.json().catch(() => ({}));
@@ -155,6 +172,7 @@ export class Room extends DurableObject {
     }
     const online = this.online();
     return {
+      requests: this.s.requests,
       current: cur, position, queue: this.s.queue, paused: this.s.paused, volume: this.s.volume, loop: this.s.loop,
       device: "cloud", agent: { online },
       chat: { enabled: true, connected: online, error: online ? "" : "PC offline" },
@@ -166,6 +184,11 @@ export class Room extends DurableObject {
 
   async onAgentConnected(ws) {
     this.log("PC online");
+    if (this.s.requests.length) {
+      const who = [...new Set(this.s.requests.map((r) => r.from))].join(", ");
+      this.s.requests = [];
+      for (const chatId of this.s.allowedChats) await this.send(chatId, `🎵 The bot is on${who ? ` (asked by ${esc(who)})` : ""}. /play away!`);
+    }
     try { ws.send(JSON.stringify({ type: "hello", volume: this.s.volume })); } catch {}
     if (this.s.current) this.toAgent({ type: "play", track: this.s.current, volume: this.s.volume });   // resume after a drop
     else await this.next();
@@ -326,7 +349,7 @@ export class Room extends DurableObject {
     // songs and skip a song they asked for. Everything else is the owner's.
     if (me.role === "user") {
       if (name === "playnext" || name === "pn") name = "play";        // friends always queue at the end
-      const allowed = ["play", "p", "add", "skip", "s", "next", "remove", "rm", "np", "now", "queue", "q", "help", "h"];
+      const allowed = ["play", "p", "add", "skip", "s", "next", "remove", "rm", "np", "now", "queue", "q", "help", "h", "request", "start", "wake"];
       if (!allowed.includes(name)) return "🔒 Only the owner can do that.";
       if (["skip", "s", "next"].includes(name) && s.current && s.current.requested_by !== me.name)
         return "🔒 You can only skip your own song.";
@@ -337,6 +360,14 @@ export class Room extends DurableObject {
     }
     const offline = this.online() ? "" : "\n🔌 PC offline: the queue is saved and plays when it's back.";
     switch (name) {
+      case "request": case "start": case "wake": {
+        if (this.online()) return "🎵 The bot is already on.";
+        const from = who.replace(/^telegram:/, "");
+        const recent = s.requests.find((r) => r.from === from && Date.now() - r.at < 10 * 60 * 1000);
+        if (!recent) s.requests.push({ id: rid(), from, at: Date.now() });
+        s.requests = s.requests.slice(-20);
+        return "📨 Asked the owner to start the bot. Your songs can wait in the queue meanwhile.";
+      }
       case "play": case "p": case "add": case "playnext": case "pn": {
         if (!arg) return "♪ Usage: !play <song or link>";
         const [track] = await this.search(arg, 1);
@@ -424,7 +455,8 @@ export class Room extends DurableObject {
       { command: "skip", description: "Next song" }, { command: "pause", description: "Pause / resume" },
       { command: "stop", description: "Stop and clear the queue" }, { command: "queue", description: "Show the queue" },
       { command: "np", description: "Now playing" }, { command: "vol", description: "Volume 0-130" },
-      { command: "panel", description: "Control buttons" }, { command: "help", description: "All commands" },
+      { command: "panel", description: "Control buttons" }, { command: "request", description: "Ask the owner to start the bot" },
+      { command: "help", description: "All commands" },
     ] });
     await this.save();
     return { ok: !!hook, bot: this.s.username, webhook: `${origin}/telegram` };
@@ -473,7 +505,7 @@ export class Room extends DurableObject {
 
     const map = { p: "play", playnext: "playnext", skip: "skip", next: "skip", pause: this.s.paused ? "resume" : "pause",
       resume: "resume", stop: "stop", queue: "queue", q: "queue", np: "np", vol: "vol", volume: "vol",
-      remove: "remove", shuffle: "shuffle", loop: "loop", clear: "clear" };
+      remove: "remove", shuffle: "shuffle", loop: "loop", clear: "clear", request: "request", wake: "request" };
     if (!map[cmd]) return;
     const reply = await this.command(`${map[cmd]} ${arg}`.trim(), `telegram:${who}`);
     await this.save();
