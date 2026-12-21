@@ -18,7 +18,7 @@ const HELP =
   "/p &lt;song&gt; — play the first result\n" +
   "/skip · /pause · /resume · /stop\n" +
   "/queue · /np · /vol &lt;0-130&gt; · /remove &lt;#&gt;\n" +
-  "/shuffle · /loop · /panel\n" +
+  "/shuffle · /loop · /panel · /announce on|off\n" +
   "/request — bot off? ask the owner to start it";
 
 const json = (data, status = 200) =>
@@ -40,7 +40,7 @@ export default {
 function defaults() {
   return {
     queue: [], current: null, paused: false, volume: 70, loop: false,
-    history: [], allowedChats: [], panels: {}, picks: {}, awaiting: {}, username: "",
+    history: [], allowedChats: [], panels: {}, picks: {}, awaiting: {}, announce: false, username: "",
     profiles: [],                 // [{id, name, token}] — friends' own panel links (/?t=<token>)
     requests: [],                 // [{id, from, at}] — "please start the bot" while the PC is off (Grim on the PC shows them)
     ownerChats: [],               // Telegram private chats of the owner (/owner <token>): requests + Start/Stop buttons
@@ -383,8 +383,8 @@ export class Room extends DurableObject {
         const [track] = await this.search(arg, 1);
         track.requested_by = who.replace(/^telegram:/, "");
         const pos = await this.add(track, name === "playnext" || name === "pn");
-        if (pos === 0 && this.online()) return "";                      // the announcement says it
-        return (pos === 0 ? `♪ Up next: ${label(track)}` : `♪ Added #${pos}: ${label(track)}`) + offline;
+        if (pos === 0 && this.online() && this.s.announce) return "";   // the announcement says it
+        return (pos === 0 ? `▶ Playing: ${label(track)}` : `♪ Added #${pos}: ${label(track)}`) + offline;
       }
       case "skip": case "s": case "next": {
         const t = s.current;
@@ -476,7 +476,7 @@ export class Room extends DurableObject {
       { command: "play", description: "Search and pick a song" }, { command: "p", description: "Play the first result" },
       { command: "skip", description: "Next song" }, { command: "pause", description: "Pause / resume" },
       { command: "stop", description: "Stop and clear the queue" }, { command: "queue", description: "Show the queue" },
-      { command: "np", description: "Now playing" }, { command: "vol", description: "Volume 0-130" },
+      { command: "np", description: "Now playing" }, { command: "announce", description: "Song messages on/off" }, { command: "vol", description: "Volume 0-130" },
       { command: "panel", description: "Control buttons" }, { command: "request", description: "Ask the owner to start the bot" },
       { command: "help", description: "All commands" },
     ] });
@@ -550,6 +550,12 @@ export class Room extends DurableObject {
     }
     if (cmd === "start" || cmd === "help") return this.send(chatId, HELP);
     if (cmd === "panel") return this.postPanel(chatId);
+    if (cmd === "announce") {
+      if (arg === "on" || arg === "off") { this.s.announce = arg === "on"; await this.save(); }
+      return this.send(chatId, this.s.announce
+        ? "🔔 A message for every new song is on. /announce off to stop it."
+        : "🔕 No message for every song (also in the PlayStation chat). Use /np or /panel to see what's playing; /announce on to turn the messages back on.");
+    }
     if (!arg && ["play", "p", "playnext", "pn", "add"].includes(cmd)) return this.askSong(chatId, waitKey, cmd, m.message_id);
     if (cmd === "play") return this.pick(chatId, arg, m.message_id, who);
 
@@ -647,6 +653,7 @@ export class Room extends DurableObject {
   }
 
   async announce(track) {
+    if (!this.s.announce) return;                       // quiet by default: /panel shows what's playing, /announce on for a message per song
     const by = track.requested_by ? `\n<i>by ${esc(track.requested_by)}</i>` : "";
     for (const chatId of this.s.allowedChats) {
       if (this.s.panels[chatId]) continue;              // the panel shows it
