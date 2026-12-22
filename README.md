@@ -41,6 +41,12 @@ it with sample data. WebView2 Runtime ships with Windows 11.
 - **Flow:** accept/decline → offer → ready/reject (free-space check) → data… → end{sha256} → done/failed. Each side sends a ping every 5 s and drops the connection after 20 s of silence.
 - **Pairing:** the first connection shows the same code on both devices. "Always Allow" pins the other device's identity key in `%LOCALAPPDATA%\Drop\paired.json`. This PC's own key is in `identity.bin`, protected with DPAPI.
 
+### Protocol tests
+`tests/protocol/protocol-vectors.json` holds fixed keys, records and messages with the exact bytes they must produce.
+The same file is in alsh3la/WZ (`Tests/Protocol`), so the C# and Swift code are checked against the same values on every PR.
+- Run them here with `dotnet run --project tests/protocol`.
+- To change the protocol: edit `make_vectors.py`, run it, merge here first, then copy the JSON to WZ.
+
 ## Power control (v2 extension)
 - **power** `{id, name}` with `name` = `shutdown` | `restart` | `sleep` | `lock` | `cancel` → `done` or `failed{reason}`.
   Accepted only from devices paired with **Always Allow**, and only when **Power control** is on in Drop (off by default).

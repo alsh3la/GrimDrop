@@ -1,0 +1,2 @@
+# Test vectors are compared byte for byte
+tests/protocol/protocol-vectors.json text eol=lf

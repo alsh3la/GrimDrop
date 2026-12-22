@@ -1,4 +1,4 @@
-# Checks the music bot (Worker and PC side) and clicks through Grim's page. The Windows build check is in release.yml.
+# Checks the Drop protocol, the music bot (Worker and PC side) and clicks through Grim's page. The Windows build check is in release.yml.
 name: Tests
 
 on:
@@ -35,3 +35,21 @@ jobs:
         run: python -m unittest discover tests
       - name: Grim's page
         run: python tests/test_ui.py
+
+  # The app's own Wire.cs and DropCrypto.cs against fixed values. WZ checks its Swift code against the same file.
+  protocol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: The values match an independent implementation
+        run: |
+          pip install --quiet cryptography
+          python tests/protocol/make_vectors.py --check
+      - name: Windows code
+        run: dotnet run --project tests/protocol
