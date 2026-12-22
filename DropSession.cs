@@ -256,7 +256,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     {
         Clipboard.ContentChanged -= OnClipboardChanged;
         _alertTimer.Dispose();
-        try { _watcher?.Stop(); } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { _watcher?.Stop(); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         _service = null;
         _listener?.Dispose();
         foreach (var link in _links.Values) link.Dispose();
@@ -477,7 +477,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             var (macs, bcast) = PowerControl.WakeInfo();
             await link.SendAsync(FrameKind.Info, new WireHeader { Name = DeviceName, Macs = macs, Bcast = bcast });
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     private async Task HandlePowerAsync(DropLink link, string peer, WireHeader h)
@@ -544,7 +544,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
     private static void TryDelete(string path)
     {
-        try { File.Delete(path); } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { File.Delete(path); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     private bool IsPaired(string fingerprint)
@@ -591,7 +591,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
                 ReceiveDirectory = ReceiveDirectory == DefaultReceiveDirectory ? null : ReceiveDirectory,
             }));
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     private Dictionary<string, string> LoadPaired()
@@ -609,6 +609,6 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(_pairedFile)!);
             File.WriteAllText(_pairedFile, json);
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 }

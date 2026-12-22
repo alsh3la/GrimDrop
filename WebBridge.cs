@@ -539,7 +539,7 @@ public sealed class WebBridge : IDisposable
             var stats = await Task.Run(SystemMonitor.Read);
             Post(new { type = "stats", stats });
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         finally { _statsBusy = false; }
     }
 
@@ -777,7 +777,7 @@ public sealed class WebBridge : IDisposable
     {
         void Send()
         {
-            try { _web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(message, Json)); } catch (Exception quiet) { Log.Quiet(quiet); }
+            try { _web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(message, Json)); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         }
         if (_window.DispatcherQueue.HasThreadAccess) Send();
         else _window.DispatcherQueue.TryEnqueue(Send);

@@ -72,7 +72,7 @@ public sealed partial class DropSession
             Clipboard.SetContent(package);
             Clipboard.Flush();                          // keeps the text after Grim quits
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         ClipReceived?.Invoke(peer, text);
     }
 

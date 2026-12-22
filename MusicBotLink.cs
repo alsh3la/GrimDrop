@@ -108,7 +108,7 @@ public sealed class MusicBotLink : IDisposable
 
     private static void SaveSettings(SettingsFile s)
     {
-        try { File.WriteAllText(AppPaths.File("musicbot-settings.json"), JsonSerializer.Serialize(s)); } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { File.WriteAllText(AppPaths.File("musicbot-settings.json"), JsonSerializer.Serialize(s)); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     // ---- polling -------------------------------------------------------------------------------------------
@@ -229,7 +229,7 @@ public sealed class MusicBotLink : IDisposable
         {
             using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(25));
             try { await proc.WaitForExitAsync(wait.Token); }
-            catch (OperationCanceledException) { try { proc.Kill(entireProcessTree: true); } catch (Exception quiet) { Log.Quiet(quiet); } }
+            catch (OperationCanceledException) { try { proc.Kill(entireProcessTree: true); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); } }
         }
         Online = false;
         Busy = false;
@@ -239,7 +239,7 @@ public sealed class MusicBotLink : IDisposable
 
     private async Task AckAsync()
     {
-        try { await CallAsync("/api/requests/ack", new { }); } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { await CallAsync("/api/requests/ack", new { }); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     private static string SafeExit(Process p) { try { return p.ExitCode.ToString(); } catch { return "?"; } }
@@ -422,7 +422,7 @@ public sealed class MusicBotLink : IDisposable
                          c["device"]?.GetValue<string>() ?? "auto",
                          c["iphone"]?["host"]?.GetValue<string>() ?? "");
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     public string SetDevice(string emulator, int index, string device, string iphoneHost)
@@ -480,7 +480,7 @@ public sealed class MusicBotLink : IDisposable
             MumuInstances = list.OrderBy(x => x.Item1).ToList();
             _ui.TryEnqueue(() => Changed?.Invoke());
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     public void OpenPanel()
@@ -497,6 +497,6 @@ public sealed class MusicBotLink : IDisposable
     {
         _stop.Cancel();
         // Grim is quitting: don't leave a bot running without its controller.
-        try { if (_proc is { HasExited: false }) _proc.Kill(entireProcessTree: true); } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { if (_proc is { HasExited: false }) _proc.Kill(entireProcessTree: true); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 }

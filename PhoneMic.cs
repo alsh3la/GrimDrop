@@ -210,7 +210,7 @@ public sealed class PhoneMic : IDisposable
         }
         finally
         {
-            if (started) try { client?.Stop(); } catch (Exception quiet) { Log.Quiet(quiet); }
+            if (started) try { client?.Stop(); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
             if (task != IntPtr.Zero) AvRevertMmThreadCharacteristics(task);
             if (render is not null) Marshal.ReleaseComObject(render);
             if (client is not null) Marshal.ReleaseComObject(client);

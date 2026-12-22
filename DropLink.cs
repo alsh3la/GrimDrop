@@ -188,7 +188,7 @@ public sealed class DropLink : IDisposable
                 Dispose();
                 return;
             }
-            try { await SendAsync(FrameKind.Ping); } catch (Exception quiet) { Log.Quiet(quiet); }
+            try { await SendAsync(FrameKind.Ping); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         }
     }
 
@@ -197,8 +197,8 @@ public sealed class DropLink : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
         foreach (var id in _replies.Keys)
             if (_replies.TryRemove(id, out var reply)) reply.TrySetException(new IOException("Connection closed."));
-        try { _input.Dispose(); } catch (Exception quiet) { Log.Quiet(quiet); }
-        try { _output.Dispose(); } catch (Exception quiet) { Log.Quiet(quiet); }
-        try { _owner.Dispose(); } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { _input.Dispose(); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
+        try { _output.Dispose(); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
+        try { _owner.Dispose(); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 }

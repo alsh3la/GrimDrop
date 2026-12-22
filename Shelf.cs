@@ -145,13 +145,13 @@ public sealed class Shelf : IDisposable
     /// Text, pictures and zips the Shelf made itself are deleted with it; your own files never are.
     private void DeleteIfOurs(string path)
     {
-        try { if (path.StartsWith(_folder + "\\", StringComparison.OrdinalIgnoreCase) && File.Exists(path)) File.Delete(path); } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { if (path.StartsWith(_folder + "\\", StringComparison.OrdinalIgnoreCase) && File.Exists(path)) File.Delete(path); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     private void Save()
     {
         _config.Items = _items.Select(i => i.Path).ToList();
-        try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     // MARK: Actions
@@ -233,7 +233,7 @@ public sealed class Shelf : IDisposable
                     : await StorageFile.GetFileFromPathAsync(item.Path);
                 list.Add(item.Storage);
             }
-            catch (Exception quiet) { Log.Quiet(quiet); }
+            catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         }
         return list;
     }
@@ -398,7 +398,7 @@ public sealed class Shelf : IDisposable
 
     private static void Open(ShelfItem item)
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.Path) { UseShellExecute = true })?.Dispose(); } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.Path) { UseShellExecute = true })?.Dispose(); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     private static Button IconButton(string glyph, string tip, Action click, string? label = null)
@@ -487,7 +487,7 @@ public sealed class Shelf : IDisposable
             await bitmap.SetSourceAsync(thumb);
             image.Source = bitmap;
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     public void Dispose() => _edge.Dispose();
@@ -557,7 +557,7 @@ internal sealed class EdgeDropZone : IDisposable
             }
             else if (!held && _shown) _ui.TryEnqueue(Hide);
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     /// True for a drag-and-drop, false for moving or resizing a window or selecting text.

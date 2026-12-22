@@ -102,7 +102,7 @@ public sealed partial class GameBoost
         bool Touchable(Process p) => paths.GetValueOrDefault(p.Id) is { } path && !IsGameOrProtected(path);
         var before = new Dictionary<int, TimeSpan>();
         foreach (var p in processes)
-            try { if (Touchable(p)) before[p.Id] = p.TotalProcessorTime; } catch (Exception quiet) { Log.Quiet(quiet); }
+            try { if (Touchable(p)) before[p.Id] = p.TotalProcessorTime; } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         var clock = Stopwatch.StartNew();
         Thread.Sleep(700);
         var elapsed = clock.Elapsed.TotalMilliseconds * Environment.ProcessorCount;
@@ -132,14 +132,14 @@ public sealed partial class GameBoost
                 }
 
                 app.Processes++;
-                try { app.Memory += p.WorkingSet64; } catch (Exception quiet) { Log.Quiet(quiet); }
+                try { app.Memory += p.WorkingSet64; } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
                 try
                 {
                     if (before.TryGetValue(p.Id, out var start) && elapsed > 0 && Touchable(p))
                         app.Cpu += (p.TotalProcessorTime - start).TotalMilliseconds / elapsed * 100;
                 }
-                catch (Exception quiet) { Log.Quiet(quiet); }
-                try { if (p.MainWindowHandle != IntPtr.Zero) app.HasWindow = true; } catch (Exception quiet) { Log.Quiet(quiet); }
+                catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
+                try { if (p.MainWindowHandle != IntPtr.Zero) app.HasWindow = true; } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
             }
         }
 
@@ -305,7 +305,7 @@ public sealed partial class GameBoost
             if (!force)
             {
                 foreach (var p in processes)
-                    try { if (p.MainWindowHandle != IntPtr.Zero) p.CloseMainWindow(); } catch (Exception quiet) { Log.Quiet(quiet); }
+                    try { if (p.MainWindowHandle != IntPtr.Zero) p.CloseMainWindow(); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
 
                 // Up to 6 s for a normal close.
                 for (var i = 0; i < 24 && processes.Any(Alive); i++) await Task.Delay(250);
@@ -317,7 +317,7 @@ public sealed partial class GameBoost
             }
 
             foreach (var p in processes.Where(Alive))
-                try { p.Kill(); } catch (Exception quiet) { Log.Quiet(quiet); }             // not the tree: a launcher's game must survive
+                try { p.Kill(); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }             // not the tree: a launcher's game must survive
             for (var i = 0; i < 20 && processes.Any(Alive); i++) await Task.Delay(150);
             return processes.Any(Alive) ? CloseOutcome.Failed : CloseOutcome.Closed;
         }
@@ -343,7 +343,7 @@ public sealed partial class GameBoost
                     continue;
                 }
             }
-            catch (Exception quiet) { Log.Quiet(quiet); }
+            catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
             p.Dispose();
         }
         return result;
@@ -418,7 +418,7 @@ public sealed partial class GameBoost
                     if (string.Equals(exe, path, StringComparison.OrdinalIgnoreCase)) return args;
                 }
             }
-            catch (Exception quiet) { Log.Quiet(quiet); }
+            catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         }
         return null;
     }
@@ -497,7 +497,7 @@ public sealed partial class GameBoost
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_closedFile)!);
             File.WriteAllText(_closedFile, JsonSerializer.Serialize(apps));
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     private static HashSet<string> Names(params string[] names) => new(names, StringComparer.OrdinalIgnoreCase);

@@ -137,7 +137,7 @@ public sealed class Awake : IDisposable
                     if (p.SessionId == session && p.MainWindowHandle != IntPtr.Zero && p.Id != Environment.ProcessId)
                         names.Add(p.ProcessName);
                 }
-                catch (Exception quiet) { Log.Quiet(quiet); }
+                catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
             }
         }
         return names.ToList();

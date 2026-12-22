@@ -65,7 +65,7 @@ public sealed partial class MainWindow : Window
             using var run = Registry.CurrentUser.OpenSubKey(RunKey);
             if (run?.GetValue("Drop") is string) StartWithWindows = true;
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
 
         AppWindow.Resize(new SizeInt32(1240, 800));
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Grim.ico");
@@ -237,7 +237,7 @@ public sealed partial class MainWindow : Window
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
             light = key?.GetValue("SystemUsesLightTheme") is int v && v == 1;
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         var path = Path.Combine(AppContext.BaseDirectory, "Assets", light ? "Grim-tray-light.ico" : "Grim-tray-dark.ico");
         return File.Exists(path) ? path : Path.Combine(AppContext.BaseDirectory, "Assets", "Grim.ico");
     }

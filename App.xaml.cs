@@ -28,14 +28,14 @@ public partial class App : Application
         var after = Array.IndexOf(argv, "--after-update");
         if (after >= 0 && after + 1 < argv.Length && int.TryParse(argv[after + 1], out var oldPid))
         {
-            try { using var old = System.Diagnostics.Process.GetProcessById(oldPid); old.WaitForExit(20_000); } catch (Exception quiet) { Log.Quiet(quiet); }
+            try { using var old = System.Diagnostics.Process.GetProcessById(oldPid); old.WaitForExit(20_000); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         }
 
         // One Grim per user: a second launch just brings the running one to the front.
         _instance = new Mutex(true, @"Local\Grim.Drop.Instance", out var isFirst);
         if (!isFirst)
         {
-            try { EventWaitHandle.OpenExisting(@"Local\Grim.Drop.Show").Set(); } catch (Exception quiet) { Log.Quiet(quiet); }
+            try { EventWaitHandle.OpenExisting(@"Local\Grim.Drop.Show").Set(); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
             Environment.Exit(0);
             return;
         }

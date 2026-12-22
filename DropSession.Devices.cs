@@ -148,7 +148,7 @@ public sealed partial class DropSession
 
     private void SaveStatuses()
     {
-        try { File.WriteAllText(AppPaths.File("device-status.json"), JsonSerializer.Serialize(Statuses)); } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { File.WriteAllText(AppPaths.File("device-status.json"), JsonSerializer.Serialize(Statuses)); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     // MARK: Searching a phone (Spotlight)
@@ -269,7 +269,7 @@ public sealed partial class DropSession
 
     private static async Task SendQuietlyAsync(DropLink link, FrameKind kind, WireHeader header)
     {
-        try { await link.SendAsync(kind, header); } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { await link.SendAsync(kind, header); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     private void Detach(DropLink link, string name)

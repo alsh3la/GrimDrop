@@ -26,7 +26,7 @@ public static class Profile
                 && !string.IsNullOrWhiteSpace(name))
                 return name;
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         return Environment.UserName;
     }
 
@@ -47,7 +47,7 @@ public static class Profile
 
     public static void ClearCustomPicture()
     {
-        try { if (Directory.Exists(CustomFolder)) Directory.Delete(CustomFolder, recursive: true); } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { if (Directory.Exists(CustomFolder)) Directory.Delete(CustomFolder, recursive: true); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     /// Windows keeps the account picture in C:\Users\Public\AccountPictures\<SID>; the registry points at the files.
@@ -61,7 +61,7 @@ public static class Profile
             foreach (var size in new[] { "Image192", "Image96", "Image240", "Image448", "Image64" })
                 if (key?.GetValue(size) is string path && File.Exists(path)) return path;
         }
-        catch (Exception quiet) { Log.Quiet(quiet); }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         return null;
     }
 }

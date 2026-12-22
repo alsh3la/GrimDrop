@@ -55,7 +55,7 @@ public sealed partial class DropSession
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch (Exception quiet) { Log.Quiet(quiet); }
+            try { Directory.Delete(tempDir, recursive: true); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         }
     }
 
@@ -69,7 +69,7 @@ public sealed partial class DropSession
 
         static async Task RunAfter(Task previous, Func<Task> job)
         {
-            try { await previous; } catch (Exception quiet) { Log.Quiet(quiet); }
+            try { await previous; } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
             await job();
         }
     }
@@ -77,7 +77,7 @@ public sealed partial class DropSession
     private async Task SendFileAsync(string path, string peer)
     {
         long size = 0;
-        try { size = new FileInfo(path).Length; } catch (Exception quiet) { Log.Quiet(quiet); }
+        try { size = new FileInfo(path).Length; } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         var transfer = new DropTransfer(Path.GetFileName(path), peer, sending: true, size) { FilePath = path };
         Transfers.Insert(0, transfer);
         _ = LoadThumbnailAsync(transfer, path);
