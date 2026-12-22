@@ -25,6 +25,16 @@ except ImportError:  # checked at start-up by bot.py
     yt_dlp = None
 
 IS_WINDOWS = os.name == "nt"
+
+
+def reload_ytdlp() -> None:
+    """Use a yt-dlp that was just updated, without restarting the bot."""
+    global yt_dlp
+    import importlib
+    for name in [m for m in sys.modules if m == "yt_dlp" or m.startswith("yt_dlp.")]:
+        del sys.modules[name]
+    importlib.invalidate_caches()
+    yt_dlp = importlib.import_module("yt_dlp")
 PIPE = r"\\.\pipe\psbot-mpv" if IS_WINDOWS else "/tmp/psbot-mpv.sock"
 
 # Voice chat squeezes music hard: even the loudness out, then never clip.
@@ -209,6 +219,7 @@ class Player:
         self.paused = False
         self.loop = False
         self.started_at = 0.0
+        self.last_code: Optional[int] = 0          # mpv's exit code for the track that just finished (0 = played)
         self._proc: Optional[subprocess.Popen] = None
         self._lock = threading.RLock()
         self._wake = threading.Event()
@@ -339,7 +350,7 @@ class Player:
                 self.on_track(track)
             except Exception as e:  # never let the chat reply stop the music
                 self.log(f"announce failed: {e}")
-            code = self._play(track)
+            code = self.last_code = self._play(track)
             try:
                 self.on_finish(track, self._skip.is_set())
             except Exception as e:

@@ -233,6 +233,13 @@ public sealed class WebBridge : IDisposable
                 case "mbStart": _window.MusicBot.Start(); break;
                 case "mbStop": _window.MusicBot.Stop(); break;
                 case "mbAuto": _window.MusicBot.AutoStart = msg?["on"]?.GetValue<bool>() ?? false; break;
+                case "mbAwake": _window.MusicBot.KeepAwake = msg?["on"]?.GetValue<bool>() ?? true; break;
+                case "mbRules":
+                    if (msg?["rules"]?.DeepClone() is JsonObject rules)
+                        Post(new { type = "mbReply", text = await _window.MusicBot.SetRulesAsync(rules) });
+                    break;
+                case "mbNewLink": Post(new { type = "mbReply", text = await _window.MusicBot.NewOwnerLinkAsync() }); break;
+                case "mbUpdate": Post(new { type = "mbReply", text = await _window.MusicBot.UpdateCloudAsync() }); break;
                 case "mbCmd": Post(new { type = "mbReply", text = await _window.MusicBot.CommandAsync(Str(msg, "text")) }); break;
                 case "mbProfiles": await _window.MusicBot.ProfilesAsync(Str(msg, "action"), Str(msg, "id"), Str(msg, "name")); break;
                 case "mbPanel": _window.MusicBot.OpenPanel(); break;
@@ -532,7 +539,7 @@ public sealed class WebBridge : IDisposable
             var stats = await Task.Run(SystemMonitor.Read);
             Post(new { type = "stats", stats });
         }
-        catch { }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         finally { _statsBusy = false; }
     }
 
@@ -559,7 +566,7 @@ public sealed class WebBridge : IDisposable
     {
         if (!_ready) return;
         var a = _window.Awake;
-        Post(new { type = "awake", on = a.IsOn, mode = a.Mode, text = a.Description, screen = a.KeepScreenOn });
+        Post(new { type = "awake", on = a.IsOn, mode = a.Mode, text = a.Description, screen = a.KeepScreenOn, hold = a.Hold is not null });
     }
 
     private void PushDisplays()
@@ -587,6 +594,7 @@ public sealed class WebBridge : IDisposable
         {
             type = "musicbot", configured = m.Configured, cloud = m.CloudReady, online = m.Online, running = m.Running,
             busy = m.Busy, error = m.Error, auto = m.AutoStart, panel = m.PanelUrl, folder = m.Folder,
+            awake = m.KeepAwake, health = m.Health, outdated = m.CloudOutdated, updating = m.Updating,
             state = m.State, profiles = m.Profiles, log = m.LogLines.TakeLast(80),
             dev = new
             {
@@ -769,7 +777,7 @@ public sealed class WebBridge : IDisposable
     {
         void Send()
         {
-            try { _web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(message, Json)); } catch { }
+            try { _web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(message, Json)); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         }
         if (_window.DispatcherQueue.HasThreadAccess) Send();
         else _window.DispatcherQueue.TryEnqueue(Send);

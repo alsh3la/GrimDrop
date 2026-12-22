@@ -655,7 +655,22 @@
           </div>
         </div>
 
+        <div class="tabs" id="mb-tabs" role="tablist">
+          <button class="tab active" data-tab="player" role="tab">Player</button>
+          <button class="tab" data-tab="friends" role="tab">Friends</button>
+          <button class="tab" data-tab="setup" role="tab">Setup</button>
+        </div>
+        <div class="card update-card hidden" id="mb-update-card">
+          <div class="update-head">
+            <div class="update-text">
+              <div class="row-title">The bot on Cloudflare needs an update</div>
+              <div class="row-sub" id="mb-update-sub">Playlists, limits and the new owner link need it. Takes about a minute.</div>
+            </div>
+            <button class="btn small primary" id="mb-update">Update</button>
+          </div>
+        </div>
         <div id="mb-main">
+          <div class="tab-panel" data-panel="player">
           <div class="split">
           <div>
           <div class="card player" id="mb-player">
@@ -696,6 +711,32 @@
           <div class="card list" id="mb-queue"></div>
           </div>
           <div>
+          <div class="section-label">Playlists</div>
+          <div class="card">
+            <div class="list" id="mb-lists"></div>
+            <div class="row">
+              <input class="search grow" id="mb-lname" placeholder="Name for the current queue" maxlength="30" spellcheck="false">
+              <button class="btn small primary" id="mb-lsave">Save queue</button>
+            </div>
+          </div>
+
+          <div class="section-label">When the queue ends</div>
+          <div class="card">
+            <label class="row switch-row">
+              <div><div class="row-title">Keep going with related songs</div><div class="row-sub">A friend's song always comes first.</div></div>
+              <input type="checkbox" class="switch" data-rule="radio">
+            </label>
+          </div>
+
+          <div class="section-label">Checks</div>
+          <div class="card list checks" id="mb-checks"></div>
+          </div>
+          </div>
+          </div>
+
+          <div class="tab-panel hidden" data-panel="friends">
+          <div class="split even">
+          <div>
           <div class="section-label">Friends</div>
           <div class="card">
             <div class="list" id="mb-profiles"></div>
@@ -704,7 +745,42 @@
               <button class="btn small primary" id="mb-padd">Add friend</button>
             </div>
           </div>
+          </div>
+          <div>
+          <div class="section-label">Limits for friends</div>
+          <div class="card">
+            <div class="row">
+              <div><div class="row-title">Songs waiting per friend</div><div class="row-sub">You have no limits.</div></div>
+              <select class="select" data-rule="perUser"><option value="1">1 song</option><option value="2">2 songs</option><option value="3">3 songs</option><option value="5">5 songs</option><option value="10">10 songs</option><option value="0">No limit</option></select>
+            </div>
+            <div class="row">
+              <div><div class="row-title">Wait between songs</div></div>
+              <select class="select" data-rule="cooldown"><option value="0">No wait</option><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option></select>
+            </div>
+            <div class="row">
+              <div><div class="row-title">Votes to skip a song</div><div class="row-sub">Friends can always skip their own.</div></div>
+              <select class="select" data-rule="voteNeed"><option value="1">1 vote</option><option value="2">2 votes</option><option value="3">3 votes</option><option value="4">4 votes</option><option value="5">5 votes</option></select>
+            </div>
+          </div>
 
+          <div class="section-label">Telegram group</div>
+          <div class="card">
+            <div class="row">
+              <div><div class="row-title">Delete commands and replies</div><div class="row-sub">The bot needs the “Delete messages” right in the group.</div></div>
+              <select class="select" data-rule="autoDelete"><option value="0">Keep them</option><option value="30">After 30 seconds</option><option value="120">After 2 minutes</option><option value="600">After 10 minutes</option></select>
+            </div>
+            <label class="row switch-row">
+              <div><div class="row-title">Post a message for every song</div></div>
+              <input type="checkbox" class="switch" data-rule="announce">
+            </label>
+          </div>
+          </div>
+          </div>
+          </div>
+
+          <div class="tab-panel hidden" data-panel="setup">
+          <div class="split even">
+          <div>
           <div class="section-label">Device</div>
           <div class="card">
             <div class="row">
@@ -744,38 +820,50 @@
             </div>
           </div>
 
-          <div class="section-label">Options</div>
+          <div class="section-label">On and off</div>
           <div class="card">
             <label class="row switch-row">
-              <div>
-                <div class="row-title">Start by itself when a friend asks</div>
-                <div class="row-sub">Otherwise Grim shows a notification and you click it. "Start the bot" in Telegram always starts it.</div>
-              </div>
+              <div><div class="row-title">Start by itself when a friend asks</div><div class="row-sub">Otherwise Grim shows a notification and you click it. “Start the bot” in Telegram always starts it.</div></div>
               <input type="checkbox" class="switch" id="mb-auto">
             </label>
+            <label class="row switch-row">
+              <div><div class="row-title">Keep the PC awake while the bot is on</div><div class="row-sub">The music stops if Windows sleeps. The screen can still turn off.</div></div>
+              <input type="checkbox" class="switch" id="mb-awake">
+            </label>
             <div class="row">
-              <div>
-                <div class="row-title">Web panel</div>
-                <div class="row-sub">Your owner panel (full control). Keep it private.</div>
-              </div>
-              <div class="btn-row">
-                <button class="btn small" id="mb-copy-panel">Copy link</button>
-                <button class="btn small" id="mb-open-panel">Open</button>
-              </div>
+              <div><div class="row-title">Turn off when nobody asks for songs</div><div class="row-sub">Closes the emulator too, and tells you on Telegram.</div></div>
+              <select class="select" data-rule="idleMinutes"><option value="0">Never</option><option value="10">After 10 minutes</option><option value="20">After 20 minutes</option><option value="30">After 30 minutes</option><option value="60">After 1 hour</option><option value="120">After 2 hours</option></select>
+            </div>
+          </div>
+          </div>
+          <div>
+          <div class="section-label">Your access</div>
+          <div class="card">
+            <div class="row">
+              <div><div class="row-title">Owner panel</div><div class="row-sub">Full control from any browser. Keep the link private.</div></div>
+              <div class="btn-row"><button class="btn small" id="mb-copy-panel">Copy link</button><button class="btn small" id="mb-open-panel">Open</button></div>
             </div>
             <div class="row">
-              <div>
-                <div class="row-title">MusicBot folder</div>
-                <div class="row-sub mono" id="mb-folder">–</div>
-              </div>
+              <div><div class="row-title">New owner link</div><div class="row-sub">Use this if someone else saw your link. The old one stops working at once; friends and Telegram aren't affected.</div></div>
+              <button class="btn small" id="mb-new-link">Make new link</button>
+            </div>
+            <div class="row">
+              <div><div class="row-title">Alerts on Telegram</div><div class="row-sub"><span id="mb-tg">–</span></div></div>
+              
+            </div>
+          </div>
+
+          <div class="section-label">Bot files</div>
+          <div class="card">
+            <div class="row">
+              <div><div class="row-title">MusicBot folder</div><div class="row-sub mono" id="mb-folder">–</div></div>
               <button class="btn small" id="mb-open-folder">Open</button>
             </div>
           </div>
 
-          <details class="boost-kept">
-            <summary><span class="section-label">Log</span></summary>
-            <div class="card"><pre class="mono log" id="mb-log">Not started from Grim yet.</pre></div>
-          </details>
+          <div class="section-label">Log</div>
+          <div class="card"><pre class="mono log" id="mb-log">Not started from Grim yet.</pre></div>
+          </div>
           </div>
           </div>
         </div>
@@ -1192,7 +1280,7 @@
     </div>
   </div>
 
-  <!-- Yes/no questions (ask() in app.js) -->
+  <!-- Yes/no questions (ask() in js/core.js) -->
   <div class="scrim hidden" id="ask">
     <div class="dialog" role="alertdialog" aria-labelledby="ask-title" aria-describedby="ask-text">
       <h2 id="ask-title"></h2>
@@ -1210,6 +1298,20 @@
     <div class="drag-box">Drop to send</div>
   </div>
 
-  <script src="app.js"></script>
+  <!-- Plain scripts sharing one scope; the order matters (core first, main last). -->
+  <script src="js/core.js"></script>
+  <script src="js/palette.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/welcome.js"></script>
+  <script src="js/home.js"></script>
+  <script src="js/musicbot.js"></script>
+  <script src="js/files.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/boost.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/git.js"></script>
+  <script src="js/maintenance.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/preview.js"></script>
 </body>
 </html>

@@ -1,0 +1,112 @@
+// Search and run anything (Ctrl+K).
+"use strict";
+
+// MARK: Search and run (Ctrl+K)
+
+const palette = $("palette");
+const paletteInput = $("palette-input");
+let paletteItems = [];
+let paletteSel = 0;
+
+function commands() {
+  const c = [];
+  const add = (group, title, run, hint = "") => c.push({ group, title, run, hint });
+  [["home", "Home"], ["send", "Send"], ["clipboard", "Clipboard"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music Bot"], ["settings", "Settings"]]
+    .forEach(([id, name], i) => add("Pages", name, () => goTo(id), `Ctrl ${i + 1}`));
+  [["general", "General"], ["devices", "Devices & access"], ["mic", "Microphone"], ["shortcuts", "Shortcuts"]]
+    .forEach(([id, name]) => add("Pages", `Settings › ${name}`, () => { goTo("settings"); openTab(id); }));
+
+  add("Actions", "Send files…", () => send("pickFiles"), "Ctrl O");
+  add("Actions", "Send a folder…", () => send("pickFolder"));
+  add("Actions", "Open received files", () => send("openFolder"));
+  add("Actions", mic?.muted ? "Unmute microphone" : "Mute microphone", () => send("micToggle"), mic?.hotkey || "");
+  add("Actions", "Grab text from the screen", () => send("grabNow"), grab?.hotkey || "");
+  add("Actions", "Game Boost now", () => send("gbBoostNow"));
+  if (boost?.closed?.length) add("Actions", "Reopen closed apps", () => send("gbReopen"));
+  add("Actions", "Scan for junk files", () => { goTo("maint"); send("mtScan"); });
+  add("Actions", "Create a restore point", () => send("mtRestorePoint"));
+  add("Actions", "Fetch all repositories", () => { goTo("git"); send("gitFetchAll"); });
+  add("Actions", "Pull all repositories", () => { goTo("git"); send("gitPullAll"); });
+  if (state) add("Actions", state.clipboardSync ? "Turn off clipboard sync" : "Turn on clipboard sync", () => send("set", { key: "clipboardSync", value: !state.clipboardSync }));
+  add("Actions", "Dark theme", () => { applyTheme("dark"); send("set", { key: "theme", value: "dark" }); });
+  add("Actions", "Black theme", () => { applyTheme("black"); send("set", { key: "theme", value: "black" }); });
+  add("Actions", "Keep awake for 1 hour", () => send("awake", { mode: "timer", minutes: 60 }));
+  add("Actions", "Keep awake until transfers finish", () => send("awake", { mode: "transfers" }));
+  add("Actions", "Stop keeping awake", () => send("awake", { mode: "off" }));
+  ["night", "day", "game"].forEach((p) => add("Actions", `Display preset: ${p[0].toUpperCase() + p.slice(1)}`, () => send("dispPreset", { name: p })));
+  add("Actions", "Open Spotlight", () => send("spotOpen"), spot?.hotkey || "");
+  add("Actions", "Play iPhone audio on this PC", () => goTo("home"), "Experimental");
+  add("Actions", "Open the Shelf", () => send("shelfOpen"), spot?.shelfCount ? `${spot.shelfCount} items` : "");
+  if (mb?.configured && mb.cloud) {
+    add("Music Bot", mb.online || mb.running ? "Turn the music bot off" : "Start the music bot", () => $(mb.online || mb.running ? "mb-stop" : "mb-start").click());
+    if (mb.online) add("Music Bot", "Skip this song", () => send("mbCmd", { text: "skip" }));
+    [["friends", "Friends and limits"], ["setup", "Setup"]].forEach(([id, name]) => add("Music Bot", `Music Bot › ${name}`, () => { goTo("music"); mbTab(id); }));
+    (mb.state?.lists || []).forEach((l) => add("Music Bot", `Queue the playlist “${l.name}”`, () => send("mbCmd", { text: "load " + l.name }), `${l.count} songs`));
+  }
+  add("Actions", "Check for updates", () => send("upCheck"));
+  add("Actions", "Copy diagnostics", () => send("copyDiagnostics"));
+  add("Actions", "Open logs", () => send("openLogs"));
+  add("Actions", "Setup guide", () => openWelcome());
+
+  (state?.devices || []).forEach((d) => {
+    if (d.connected && d.files) add("Devices", `Browse files on ${d.name}`, () => openRemoteFiles(d.name), "files");
+    if (d.connected) add("Devices", `Disconnect ${d.name}`, () => send("deviceDisconnect", { name: d.name }), "connected");
+    else if (!d.connecting) add("Devices", `Connect to ${d.name}`, () => send("invite", { name: d.name }), "nearby");
+  });
+  (git?.repos || []).forEach((r) => {
+    if (r.behind) add("Repositories", `Pull ${r.name}`, () => send("gitPull", { path: r.path }), `↓ ${r.behind}`);
+    if (r.ahead) add("Repositories", `Push ${r.name}`, () => send("gitPush", { path: r.path }), `↑ ${r.ahead}`);
+    add("Repositories", `Open ${r.name} in VS Code`, () => send("gitOpen", { path: r.path, how: "code" }));
+    if (r.web) add("Repositories", `Open ${r.name} on GitHub`, () => send("gitOpen", { path: r.path, how: "web" }));
+  });
+  return c;
+}
+
+function renderPalette() {
+  const words = paletteInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const all = commands();
+  paletteItems = words.length
+    ? all.filter((c) => words.every((w) => c.title.toLowerCase().includes(w) || c.group.toLowerCase().includes(w)))
+         .sort((a, b) => Number(!a.title.toLowerCase().startsWith(words[0])) - Number(!b.title.toLowerCase().startsWith(words[0])))
+    : all.filter((c) => c.group !== "Repositories");
+  paletteSel = Math.min(paletteSel, Math.max(0, paletteItems.length - 1));
+  let group = null;
+  $("palette-list").innerHTML = paletteItems.length
+    ? paletteItems.map((c, i) => {
+        const head = c.group !== group ? `<div class="p-group">${esc(c.group)}</div>` : "";
+        group = c.group;
+        return `${head}<button class="p-item${i === paletteSel ? " sel" : ""}" data-i="${i}" role="option">${esc(c.title)}${c.hint ? `<span class="p-hint">${esc(c.hint)}</span>` : ""}</button>`;
+      }).join("")
+    : '<div class="p-empty">Nothing matches.</div>';
+  $("palette-list").querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+}
+
+function togglePalette(open = palette.classList.contains("hidden")) {
+  palette.classList.toggle("hidden", !open);
+  if (open) {
+    paletteInput.value = "";
+    paletteSel = 0;
+    renderPalette();
+    paletteInput.focus();
+  }
+}
+
+function runPalette(i) {
+  const c = paletteItems[i];
+  togglePalette(false);
+  c?.run();
+}
+
+paletteInput.addEventListener("input", () => { paletteSel = 0; renderPalette(); });
+paletteInput.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") { e.preventDefault(); paletteSel = Math.min(paletteSel + 1, paletteItems.length - 1); renderPalette(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); paletteSel = Math.max(paletteSel - 1, 0); renderPalette(); }
+  else if (e.key === "Enter") { e.preventDefault(); runPalette(paletteSel); }
+  else if (e.key === "Escape") { e.preventDefault(); togglePalette(false); }
+});
+$("palette-list").addEventListener("click", (e) => {
+  const b = e.target.closest(".p-item");
+  if (b) runPalette(Number(b.dataset.i));
+});
+palette.addEventListener("mousedown", (e) => { if (e.target === palette) togglePalette(false); });
+$("open-palette").onclick = () => togglePalette(true);

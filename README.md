@@ -16,7 +16,7 @@ The first time it runs, Windows Firewall will ask about Drop. Allow it on **Priv
 Your Wi-Fi network profile must also be set to **Private**, or Bonjour won't be found.
 
 ## UI
-The window hosts a web page in **WebView2** (`Web\index.html`, `app.css`, `app.js`), styled like Reims-Go's dark theme.
+The window hosts a web page in **WebView2** (`Web\index.html`, `app.css`, `js\*.js`), styled like Reims-Go's dark theme.
 `WebBridge.cs` connects it to `DropSession`: state goes to the page as JSON, commands come back as messages,
 and files dragged onto the page arrive as `CoreWebView2File` paths. Open `Web\index.html` in a browser to preview
 it with sample data. WebView2 Runtime ships with Windows 11.
@@ -217,3 +217,13 @@ Grim on iPhone sends its battery, charging, Low Power Mode, temperature state, s
 Grim version when it connects and every minute. Home shows it live, and keeps the last one (with "last seen") when
 the iPhone isn't around (`%LOCALAPPDATA%\Grim\device-status.json`). Spotlight also searches Grim on iPhone's Library
 (when "Let my PC browse Library" is on there): Enter downloads the file.
+
+## Tests
+
+```
+node --test tests/worker.test.mjs      # the music bot on Cloudflare
+python -m unittest discover tests      # the music bot on the PC
+python tests/test_ui.py                # clicks through every page (pip install playwright)
+```
+
+GitHub runs them on every pull request (`.github/workflows/tests.yml`), next to the Windows build check.

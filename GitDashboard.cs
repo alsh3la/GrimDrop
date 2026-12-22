@@ -495,7 +495,7 @@ public sealed class GitDashboard
             try { await p.WaitForExitAsync(cts.Token); }
             catch (OperationCanceledException)
             {
-                try { p.Kill(entireProcessTree: true); } catch { }
+                try { p.Kill(entireProcessTree: true); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
                 return new(false, "", "Timed out.");
             }
             return new(p.ExitCode == 0, await output, await error);
@@ -532,6 +532,6 @@ public sealed class GitDashboard
 
     private void Save()
     {
-        try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch { }
+        try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 }

@@ -130,7 +130,7 @@ public sealed partial class GameBoost
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_settingsFile)!);
             File.WriteAllText(_settingsFile, JsonSerializer.Serialize(_settings));
         }
-        catch { }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     // MARK: Games
@@ -217,7 +217,7 @@ public sealed partial class GameBoost
             }
             WatchGpu(fg.Pid, fg.Path);
         }
-        catch { }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         finally { Volatile.Write(ref _ticking, 0); }
     }
 

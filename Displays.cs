@@ -144,7 +144,7 @@ public sealed class Displays
 
     private void SavePresets()
     {
-        try { File.WriteAllText(_file, JsonSerializer.Serialize(_presets)); } catch { }
+        try { File.WriteAllText(_file, JsonSerializer.Serialize(_presets)); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     private static string Device(string id) => id[..id.LastIndexOf('#')];

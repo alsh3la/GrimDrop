@@ -163,7 +163,7 @@ internal sealed class ScreenSelect
                 var ocr = k == 1 ? pixels : Crop(r, k, out _, out _);
                 result = new Selection(pixels, w, h, ocr, w * k, h * k);
             }
-            catch { }
+            catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         }
         Instances.Remove(_hwnd);
         DestroyWindow(_hwnd);

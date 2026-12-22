@@ -75,7 +75,7 @@ public static class DropCrypto
             existing.ImportPkcs8PrivateKey(pkcs8, out _);
             return existing;
         }
-        catch { }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
 
         var key = ECDiffieHellman.Create(Curve);
         try
@@ -83,7 +83,7 @@ public static class DropCrypto
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllBytes(path, ProtectedData.Protect(key.ExportPkcs8PrivateKey(), null, DataProtectionScope.CurrentUser));
         }
-        catch { }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         return key;
     }
 

@@ -131,7 +131,7 @@ public sealed class PhoneSpeaker : IDisposable
     public void Disconnect(bool quiet = false)
     {
         if (_connection is null) return;
-        try { _connection.Dispose(); } catch { }
+        try { _connection.Dispose(); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         _connection = null;
         ConnectedId = null;
         if (!quiet) Set("Stopped.");
@@ -146,12 +146,12 @@ public sealed class PhoneSpeaker : IDisposable
 
     private void Save()
     {
-        try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch { }
+        try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     public void Dispose()
     {
         Disconnect(quiet: true);
-        try { _watcher?.Stop(); } catch { }
+        try { _watcher?.Stop(); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 }

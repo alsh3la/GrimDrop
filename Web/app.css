@@ -1,6 +1,6 @@
 /* Grim. The look comes from the logo: graphite, white and one flat violet, with the bolt's slanted cut
    used only where something is measured (load strips, progress). Fonts: Barlow / Barlow Condensed (SIL OFL, Web/fonts).
-   The page's CSP blocks style="" attributes: put styles here, or set them from app.js through the CSSOM. */
+   The page's CSP blocks style="" attributes: put styles here, or set them from the scripts in Web/js through the CSSOM. */
 @font-face { font-family: "Barlow"; font-weight: 400; src: url("fonts/barlow-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Barlow"; font-weight: 500; src: url("fonts/barlow-latin-500-normal.woff2") format("woff2"); }
 @font-face { font-family: "Barlow"; font-weight: 600; src: url("fonts/barlow-latin-600-normal.woff2") format("woff2"); }
@@ -470,6 +470,16 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .add-song .search { height: 34px; }
 .q-num { width: 20px; flex: none; text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .log { margin: 0; padding: 12px var(--pad); max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; color: var(--text-2); line-height: 1.6; }
+
+.check { display: flex; align-items: baseline; gap: 10px; padding: 9px var(--pad); }
+.check + .check { border-top: 1px solid var(--line); }
+.check .dot { align-self: center; }
+.check b { font-weight: 500; flex: none; }
+.check span:last-child { margin-left: auto; text-align: right; color: var(--text-3); font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+.check.bad span:last-child { color: var(--bad); } .check.warn span:last-child { color: var(--warn); }
+.dot.bad { background: var(--bad); }
+#page-music .tabs { margin-bottom: 18px; }
+#mb-lists:not(:empty) + .row, #mb-profiles:not(:empty) + .row { border-top: 1px solid var(--line); }
 
 .key-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px var(--pad); }
 .key-row + .key-row, .keys .row { border-top: 1px solid var(--line); }

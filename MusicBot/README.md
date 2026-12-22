@@ -82,3 +82,13 @@ In that instance's Device Settings › Sound set **Microphone = CABLE Output** (
 | `/autodelete <sec\|off>` | 120 | Bot replies and commands are deleted after that (give the bot "Delete messages" admin right) |
 
 Members can't `/stop` or `/clear`. The owner has no limits.
+
+## Looking after itself
+
+- **yt-dlp** is updated once a day when the bot starts, and right away if two songs in a row can't play.
+- **PlayStation App**: checked every 30 s in the emulator; reopened if it closed (3 times in 30 min at most).
+- **A stuck song** is started again after 45 s, then skipped.
+- The owner gets a private Telegram message for each of these (send `/owner <token>` to the bot once).
+- Grim keeps the PC awake while the bot is on (Music Bot › Setup).
+- **Updating the bot on Cloudflare**: Grim shows "Update" when it's needed, or run `cloud\update.bat`.
+- **New owner link** (Music Bot › Setup) replaces the owner token; the old link stops working.

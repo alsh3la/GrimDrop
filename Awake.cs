@@ -35,6 +35,9 @@ public sealed class Awake : IDisposable
     public string? App { get; private set; }
     public bool KeepScreenOn { get; private set; }
     public bool IsOn => Mode != "off";
+    /// Something in Grim needs the PC awake right now (the music bot). Separate from the user's own choice above:
+    /// it comes and goes by itself and never changes Mode.
+    public string? Hold { get; private set; }
 
     public string Description => Mode switch
     {
@@ -42,7 +45,7 @@ public sealed class Awake : IDisposable
         "transfers" => "Awake until transfers finish",
         "app" => $"Awake while {App} is running",
         "always" => "Awake until you turn it off",
-        _ => "Off — Windows sleeps as usual",
+        _ => Hold is null ? "Off — Windows sleeps as usual" : $"Awake while {Hold}",
     };
 
     public void ForMinutes(int minutes) => Start("timer", until: DateTime.Now.AddMinutes(minutes));
@@ -64,9 +67,18 @@ public sealed class Awake : IDisposable
         Until = null;
         App = null;
         _timer.Stop();
-        SetThreadExecutionState(EsContinuous);
+        Apply();
         Log.Info("awake", why ?? "Stopped");
-        if (why is not null) Notice?.Invoke("Keep awake ended", why + " The PC can sleep again.");
+        if (why is not null) Notice?.Invoke("Keep awake ended", why + (Hold is null ? " The PC can sleep again." : $" Still awake while {Hold}."));
+        Changed?.Invoke();
+    }
+
+    public void SetHold(string? why)
+    {
+        if (Hold == why) return;
+        Hold = why;
+        Apply();
+        Log.Info("awake", why is null ? "Hold released" : $"Awake while {why}");
         Changed?.Invoke();
     }
 
@@ -84,7 +96,7 @@ public sealed class Awake : IDisposable
 
     private void Apply()
     {
-        var flags = EsContinuous | EsSystemRequired | (KeepScreenOn ? EsDisplayRequired : 0);
+        var flags = EsContinuous | (IsOn || Hold is not null ? EsSystemRequired : 0) | (IsOn && KeepScreenOn ? EsDisplayRequired : 0);
         if (_ui.HasThreadAccess) SetThreadExecutionState(flags);
         else _ui.TryEnqueue(() => SetThreadExecutionState(flags));
     }
@@ -125,7 +137,7 @@ public sealed class Awake : IDisposable
                     if (p.SessionId == session && p.MainWindowHandle != IntPtr.Zero && p.Id != Environment.ProcessId)
                         names.Add(p.ProcessName);
                 }
-                catch { }
+                catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
             }
         }
         return names.ToList();

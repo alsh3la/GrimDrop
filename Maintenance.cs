@@ -283,7 +283,7 @@ public sealed class Maintenance
                     foreach (var t in item.Targets())
                         foreach (var f in Files(t))
                         {
-                            try { total += f.Length; files++; } catch { }
+                            try { total += f.Length; files++; } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
                         }
                     item.Size = total;
                     item.Files = files;
@@ -361,16 +361,16 @@ public sealed class Maintenance
                 f.Delete();
                 freed += size;
             }
-            catch { }                                  // in use or not allowed: leave it
+            catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }                                  // in use or not allowed: leave it
         }
         try
         {
             var dirs = Directory.EnumerateDirectories(target.Folder, "*", Options(true))
                 .OrderByDescending(d => d.Length).ToList();
             foreach (var d in dirs)
-                try { if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); } catch { }
+                try { if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         }
-        catch { }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         return freed;
     }
 
@@ -416,7 +416,7 @@ public sealed class Maintenance
         var session = Process.GetCurrentProcess().SessionId;
         foreach (var p in Process.GetProcesses())
             using (p)
-                try { if (p.SessionId == session) names.Add(p.ProcessName); } catch { }
+                try { if (p.SessionId == session) names.Add(p.ProcessName); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         return names;
     }
 
@@ -530,7 +530,7 @@ public sealed class Maintenance
             Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
             File.WriteAllText(_file, JsonSerializer.Serialize(_state));
         }
-        catch { }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     [StructLayout(LayoutKind.Sequential)]                // natural (8-byte) packing on x64/ARM64

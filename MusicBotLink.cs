@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -53,6 +54,18 @@ public sealed class MusicBotLink : IDisposable
         set { var s = Settings(); s.AutoStart = value; SaveSettings(s); Changed?.Invoke(); }
     }
 
+    /// Keep the PC awake while the bot is on (MainWindow applies it through Awake).
+    public bool KeepAwake
+    {
+        get => _keepAwake ??= Settings().KeepAwake;
+        set { _keepAwake = value; var s = Settings(); s.KeepAwake = value; SaveSettings(s); Changed?.Invoke(); }
+    }
+    private bool? _keepAwake;
+
+    /// The checks launcher.py reports ("@health" lines): name → {state, text}. Empty until the bot is started from Grim.
+    public JsonObject Health { get { lock (_logLock) return (JsonObject)_health.DeepClone(); } }
+    private JsonObject _health = [];
+
     /// The page is open: poll every 3 s instead of 20 s.
     public bool Watching
     {
@@ -85,7 +98,7 @@ public sealed class MusicBotLink : IDisposable
         catch { return null; }
     }
 
-    private sealed class SettingsFile { public bool AutoStart { get; set; } }
+    private sealed class SettingsFile { public bool AutoStart { get; set; } public bool KeepAwake { get; set; } = true; }
 
     private static SettingsFile Settings()
     {
@@ -95,7 +108,7 @@ public sealed class MusicBotLink : IDisposable
 
     private static void SaveSettings(SettingsFile s)
     {
-        try { File.WriteAllText(AppPaths.File("musicbot-settings.json"), JsonSerializer.Serialize(s)); } catch { }
+        try { File.WriteAllText(AppPaths.File("musicbot-settings.json"), JsonSerializer.Serialize(s)); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     // ---- polling -------------------------------------------------------------------------------------------
@@ -165,7 +178,7 @@ public sealed class MusicBotLink : IDisposable
     {
         if (Load() is not { } link || Running) return;
         _startedAt = DateTime.Now;
-        lock (_logLock) _log.Clear();
+        lock (_logLock) { _log.Clear(); _health = []; }
         var pyFile = Path.Combine(link.Folder, "python_path.txt");
         var py = File.Exists(pyFile) ? File.ReadAllText(pyFile).Trim() : "";
         try
@@ -179,6 +192,7 @@ public sealed class MusicBotLink : IDisposable
             };
             psi.Environment["PYTHONIOENCODING"] = "utf-8";
             psi.Environment["PYTHONUNBUFFERED"] = "1";
+            psi.Environment["GRIM_BOT"] = "1";                 // launcher.py then reports its checks
             var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
             proc.OutputDataReceived += (_, e) => AddLog(e.Data);
             proc.ErrorDataReceived += (_, e) => AddLog(e.Data);
@@ -215,7 +229,7 @@ public sealed class MusicBotLink : IDisposable
         {
             using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(25));
             try { await proc.WaitForExitAsync(wait.Token); }
-            catch (OperationCanceledException) { try { proc.Kill(entireProcessTree: true); } catch { } }
+            catch (OperationCanceledException) { try { proc.Kill(entireProcessTree: true); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); } }
         }
         Online = false;
         Busy = false;
@@ -225,7 +239,7 @@ public sealed class MusicBotLink : IDisposable
 
     private async Task AckAsync()
     {
-        try { await CallAsync("/api/requests/ack", new { }); } catch { }
+        try { await CallAsync("/api/requests/ack", new { }); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     private static string SafeExit(Process p) { try { return p.ExitCode.ToString(); } catch { return "?"; } }
@@ -233,6 +247,17 @@ public sealed class MusicBotLink : IDisposable
     private void AddLog(string? line)
     {
         if (string.IsNullOrWhiteSpace(line)) return;
+        if (line.StartsWith("@health ", StringComparison.Ordinal))
+        {
+            try
+            {
+                var h = JsonNode.Parse(line[8..])!.AsObject();
+                lock (_logLock) _health[h["name"]!.GetValue<string>()] = new JsonObject { ["state"] = h["state"]?.DeepClone(), ["text"] = h["text"]?.DeepClone() };
+                _ui.TryEnqueue(() => Changed?.Invoke());
+            }
+            catch (Exception ex) { Log.Quiet(ex); }
+            return;
+        }
         lock (_logLock)
         {
             _log.Add(line);
@@ -271,6 +296,113 @@ public sealed class MusicBotLink : IDisposable
         Changed?.Invoke();
     }
 
+    /// Limits, idle-off, radio… (the Worker's /api/settings). `rules` holds only what changed.
+    public async Task<string> SetRulesAsync(JsonObject rules)
+    {
+        try { await CallAsync("/api/settings", rules); Refresh(); return "Saved."; }
+        catch (Exception ex) { return $"⚠ {ex.Message}"; }
+    }
+
+    /// Makes a new owner token: the old panel link stops working. Grim picks the token, so a lost answer can be checked.
+    public async Task<string> NewOwnerLinkAsync()
+    {
+        if (Load() is not { CloudUrl.Length: > 0, Token.Length: > 0 } link) return "The bot isn't on Cloudflare yet.";
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)).Replace('+', '-').Replace('/', '_');
+        try
+        {
+            try { await CallAsync("/api/owner/rotate", new { token }); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                if (!await AcceptsAsync(link.CloudUrl, token)) return $"⚠ Nothing changed: {ex.Message}";
+            }
+            // config.json first: launcher.py rewrites Grim's musicbot.json from it.
+            var config = Path.Combine(link.Folder, "config.json");
+            var c = JsonNode.Parse(File.ReadAllText(config))!.AsObject();
+            var panel = c["panel"] as JsonObject ?? new JsonObject();
+            panel["token"] = token;
+            c["panel"] = panel;
+            WriteJson(config, c);
+            var mine = AppPaths.File("musicbot.json");
+            var m = JsonNode.Parse(File.ReadAllText(mine))!.AsObject();
+            m["token"] = token;
+            WriteJson(mine, m);
+            Log.Info("musicbot", "new owner link");
+            Changed?.Invoke();
+            Refresh();
+            return "New owner link made. The old one no longer works.";
+        }
+        catch (Exception ex) { Log.Error("musicbot", "new owner link failed", ex); return $"⚠ {ex.Message}"; }
+    }
+
+    private async Task<bool> AcceptsAsync(string url, string token)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{url}/api/state");
+            req.Headers.Add("X-Token", token);
+            using var res = await Http.SendAsync(req, _stop.Token);
+            return res.IsSuccessStatusCode;
+        }
+        catch (Exception ex) { Log.Quiet(ex); return false; }
+    }
+
+    private static void WriteJson(string path, JsonObject o)
+    {
+        var temp = path + ".new";                       // never leave a half-written file behind
+        File.WriteAllText(temp, o.ToJsonString(Pretty), new UTF8Encoding(false));
+        File.Move(temp, path, overwrite: true);
+    }
+
+    private static readonly JsonSerializerOptions Pretty = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    // ---- updating the bot on Cloudflare ----------------------------------------------------------------------
+
+    /// The worker.js in the MusicBot folder is newer than the one on Cloudflare.
+    public bool CloudOutdated => State is { } s && LocalWorkerVersion() > (s["version"]?.GetValue<int>() ?? 0);
+    public bool Updating { get; private set; }
+
+    private (DateTime Stamp, int Version) _worker;
+    private int LocalWorkerVersion()
+    {
+        try
+        {
+            if (Folder is not { } f) return 0;
+            var file = Path.Combine(f, "cloud", "src", "worker.js");
+            var stamp = File.GetLastWriteTimeUtc(file);
+            if (stamp == _worker.Stamp) return _worker.Version;
+            var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(file), @"WORKER_VERSION = (\d+)");
+            _worker = (stamp, m.Success ? int.Parse(m.Groups[1].Value) : 0);
+            return _worker.Version;
+        }
+        catch (Exception ex) { Log.Quiet(ex); return 0; }
+    }
+
+    /// Runs cloud\update.bat in its own window (Cloudflare may ask to sign in), then refreshes Telegram's command list.
+    public async Task<string> UpdateCloudAsync()
+    {
+        if (Updating) return "";
+        if (Folder is not { } f || !File.Exists(Path.Combine(f, "cloud", "update.bat"))) return "cloud\\update.bat not found: pull the newest GrimDrop first.";
+        Updating = true;
+        Changed?.Invoke();
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo("cmd.exe", "/c update.bat") { WorkingDirectory = Path.Combine(f, "cloud"), UseShellExecute = true });
+            if (proc is null) return "⚠ Couldn't start the update.";
+            await proc.WaitForExitAsync(_stop.Token);
+            if (proc.ExitCode != 0) return "⚠ The update didn't finish. Its window said why.";
+            await Task.Delay(3000, _stop.Token);
+            var r = await CallAsync("/setup");
+            Refresh();
+            return r?["ok"]?.GetValue<bool>() == true ? "The bot on Cloudflare is up to date." : $"⚠ Updated, but Telegram said: {r?["error"]}";
+        }
+        catch (Exception ex) { return $"⚠ {ex.Message}"; }
+        finally { Updating = false; Changed?.Invoke(); }
+    }
+
     // ---- device switcher (config.json in the MusicBot folder; launcher.py reads it on the next start) --------
 
     public sealed record DeviceChoice(string Emulator, int Index, string Device, string IphoneHost);
@@ -290,7 +422,7 @@ public sealed class MusicBotLink : IDisposable
                          c["device"]?.GetValue<string>() ?? "auto",
                          c["iphone"]?["host"]?.GetValue<string>() ?? "");
         }
-        catch { }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     public string SetDevice(string emulator, int index, string device, string iphoneHost)
@@ -307,12 +439,7 @@ public sealed class MusicBotLink : IDisposable
             var ip = c["iphone"] as JsonObject ?? new JsonObject();
             ip["host"] = iphoneHost.Trim();
             c["iphone"] = ip;
-            var opts = new JsonSerializerOptions
-            {
-                WriteIndented = true,
-                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            };
-            File.WriteAllText(p, c.ToJsonString(opts), new UTF8Encoding(false));
+            WriteJson(p, c);
             LoadDevice();
             Changed?.Invoke();
             return Running ? "Saved. It applies the next time the bot starts." : "Saved.";
@@ -353,7 +480,7 @@ public sealed class MusicBotLink : IDisposable
             MumuInstances = list.OrderBy(x => x.Item1).ToList();
             _ui.TryEnqueue(() => Changed?.Invoke());
         }
-        catch { }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 
     public void OpenPanel()
@@ -370,6 +497,6 @@ public sealed class MusicBotLink : IDisposable
     {
         _stop.Cancel();
         // Grim is quitting: don't leave a bot running without its controller.
-        try { if (_proc is { HasExited: false }) _proc.Kill(entireProcessTree: true); } catch { }
+        try { if (_proc is { HasExited: false }) _proc.Kill(entireProcessTree: true); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }
 }
