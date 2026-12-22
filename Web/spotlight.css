@@ -3,13 +3,13 @@
 @font-face { font-family: "Barlow"; font-weight: 600; src: url("fonts/barlow-latin-600-normal.woff2") format("woff2"); }
 
 :root {
-  --bg: rgba(14, 18, 28, 0.74);
+  --bg: rgba(18, 17, 24, 0.78);
   --line: rgba(255, 255, 255, 0.08);
-  --text: #eef1f7;
-  --text-2: #a9b1c3;
-  --text-3: #707a90;
-  --sel: rgba(99, 102, 241, 0.22);
-  --sel-line: #8a5cff;
+  --text: #f3f1f8;
+  --text-2: #bdb8ca;
+  --text-3: #938ea3;
+  --sel: rgba(136, 102, 250, 0.24);
+  --sel-line: #8866fa;
   --tile: rgba(255, 255, 255, 0.07);
 }
 body.black { --bg: rgba(0, 0, 0, 0.86); --tile: rgba(255, 255, 255, 0.08); }
@@ -38,12 +38,12 @@ body { font: 14px/1.35 "Barlow", "Segoe UI Variable Text", "Segoe UI", system-ui
   position: relative; cursor: default;
 }
 .item.sel { background: var(--sel); }
-.item.sel::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: linear-gradient(#2f8cff, #8a5cff); }
+.item.sel::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: #8866fa; }
 .ico { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 8px; }
 .ico img { width: 32px; height: 32px; object-fit: contain; }
 .ico.glyph { background: var(--tile); color: #b9c3ff; }
 .ico.glyph svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.item.calc .ico.glyph { background: linear-gradient(135deg, #2f8cff, #8a5cff); color: #fff; }
+.item.calc .ico.glyph { background: #7752f2; color: #fff; }
 .body { flex: 1; min-width: 0; }
 .title { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item.calc .title { font-size: 20px; font-weight: 600; }
