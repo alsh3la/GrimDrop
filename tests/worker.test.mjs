@@ -1,0 +1,250 @@
+// The music bot's Worker (MusicBot/cloud/src/worker.js) with a fake Telegram, YouTube, PC and storage.
+//   node --test tests/worker.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const src = readFileSync(new URL("../MusicBot/cloud/src/worker.js", import.meta.url), "utf8")
+  .replace(/^import \{ DurableObject \} from "cloudflare:workers";/m, "class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }")
+  .replace(/^import PANEL from .*$/m, 'const PANEL = "";');
+const file = join(mkdtempSync(join(tmpdir(), "psbot-")), "worker.mjs");
+writeFileSync(file, src);
+crypto.subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
+const { Room, ...others } = await import(pathToFileURL(file));
+
+const OWNER = 1, GROUP = -5;
+
+async function room({ online = true, env = {}, pages = {} } = {}) {
+  const tg = [], agent = [], store = new Map();
+  let alarm = null, n = 0;
+  globalThis.fetch = async (url, o) => {
+    for (const k in pages) if (String(url).includes(k)) return new Response(typeof pages[k] === "string" ? pages[k] : JSON.stringify(pages[k]));
+    const body = JSON.parse(o.body);
+    tg.push([String(url).split("/").pop(), body]);
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 100 + tg.length } }));
+  };
+  const h = { tg, agent, online };
+  const ctx = {
+    storage: { get: async (k) => store.get(k), put: async (k, v) => store.set(k, structuredClone(v)), getAlarm: async () => alarm,
+      setAlarm: async (t) => { alarm = t; }, deleteAlarm: async () => { alarm = null; } },
+    getWebSockets: () => (h.online ? [{ send: (m) => agent.push(JSON.parse(m)) }] : []),
+    blockConcurrencyWhile: async (f) => f(),
+  };
+  const make = async (e = env) => {
+    const x = new Room(ctx, { TELEGRAM_TOKEN: "x", PANEL_TOKEN: "first-owner-token", AGENT_KEY: "k", ...e });
+    await new Promise((z) => setTimeout(z, 5));
+    return x;
+  };
+  const r = await make();
+  r.s.allowedChats = [GROUP];
+  r.s.ownerChats = [OWNER];
+  const search = r.search.bind(r);
+  r.search = async (q) => [{ title: `${q} - Song`, url: `https://www.youtube.com/watch?v=v${String(n++).padStart(10, "0")}`, duration: 200 }];
+  h.realSearch = search;
+  h.make = make;
+  h.say = (text, uid = 2, name = "Ali", chat = GROUP) => {
+    if (h.nowait !== false) r.s.lastAdd = {};
+    return r.onMessage({ message_id: 1, text, chat: { id: chat, type: chat < 0 ? "group" : "private" }, from: { id: uid, first_name: name } });
+  };
+  h.sent = () => tg.filter((x) => x[0] === "sendMessage").map((x) => x[1]);
+  h.last = () => h.sent().at(-1)?.text ?? "";
+  h.ended = (extra = {}) => r.webSocketMessage({ send() {} }, JSON.stringify({ type: "ended", id: r.s.current.id, ...extra }));
+  h.tap = (data, uid, name) => r.onButton({ id: "q", data, from: { id: uid, first_name: name }, message: { chat: { id: GROUP }, message_id: 9 } });
+  h.http = (path, token, body) => r.fetch(new Request(`https://bot.example${path}`, { method: body ? "POST" : "GET", headers: { "X-Token": token }, body: body && JSON.stringify(body) }));
+  return [r, h];
+}
+
+test("only a handler and the Room class are exported (anything else stops the Worker from starting)", () => {
+  assert.deepEqual(Object.keys(others), ["default"]);
+});
+
+test("friends: cooldown, songs per person, no stop or save; the owner has no limits", async () => {
+  const [r, h] = await room();
+  await h.say("/p a");
+  assert.equal(r.s.current.requested_by, "Ali");
+  h.nowait = false;
+  await h.say("/p b");
+  assert.match(h.last(), /Wait \d+s/);
+  h.nowait = true;
+  for (const q of "bcd") await h.say(`/p ${q}`);
+  await h.say("/p e");
+  assert.match(h.last(), /already have 3/);
+  h.nowait = false;
+  await h.say("/p x", OWNER, "RS");
+  await h.say("/p y", OWNER, "RS");
+  assert.equal(r.s.queue.filter((t) => t.requested_by === "RS").length, 2);
+  for (const c of ["/stop", "/clear", "/save x", "/idle 5", "/limit 9"]) { await h.say(c); assert.match(h.last(), /Only the owner/, c); }
+});
+
+test("skipping: your own song at once, someone else's by vote", async () => {
+  const [r, h] = await room();
+  await h.say("/p a");
+  await h.say("/skip", 3, "Omar");
+  assert.match(h.last(), /vote 1\/2/);
+  await h.say("/voteskip", 3, "Omar");
+  assert.match(h.last(), /vote 1\/2/, "one person votes once");
+  await h.say("/voteskip", 4, "Sara");
+  assert.match(h.last(), /Skipped/);
+  assert.equal(h.agent.at(-1).type, "stop");
+  await h.ended({ skipped: true });
+  await h.say("/p b");
+  await h.say("/skip");
+  assert.match(h.last(), /Skipped|⏭/);
+});
+
+test("a bare /play asks for the song and only listens to the person who sent it", async () => {
+  const [r, h] = await room();
+  let picked = null;
+  r.pick = async (_c, q, _id, who) => { picked = [q, who]; };
+  await h.say("/play");
+  assert.equal(h.sent().at(-1).reply_markup.force_reply, true);
+  await h.say("hello", 8, "Sara");
+  assert.equal(picked, null);
+  await h.say("Fairuz");
+  assert.deepEqual(picked, ["Fairuz", "Ali"]);
+});
+
+test("group replies are deleted later, and the bot turns off when nobody asks", async () => {
+  const [r, h] = await room();
+  await h.say("/p a");
+  assert.ok(r.s.deletes.length >= 2);
+  const real = Date.now;
+  try { Date.now = () => real() + 130_000; await r.alarm(); } finally { Date.now = real; }
+  assert.ok(h.tg.filter((x) => x[0] === "deleteMessage").length >= 2);
+  r.s.lastActive = real() - 60 * 60_000;
+  h.agent.length = 0;
+  await r.alarm();
+  assert.equal(h.agent.length, 0, "stays on while someone's song plays");
+  r.s.current = { id: "z", title: "radio", radio: true };
+  await r.alarm();
+  assert.equal(h.agent.at(-1).type, "shutdown");
+  assert.match(h.last(), /Nobody asked/);
+});
+
+test("radio continues the queue and gives way to a person's song", async () => {
+  const [r, h] = await room({ pages: { "youtubei/v1/next": { a: [{ compactVideoRenderer: { videoId: "RELATED0001", title: { simpleText: "Related Song" }, lengthText: { simpleText: "3:30" } } }] } } });
+  await h.say("/p a");
+  r.s.radio = true;
+  await h.ended();
+  assert.equal(r.s.current.title, "Related Song");
+  await h.say("/p human", OWNER, "RS");
+  assert.equal(h.agent.at(-1).type, "stop");
+  await h.ended({ skipped: true });
+  assert.match(r.s.current.title, /^human/);
+});
+
+test("favourites, saved playlists, top and history", async () => {
+  const [r, h] = await room();
+  await h.say("/p one"); await h.say("/fav"); await h.say("/fav two"); await h.say("/fav three");
+  await h.say("/unfav 1");
+  assert.equal(r.s.favs.Ali.length, 2);
+  await h.say("/myfav");
+  assert.match(h.last(), /Added 2 of your 2/);
+  await h.say("/save gaming", OWNER, "RS");
+  assert.match(h.last(), /3 songs/);
+  await h.say("/load gaming", OWNER, "RS");
+  assert.equal(r.s.queue.length, 5);
+  for (let i = 0; i < 3; i++) await h.ended();
+  await h.say("/top");
+  assert.match(h.last(), /Top songs/);
+  await h.say("/history");
+  const again = h.sent().at(-1).reply_markup.inline_keyboard[1][0].callback_data;
+  r.s.lastAdd = {};
+  await h.tap(again, 3, "Omar");
+  assert.ok(r.s.queue.some((t) => t.requested_by === "Omar"));
+});
+
+test("playlists: links are recognised, long songs left out, friends keep their limit", async () => {
+  const entity = { props: { x: { trackList: [{ title: "Song A", subtitle: "Art1, Art2", duration: 200000 }, { title: "Song B", subtitle: "Art3", duration: 180000 }] } } };
+  const [r, h] = await room({ online: false, pages: {
+    "embed/playlist": `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(entity)}</script>`,
+    "youtubei/v1/browse": { x: [{ playlistVideoRenderer: { videoId: "AAAAAAAAAAA", title: { runs: [{ text: "Y1" }] }, lengthSeconds: "200" } }, { playlistVideoRenderer: { videoId: "BBBBBBBBBBB", title: { runs: [{ text: "Y2" }] }, lengthSeconds: "99999" } }] },
+  } });
+  assert.equal(r.playlistKind("https://www.youtube.com/watch?v=abcdefghijk&list=PL1"), "part");
+  assert.equal(r.playlistKind("https://youtube.com/playlist?list=PL1"), "list");
+  assert.equal(r.playlistKind("https://soundcloud.com/a/sets/b"), "list");
+  assert.equal(r.playlistKind("fairuz"), "");
+  await h.say("/play https://open.spotify.com/playlist/37i9dQ?si=1", OWNER, "RS");
+  assert.match(h.last(), /Added 2 of 2/);
+  await h.say("/playlist https://www.youtube.com/playlist?list=PLx", OWNER, "RS");
+  assert.match(h.last(), /Added 1 of 1/);
+  r.playlistTracks = async () => Array.from({ length: 10 }, (_, i) => ({ title: `t${i}`, url: `u${i}`, duration: 100 }));
+  await h.say("/playlist https://youtube.com/playlist?list=PL2", 3, "Omar");
+  assert.match(h.last(), /limit per person/);
+});
+
+test("jump by number, name and button; friends only to their own song", async () => {
+  const [r, h] = await room();
+  for (const q of ["alpha", "bravo", "charlie", "delta"]) await h.say(`/p ${q}`, OWNER, "RS");
+  await h.say("/jump 2", OWNER, "RS");
+  assert.match(r.s.queue[0].title, /^charlie/);
+  await h.say("/jump delta", OWNER, "RS");
+  assert.match(r.s.queue[0].title, /^delta/);
+  await h.say("/jump 2");
+  assert.match(h.last(), /your own song/);
+  await h.say("/queue");
+  await h.tap(h.sent().at(-1).reply_markup.inline_keyboard[1][0].callback_data, OWNER, "RS");
+  assert.match(h.tg.filter((x) => x[0] === "answerCallbackQuery").at(-1)[1].text, /Playing now/);
+});
+
+test("Spotify and Apple Music song links become a search", async () => {
+  const [r] = await room({ pages: { spotify: '<meta property="og:title" content="Take Me There"/><meta property="og:description" content="DA TI · Album · Song · 2024"/>', apple: "<title>Halo by Beyoncé on Apple Music</title>" } });
+  assert.equal(await r.musicLink("https://open.spotify.com/track/0mXD?si=1"), "Take Me There DA TI");
+  assert.equal(await r.musicLink("https://music.apple.com/us/album/halo/1?i=2"), "Halo Beyoncé");
+  assert.equal(await r.musicLink("fairuz"), "");
+});
+
+test("a song that can't play moves on, even with loop on", async () => {
+  const [r, h] = await room();
+  await h.say("/p a"); await h.say("/p b");
+  r.s.loop = true;
+  await h.ended({ failed: true });
+  assert.match(r.s.current.title, /^b/);
+  await h.ended();
+  assert.match(r.s.current.title, /^b/, "loop repeats songs that do play");
+});
+
+test("the PC's alerts reach the owner privately, once per 10 minutes", async () => {
+  const [r, h] = await room();
+  const alert = (text) => r.webSocketMessage({}, JSON.stringify({ type: "alert", text }));
+  await alert("PS App <closed>"); await alert("PS App <closed>");
+  const got = h.sent().filter((m) => m.text.includes("PS App"));
+  assert.equal(got.length, 1);
+  assert.equal(got[0].chat_id, OWNER);
+  assert.match(got[0].text, /&lt;closed&gt;/);
+});
+
+test("new owner link: the old token stops, survives a restart, and a redeployed secret wins", async () => {
+  const [r, h] = await room();
+  r.s.profiles = [{ id: "1", name: "Ali", token: "friend-token-12345678" }];
+  const next = "N".repeat(32);
+  assert.equal((await h.http("/api/owner/rotate", "friend-token-12345678", { token: next })).status, 403);
+  assert.equal((await h.http("/api/owner/rotate", "first-owner-token", { token: "short" })).status, 400);
+  assert.equal((await h.http("/api/owner/rotate", "first-owner-token", { token: next })).status, 200);
+  assert.equal((await h.http("/api/state", "first-owner-token")).status, 401);
+  const s = await (await h.http("/api/state", next)).json();
+  assert.equal(s.me.role, "admin");
+  assert.equal((await h.http("/api/state", "friend-token-12345678")).status, 200);
+  assert.equal((await h.make()).actor(next)?.role, "admin", "after a restart");
+  const redeployed = await h.make({ PANEL_TOKEN: "deployed-again" });
+  assert.equal(redeployed.actor("deployed-again")?.role, "admin");
+  assert.equal(redeployed.actor(next), null);
+  await h.say("/owner first-owner-token", 7, "X", 7);
+  assert.match(h.last(), /Wrong token/);
+});
+
+test("rules from Grim: owner only, kept inside sane limits; friends don't see owner data", async () => {
+  const [r, h] = await room();
+  r.s.profiles = [{ id: "1", name: "Ali", token: "friend-token-12345678" }];
+  assert.equal((await h.http("/api/settings", "friend-token-12345678", { perUser: 50 })).status, 403);
+  const { rules } = await (await h.http("/api/settings", "first-owner-token", { perUser: 5, voteNeed: 0, autoDelete: 3, radio: true, cooldown: "x", owner: "hack" })).json();
+  assert.deepEqual([rules.perUser, rules.voteNeed, rules.autoDelete, rules.radio, rules.cooldown], [5, 1, 15, true, 10]);
+  assert.equal(r.s.owner, null);
+  const mine = await (await h.http("/api/state", "first-owner-token")).json(), theirs = await (await h.http("/api/state", "friend-token-12345678")).json();
+  assert.ok(mine.version >= 3 && mine.rules && mine.lists);
+  assert.equal(theirs.rules, undefined);
+  assert.equal(theirs.lists, undefined);
+});

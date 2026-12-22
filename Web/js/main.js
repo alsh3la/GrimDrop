@@ -1,0 +1,62 @@
+// Pairing, then messages from the app. Loaded last.
+"use strict";
+
+// MARK: Pairing
+
+function showNextInvite() {
+  const inv = invites[0];
+  $("pair").classList.toggle("hidden", !inv);
+  if (!inv) return;
+  $("pair-title").textContent = `Pair with “${inv.name}”?`;
+  $("pair-text").textContent = `Check that “${inv.name}” shows the same code, then allow.`;
+  $("pair-code").textContent = inv.code;
+}
+document.querySelectorAll("[data-answer]").forEach((b) =>
+  b.addEventListener("click", () => {
+    const inv = invites.shift();
+    if (inv) send("answer", { id: inv.id, answer: b.dataset.answer });
+    showNextInvite();
+  })
+);
+
+// MARK: Messages
+
+function onMessage(msg) {
+  if (!msg) return;
+  if (msg.type === "state") render(msg);
+  else if (msg.type === "invite") { invites.push(msg); showNextInvite(); }
+  else if (msg.type === "boost") renderBoost(msg);
+  else if (msg.type === "thumb") { thumbs.set(msg.id, msg.src); if (state) { renderTransfers(state.transfers || []); renderHome(state); } }
+  else if (msg.type === "stats") renderStats(msg.stats || {});
+  else if (msg.type === "maint") renderMaint(msg);
+  else if (msg.type === "update") renderUpdate(msg);
+  else if (msg.type === "spot") renderSpot(msg);
+  else if (msg.type === "speaker") renderSpeaker(msg);
+  else if (msg.type === "musicbot") renderMusicBot(msg);
+  else if (msg.type === "mbReply") { if (msg.text) mbToast(msg.text); }
+  else if (msg.type === "go") goTo(msg.page);
+  else if (msg.type === "remoteFiles") renderRemoteFiles(msg);
+  else if (msg.type === "remoteFetch") remoteFetched(msg);
+  else if (msg.type === "git") renderGit(msg);
+  else if (msg.type === "gitFiles") { if (gitOpenFiles.has(msg.path)) { gitOpenFiles.set(msg.path, msg.files || []); if (git) renderGit(git); } }
+  else if (msg.type === "mic") renderMic(msg);
+  else if (msg.type === "grab") renderGrab(msg);
+  else if (msg.type === "displays") renderDisplays(msg);
+  else if (msg.type === "awake") renderAwake(msg);
+  else if (msg.type === "awakeApps") {
+    const sel = $("awake-app");
+    sel.innerHTML = '<option value="">While an app runs…</option>' + (msg.apps || []).map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("");
+  }
+  else if (msg.type === "drag") {
+    overlay.classList.toggle("hidden", !msg.on);
+    zone.classList.toggle("over", !!msg.on);
+    if (!msg.on) dragDepth = 0;
+  }
+  else if (msg.type === "profile") { profile = msg; if (state) renderAccount(state); }
+}
+
+if (wv) {
+  wv.addEventListener("message", (e) => onMessage(e.data));
+  send("ready");
+  watchStats();
+}

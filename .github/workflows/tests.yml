@@ -1,0 +1,37 @@
+# Checks the music bot (Worker and PC side) and clicks through Grim's page. The Windows build check is in release.yml.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install
+        run: |
+          pip install --quiet yt-dlp websocket-client psutil playwright
+          playwright install --with-deps chromium
+      - name: Music bot on Cloudflare
+        run: node --test tests/worker.test.mjs
+      - name: Worker bundle
+        working-directory: MusicBot/cloud
+        run: |
+          npm install --no-audit --no-fund
+          npx wrangler deploy --dry-run
+      - name: Music bot on the PC
+        run: python -m unittest discover tests
+      - name: Grim's page
+        run: python tests/test_ui.py

@@ -1,0 +1,216 @@
+// Home: live load, phones, recent files, quick actions, drag and drop.
+"use strict";
+
+// MARK: Home
+
+const hist = { cpu: [], gpu: [], ram: [], temp: [] };
+const HISTORY = 60;                 // 2 minutes at one sample per 2 s
+
+function goTo(page) { document.querySelector(`[data-page="${page}"]`)?.click(); }
+
+function watchStats() {
+  const onHome = !$("page-home").classList.contains("hidden");
+  send("watchStats", { on: onHome && !document.hidden });
+}
+document.addEventListener("visibilitychange", watchStats);
+document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", watchStats));
+
+/** One slanted bar per sample (newest right), coloured by its own level. */
+function strip(id, values, warn, hot) {
+  const w = 240 / HISTORY, h = 40, lean = 8, bars = { floor: "", past: "", now: "", warn: "", hot: "" };
+  const from = HISTORY - values.length;
+  for (let i = 0; i < HISTORY; i++) {
+    const v = i < from ? 0 : Math.max(0, Math.min(values[i - from] / 100, 1));
+    const top = h - Math.max(2, v * h), x = i * w * (1 - lean / 240);
+    const kind = i < from ? "floor" : level(values[i - from], warn, hot) || (i >= HISTORY - 3 ? "now" : "past");
+    const dx = (h - top) / h * lean;
+    bars[kind] += `M${x.toFixed(1)} ${h}l${dx.toFixed(1)} ${(top - h).toFixed(1)}h${(w * 0.62).toFixed(1)}L${(x + w * 0.62).toFixed(1)} ${h}z`;
+  }
+  $(id).innerHTML = Object.entries(bars).map(([k, d]) => (d ? `<path class="${k}" d="${d}"/>` : "")).join("");
+}
+
+function push(list, v) { list.push(v); if (list.length > HISTORY) list.shift(); }
+function level(v, warn, hot) { return v >= hot ? "hot" : v >= warn ? "warn" : ""; }
+
+function read(id, list, value, unit, sub, warn = 101, hot = 101) {
+  const box = $(`r-${id}`);
+  if (value == null) {
+    $(`r-${id}-v`).textContent = "–";
+    $(`r-${id}-sub`).textContent = sub || "\u00a0";
+    return;
+  }
+  push(list, value);
+  box.className = "read " + level(value, warn, hot);
+  $(`r-${id}-v`).innerHTML = `${Math.round(value)}<small>${unit}</small>`;
+  $(`r-${id}-sub`).textContent = sub || "\u00a0";
+  strip(`r-${id}-strip`, list, warn, hot);
+}
+
+function renderStats(st) {
+  const gb = (b) => (b / 2 ** 30).toFixed(1);
+  $("r-gpu-name").textContent = (st.gpuName || "GPU").replace(/^NVIDIA (GeForce )?/, "");
+  read("gpu", hist.gpu, st.gpu, "%", st.gpu == null ? "No NVIDIA GPU found"
+    : st.vram != null && st.vramTotal ? `${gb(st.vram)} of ${gb(st.vramTotal)} GB VRAM` : "");
+  read("temp", hist.temp, st.gpuTemp, "°C", st.gpuTemp == null ? "" : `Peak ${Math.round(Math.max(st.gpuTemp, ...hist.temp))}°C`, 75, 85);
+  read("cpu", hist.cpu, st.cpu, "%", st.cpu == null ? "" : `Peak ${Math.round(Math.max(st.cpu, ...hist.cpu))}%`, 80, 95);
+  const ram = st.ram != null && st.ramTotal ? (st.ram / st.ramTotal) * 100 : null;
+  read("ram", hist.ram, ram, "%", ram == null ? "" : `${gb(st.ram)} of ${gb(st.ramTotal)} GB in use`, 75, 90);
+  $("f-power").textContent = st.gpuPower != null ? `${Math.round(st.gpuPower)} W` : "–";
+  $("f-fan").textContent = st.fan != null ? `${Math.round(st.fan)}%` : "–";
+  $("f-up").textContent = st.uptime ? duration(st.uptime) : "–";
+}
+
+/** A live item in the status bar; empty text hides it. */
+function statusItem(id, text, cls) {
+  const b = $(id);
+  b.classList.toggle("hidden", !text);
+  b.querySelector("span").textContent = text || "";
+  if (cls !== undefined) b.classList.toggle("bad", cls);
+}
+$("sb-game").onclick = () => goTo("boost");
+$("sb-bot").onclick = () => goTo("music");
+$("sb-mic").onclick = () => send("micToggle");
+let awakeByBot = false;
+$("sb-awake").onclick = () => { if (awakeByBot) { goTo("music"); mbTab("setup"); } else send("awake", { mode: "off" }); };
+
+/** Fills a slider's track up to its thumb. */
+function paintRange(r) { r.style.setProperty("--v", ((r.value - r.min) / (r.max - r.min)) * 100 + "%"); }
+document.addEventListener("input", (e) => { if (e.target.type === "range") paintRange(e.target); });
+
+// Phone status (battery, storage…): live while connected, from the last connection otherwise.
+function ago(ms) {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 90) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  const d = Math.round(s / 86400);
+  return d === 1 ? "yesterday" : `${d} days ago`;
+}
+
+function battery(p) {
+  if (p.battery == null) return "";
+  const pct = Math.round(p.battery * 100);
+  const lv = pct <= 20 && !p.charging ? "low" : p.charging ? "charging" : "";
+  return `<span class="batt ${lv}" title="${p.charging ? "Charging" : "Battery"}${p.lowPower ? " · Low Power Mode" : ""}">
+    <span class="batt-body"><span class="batt-fill" data-w="${Math.max(4, pct)}%"></span></span>${pct}%${p.charging ? " ⚡" : ""}</span>`;
+}
+
+function phoneDetails(p) {
+  const bits = [p.model, p.os, p.app && `Grim ${p.app}`].filter(Boolean).join(" · ");
+  const used = p.storageTotal ? 1 - (p.storageFree || 0) / p.storageTotal : null;
+  const storage = p.storageTotal
+    ? `<div class="pst-storage" title="${size2(p.storageFree)} free of ${size2(p.storageTotal)}">
+        <div class="pst-bar"><div class="${used > 0.9 ? "hot" : ""}" data-w="${Math.round(used * 100)}%"></div></div>
+        <span>${size2(p.storageFree)} free of ${size2(p.storageTotal)}${p.library ? ` · Library ${size2(p.library)}` : ""}</span>
+      </div>` : "";
+  const flags = [p.online && p.call === "ringing" && "Incoming call", p.online && p.call === "active" && "On a call",
+    p.lowPower && "Low Power Mode", p.thermal && p.thermal !== "nominal" && `Thermal: ${p.thermal}`].filter(Boolean);
+  return `<div class="pst">
+    <div class="pst-line">${battery(p)}<span class="pst-model">${esc(bits)}</span></div>
+    ${storage}
+    ${flags.length ? `<div class="pst-flags">${flags.map((f) => `<span class="tag warn">${esc(f)}</span>`).join("")}</div>` : ""}
+    ${p.online ? "" : `<div class="row-sub">Last seen ${ago(p.seen)} · saved from the last connection</div>`}
+  </div>`;
+}
+
+function renderHome(s) {
+  $("home-title").textContent = s.device;
+  const phones = new Map((s.phones || []).map((p) => [p.name, p]));
+  const devs = [...(s.devices || [])];
+  // iPhones seen before but not around now still show, with their last status.
+  phones.forEach((p, name) => { if (!devs.some((d) => d.name === name)) devs.push({ name, offline: true }); });
+  $("home-devices-empty").classList.toggle("hidden", devs.length > 0);
+  $("home-devices").innerHTML = devs
+    .map((d) => {
+      const p = phones.get(d.name);
+      const state = d.offline ? "Not around" : d.connected ? "Connected" : d.connecting ? "Connecting…" : "Nearby";
+      return `<div class="home-dev${p ? " rich" : ""}">
+        <div class="home-dev-top">
+          <span class="device-icon">${deviceIcon(d.name)}</span>
+          <span class="home-dev-name">${esc(d.name)}</span>
+          <span class="home-dev-status"><span class="${d.connected ? "dot ok" : d.connecting ? "dot busy" : "dot"}"></span>${state}</span>
+        </div>
+        ${p ? phoneDetails(p) : ""}
+      </div>`;
+    })
+    .join("");
+  $("home-devices").querySelectorAll("[data-w]").forEach((el) => el.style.setProperty("--w", el.dataset.w));
+  const recent = (s.transfers || []).filter((t) => t.state === "done").slice(0, 5);
+  $("home-recent-empty").classList.toggle("hidden", recent.length > 0);
+  $("home-recent").innerHTML = recent
+    .map((t) => {
+      const thumb = thumbs.get(t.id);
+      return `<div class="transfer" data-id="${t.id}">
+        ${thumb ? `<img class="t-thumb" alt="" src="${esc(thumb)}">` : `<span class="t-icon${t.sending ? "" : " recv"}">${t.sending ? icons.up : icons.down}</span>`}
+        <div class="t-body">
+          <div class="t-name${t.hasFile ? " link-name" : ""}" data-act="open">${esc(t.name)}</div>
+          <div class="t-status">${esc(t.status)}${t.size ? " · " + size2(t.size) : ""}</div>
+        </div>
+        <div class="t-actions">${t.hasFile ? `<button class="icon-btn" data-act="show" title="Show in folder">${icons.folder}</button>` : ""}</div>
+      </div>`;
+    })
+    .join("");
+}
+
+// MARK: Controls
+
+$("q-send").onclick = () => send("pickFiles");
+$("q-boost").onclick = () => goTo("boost");
+$("q-folder").onclick = () => send("openFolder");
+$("q-shelf").onclick = () => send("shelfOpen");
+$("shelf-edge").addEventListener("change", (e) => send("shelfEdge", { on: e.target.checked }));
+
+$("pick-files").onclick = () => send("pickFiles");
+$("pick-folder").onclick = () => send("pickFolder");
+$("clear").onclick = () => send("clear");
+$("open-folder").onclick = $("open-folder-2").onclick = () => send("openFolder");
+$("clips-clear").onclick = () => send("clipClear");
+$("open-logs").onclick = () => send("openLogs");
+$("copy-diag").onclick = () => {
+  send("copyDiagnostics");
+  const b = $("copy-diag");
+  b.textContent = "Copied";
+  setTimeout(() => (b.textContent = "Copy diagnostics"), 1500);
+};
+$("theme").addEventListener("change", (e) => { applyTheme(e.target.value); send("set", { key: "theme", value: e.target.value }); });
+$("change-folder").onclick = () => send("pickReceiveFolder");
+$("reset-folder").onclick = () => send("resetReceiveFolder");
+$("error-close").onclick = () => send("dismissError");
+$("forget").onclick = async () => {
+  if (await ask("Forget all paired devices?", "Each one must confirm the pairing code again.", "Forget all", true)) send("forgetPaired");
+};
+document.querySelectorAll(".switch[data-key]").forEach((s) =>
+  s.addEventListener("change", () => send("set", { key: s.dataset.key, value: s.checked }))
+);
+document.querySelectorAll(".switch[data-gb]").forEach((s) =>
+  s.addEventListener("change", () => send("gbSet", { key: s.dataset.gb, value: s.checked }))
+);
+
+$("temp-alert").addEventListener("change", (e) => send("set", { key: "tempAlert", value: Number(e.target.value) }));
+
+// MARK: Drag & drop (whole window)
+
+let dragDepth = 0;
+const zone = $("dropzone");
+const overlay = $("drag-overlay");
+function hasFiles(e) { return e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files"); }
+window.addEventListener("dragenter", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  if (++dragDepth === 1) { overlay.classList.remove("hidden"); zone.classList.add("over"); }
+});
+window.addEventListener("dragleave", (e) => {
+  if (!hasFiles(e)) return;
+  if (--dragDepth <= 0) { dragDepth = 0; overlay.classList.add("hidden"); zone.classList.remove("over"); }
+});
+window.addEventListener("dragover", (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  overlay.classList.add("hidden");
+  zone.classList.remove("over");
+  const files = e.dataTransfer && e.dataTransfer.files;
+  if (!files || !files.length) return;
+  if (wv && wv.postMessageWithAdditionalObjects) wv.postMessageWithAdditionalObjects({ cmd: "drop" }, files);
+  else console.log("→ drop", Array.from(files).map((f) => f.name));
+});

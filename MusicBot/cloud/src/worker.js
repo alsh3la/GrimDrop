@@ -25,6 +25,9 @@ const HELP =
   "Owner: /radio on|off · /idle &lt;min|off&gt; · /autodelete &lt;sec|off&gt; · /limit &lt;songs&gt; &lt;sec&gt; &lt;votes&gt;\n" +
   "/request — bot off? ask the owner to start it";
 
+/** Goes up with every change Grim needs to know about: Grim offers "Update" when the deployed one is older. */
+const WORKER_VERSION = 3;
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
@@ -59,6 +62,8 @@ function defaults() {
     lists: {},                       // playlist name → [tracks]             (/save, /load)
     stats: { songs: {}, people: {} }, // url → {title, n} · person → n       (/top)
     played: [],                      // last 30 played                         (/history)
+    owner: null,                     // {token, base}: a new owner link made in Grim; void once PANEL_TOKEN itself changes
+    alerts: {},                      // text → when it was last sent to the owner (no repeats within 10 min)
   };
 }
 
@@ -164,7 +169,13 @@ export class Room extends DurableObject {
 
     if (path === "/" || path === "/index.html")
       return new Response(PANEL, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
-    if (path === "/api/state") return json({ ...this.state(), me: { name: me.name, role: me.role } });
+    if (path === "/api/state") return json({
+      ...this.state(), me: { name: me.name, role: me.role }, version: WORKER_VERSION,
+      ...(me.role === "admin" ? {
+        lists: Object.entries(this.s.lists).map(([name, tracks]) => ({ name, count: tracks.length })),
+        rules: this.rules(), telegram: { owner: this.s.ownerChats.length > 0, groups: this.s.allowedChats.length },
+      } : {}),
+    });
     if (path === "/api/command" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
       const text = String(body.text || "").trim();
@@ -218,13 +229,42 @@ export class Room extends DurableObject {
       this.toAgent({ type: "seek", seconds: Number(body.seconds) || 0 });
       return json({ ok: true });
     }
+    if (path === "/api/settings" && request.method === "POST") {
+      const b = await request.json().catch(() => ({})), s = this.s;
+      const num = (k, lo, hi) => { const v = Number(b[k]); if (b[k] !== undefined && Number.isFinite(v)) s[k] = Math.max(lo, Math.min(hi, Math.round(v))); };
+      num("perUser", 0, 50); num("cooldown", 0, 600); num("voteNeed", 1, 20); num("idleMinutes", 0, 720);
+      if (b.autoDelete !== undefined) { num("autoDelete", 0, 3600); if (s.autoDelete) s.autoDelete = Math.max(15, s.autoDelete); }
+      for (const k of ["radio", "announce"]) if (typeof b[k] === "boolean") s[k] = b[k];
+      await this.save();
+      await this.ensureAlarm();
+      return json({ rules: this.rules() });
+    }
+    if (path === "/api/owner/rotate" && request.method === "POST") {   // Grim makes the new token and saves it on the PC
+      const b = await request.json().catch(() => ({}));
+      if (!/^[A-Za-z0-9_-]{24,64}$/.test(String(b.token || ""))) return json({ error: "Bad token" }, 400);
+      this.s.owner = { token: b.token, base: this.env.PANEL_TOKEN };
+      await this.save();
+      this.log("new owner link");
+      return json({ ok: true });
+    }
     if (path === "/setup") return json(await this.setupTelegram(url.origin));
     return new Response("Not found", { status: 404 });
   }
 
-  /** Owner (PANEL_TOKEN) or one of the profiles. */
+  /** The owner's token: PANEL_TOKEN, or the newer one made in Grim ("New owner link"). */
+  isOwner(token) {
+    const o = this.s.owner;
+    return safeEq(token, o && o.base === this.env.PANEL_TOKEN ? o.token : this.env.PANEL_TOKEN);
+  }
+
+  rules() {
+    const { perUser, cooldown, voteNeed, idleMinutes, autoDelete, radio, announce } = this.s;
+    return { perUser, cooldown, voteNeed, idleMinutes, autoDelete, radio, announce };
+  }
+
+  /** The owner, or one of the profiles. */
   actor(token) {
-    if (safeEq(token, this.env.PANEL_TOKEN)) return { role: "admin", name: "Owner" };
+    if (this.isOwner(token)) return { role: "admin", name: "Owner" };
     const p = this.s.profiles.find((p) => safeEq(token, p.token));
     return p ? { role: "user", name: p.name, id: p.id } : null;
   }
@@ -276,9 +316,10 @@ export class Room extends DurableObject {
         break;
       case "ended":
         if (this.s.current && m.id === this.s.current.id) {
-          if (this.s.loop && !m.skipped) this.toAgent({ type: "play", track: this.s.current, volume: this.s.volume });
+          if (this.s.loop && !m.skipped && !m.failed) this.toAgent({ type: "play", track: this.s.current, volume: this.s.volume });
           else {
             const prev = this.s.current;
+            if (m.failed) this.log(`couldn't play ${prev.title}`);
             this.s.current = null;
             if (!this.s.queue.length && this.s.radio) await this.radioFill(prev);
             await this.next();
@@ -294,6 +335,16 @@ export class Room extends DurableObject {
           this.pending.delete(m.id);
           m.error ? p.reject(new Error(m.error)) : p.resolve(m.tracks || []);
         }
+        break;
+      }
+      case "alert": {                                    // the PC's watchdog: something was fixed, or needs the owner
+        const text = String(m.text || "").slice(0, 500), now = Date.now();
+        if (!text || now - (this.s.alerts[text] || 0) < 10 * 60 * 1000) break;
+        for (const k in this.s.alerts) if (now - this.s.alerts[k] > 10 * 60 * 1000) delete this.s.alerts[k];
+        this.s.alerts[text] = now;
+        this.log(text);
+        for (const chatId of this.s.ownerChats) await this.send(chatId, `🛠 ${esc(text)}`, this.ownerButtons(this.online()));
+        await this.save();
         break;
       }
       case "command": {
@@ -927,7 +978,7 @@ export class Room extends DurableObject {
     const me = owner ? { role: "admin", name: who } : { role: "member", name: who };
 
     if (cmd === "claim") {
-      if (!safeEq(arg, this.env.PANEL_TOKEN)) return this.send(chatId, "✖ Wrong token.");
+      if (!this.isOwner(arg)) return this.send(chatId, "✖ Wrong token.");
       if (!this.allowed(chatId)) this.s.allowedChats.push(chatId);
       await this.save();
       await this.tg("deleteMessage", { chat_id: chatId, message_id: m.message_id });
@@ -941,7 +992,7 @@ export class Room extends DurableObject {
         await this.save();
         return this.send(chatId, "🔕 Owner alerts off.");
       }
-      if (!safeEq(arg, this.env.PANEL_TOKEN)) return this.send(chatId, "✖ Wrong token.");
+      if (!this.isOwner(arg)) return this.send(chatId, "✖ Wrong token.");
       if (!this.s.ownerChats.includes(chatId)) this.s.ownerChats.push(chatId);
       await this.save();
       await this.tg("deleteMessage", { chat_id: chatId, message_id: m.message_id });

@@ -26,7 +26,7 @@ public static class AppPaths
             }
             if (create) Directory.CreateDirectory(current);
         }
-        catch { }
+        catch (Exception quiet) { Log.Quiet(quiet); }
         return current;
     }
 
@@ -34,7 +34,7 @@ public static class AppPaths
     {
         Directory.CreateDirectory(to);
         foreach (var file in Directory.EnumerateFiles(from))
-            try { System.IO.File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite: false); } catch { }
+            try { System.IO.File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite: false); } catch (Exception quiet) { Log.Quiet(quiet); }
         foreach (var dir in Directory.EnumerateDirectories(from))
             Copy(dir, Path.Combine(to, Path.GetFileName(dir)));
     }

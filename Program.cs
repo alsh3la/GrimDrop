@@ -30,7 +30,7 @@ public static class Program
                 File.WriteAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} Grim {Log.Version}\nexe {Environment.ProcessPath}\nbase {AppContext.BaseDirectory}\n"
                     + $"MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY={Environment.GetEnvironmentVariable("MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY")}\n\n{ex}");
             }
-            catch { }
+            catch (Exception quiet) { Log.Quiet(quiet); }
             MessageBox(IntPtr.Zero, $"Grim couldn't start.\n\n{ex.GetType().Name}: {ex.Message}\n\nDetails were saved to:\n{file}", "Grim", 0x10);
             return 1;
         }

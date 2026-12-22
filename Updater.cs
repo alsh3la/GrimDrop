@@ -159,7 +159,7 @@ public sealed class Updater
             Fail($"Grim can't replace itself in {Path.GetDirectoryName(exe)}. Move Grim.exe to a folder you own (Desktop, Documents) or download it from the release page.");
         }
         catch (Exception ex) { Fail($"Update failed: {Friendly(ex)}"); }
-        finally { try { if (File.Exists(download)) File.Delete(download); } catch { } }
+        finally { try { if (File.Exists(download)) File.Delete(download); } catch (Exception quiet) { Log.Quiet(quiet); } }
 
         void Fail(string message)
         {
@@ -222,9 +222,9 @@ public sealed class Updater
             if (CanSelfUpdate && Directory.GetParent(AppContext.BaseDirectory.TrimEnd('\\')) is { Name: "Grim" } unpack)
                 foreach (var other in unpack.EnumerateDirectories())
                     if (!string.Equals(other.FullName.TrimEnd('\\'), AppContext.BaseDirectory.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
-                        try { other.Delete(recursive: true); } catch { }   // still in use by a running copy
+                        try { other.Delete(recursive: true); } catch (Exception quiet) { Log.Quiet(quiet); }   // still in use by a running copy
         }
-        catch { }
+        catch (Exception quiet) { Log.Quiet(quiet); }
     }
 
     // MARK: Helpers
@@ -293,7 +293,7 @@ public sealed class Updater
 
         public void Save()
         {
-            try { File.WriteAllText(FilePath, JsonSerializer.Serialize(this)); } catch { }
+            try { File.WriteAllText(FilePath, JsonSerializer.Serialize(this)); } catch (Exception quiet) { Log.Quiet(quiet); }
         }
     }
 }

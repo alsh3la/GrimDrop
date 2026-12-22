@@ -188,7 +188,7 @@ public sealed class SpotlightSearch
                 }
                 else icon = await Thumbnails.ForFileAsync(item.Path!, 64, preview: item.Kind == "file");
             }
-            catch { }
+            catch (Exception quiet) { Log.Quiet(quiet); }
             if (icon is null) continue;
             _icons[item.Id] = icon;
             item.Icon = icon;

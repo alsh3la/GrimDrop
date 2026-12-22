@@ -65,7 +65,7 @@ public sealed partial class MainWindow : Window
             using var run = Registry.CurrentUser.OpenSubKey(RunKey);
             if (run?.GetValue("Drop") is string) StartWithWindows = true;
         }
-        catch { }
+        catch (Exception quiet) { Log.Quiet(quiet); }
 
         AppWindow.Resize(new SizeInt32(1240, 800));
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Grim.ico");
@@ -118,6 +118,8 @@ public sealed partial class MainWindow : Window
         MusicBot = new MusicBotLink(DispatcherQueue);
         // A friend's request shows even with the window in front: clicking it starts the bot.
         MusicBot.Notice += (title, text, onClick) => _tray.Notify(title, text, onClick);
+        // The music bot stops when Windows sleeps, so the PC stays awake while it's on (the screen may still turn off).
+        MusicBot.Changed += () => Awake.SetHold(MusicBot.KeepAwake && (MusicBot.Online || MusicBot.Running) ? "the music bot is on" : null);
         _tray.MusicBotState = () => MusicBot.Configured ? MusicBot.Online || MusicBot.Running : null;
         _tray.MusicBotRequested += () => { if (MusicBot.Online || MusicBot.Running) MusicBot.Stop(); else MusicBot.Start(); };
         Shelf = new Shelf(this, DispatcherQueue);
@@ -235,7 +237,7 @@ public sealed partial class MainWindow : Window
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
             light = key?.GetValue("SystemUsesLightTheme") is int v && v == 1;
         }
-        catch { }
+        catch (Exception quiet) { Log.Quiet(quiet); }
         var path = Path.Combine(AppContext.BaseDirectory, "Assets", light ? "Grim-tray-light.ico" : "Grim-tray-dark.ico");
         return File.Exists(path) ? path : Path.Combine(AppContext.BaseDirectory, "Assets", "Grim.ico");
     }

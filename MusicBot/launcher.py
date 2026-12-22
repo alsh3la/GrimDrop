@@ -20,10 +20,39 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+
+import ytdlp_update  # noqa: E402
+
+FROM_GRIM = os.environ.get("GRIM_BOT") == "1"
+
+
+def health(name: str, state: str, text: str) -> None:
+    """One line of the checks on Grim's Music Bot page. state: ok, warn, bad or unknown. Only Grim gets these."""
+    if FROM_GRIM:
+        import json
+        print("@health " + json.dumps({"name": name, "state": state, "text": text}, ensure_ascii=False), flush=True)
+
+
+def refresh_ytdlp() -> None:
+    if ytdlp_update.due():
+        print(time.strftime("%H:%M:%S"), "Checking for a newer yt-dlp…", flush=True)
+    r = ytdlp_update.refresh()
+    if r["error"]:
+        print(time.strftime("%H:%M:%S"), f"yt-dlp update skipped: {r['error']}", flush=True)
+    elif r["version"] != r["before"]:
+        print(time.strftime("%H:%M:%S"), f"yt-dlp updated: {r['before']} → {r['version']}", flush=True)
+    health("ytdlp", "warn" if r["error"] else "ok" if r["version"] else "bad", r["version"] or "Not installed: run setup.bat")
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    refresh_ytdlp()              # before `import bot`: player.py imports yt_dlp
 
 import bot  # noqa: E402
 from chat import Adb, parse_screen  # noqa: E402
@@ -336,10 +365,13 @@ def start_mumu(cfg: dict):
     launched = "error" not in mumu(manager, "control", "-v", str(index), "app", "launch", "-pkg", package, timeout=30).lower()
     open_ps_app(adb, mm, hide, "mumu", launched=launched)
 
+    health("psapp", "ok", "Running")
+
     def cleanup() -> None:
         if mm.get("close_on_stop", True) and started_here:
             log("Closing MuMu…")
             mumu(manager, "control", "-v", str(index), "shutdown", timeout=30)
+    cleanup.watch = AppWatchdog(adb, mm, hide, "mumu")
     return cleanup
 
 
@@ -403,7 +435,74 @@ def check_mic(cfg: dict) -> str:
     except Exception as e:
         verdict, message = "unknown", f"Mic check skipped: {e}"
     log(message)
+    health("mic", verdict, {"ok": "CABLE Output", "bad": "Not CABLE Output: the party will echo"}.get(verdict, "Couldn't read it: make sure it's CABLE Output"))
     return verdict
+
+
+class AppWatchdog:
+    """Every 30 s: is the PlayStation App still running in the emulator? If it's gone, open it again and tell the owner."""
+
+    EVERY, MAX_RESTARTS, WINDOW = 30, 3, 30 * 60
+
+    def __init__(self, adb, opts: dict, hide, name: str):
+        self.adb, self.opts, self.hide, self.name = adb, opts, hide, name
+        self.package = opts.get("package", "com.scee.psxandroid")
+        self.missing = 0
+        self.unreachable = 0
+        self.restarts: list[float] = []
+        self.gave_up = False
+
+    def alive(self):
+        """True / False, or None when the emulator itself doesn't answer."""
+        try:
+            out = self.adb.shell(f"pidof {self.package}; echo =ok", timeout=10)
+        except Exception:
+            return None
+        return None if "=ok" not in out else bool(re.search(r"^\s*\d+", out))
+
+    def check(self, now: float) -> str:
+        """Returns the message for the owner, or ""."""
+        alive = self.alive()
+        if alive is None:
+            self.unreachable += 1
+            if self.unreachable == 4:
+                health("psapp", "bad", "The emulator isn't answering")
+                return "The emulator isn't answering any more. Turn the bot off and on again in Grim."
+            return ""
+        self.unreachable = 0
+        if alive:
+            if self.missing or self.gave_up:
+                self.gave_up = False
+            self.missing = 0
+            health("psapp", "ok", "Running")
+            return ""
+        self.missing += 1
+        if self.missing < 2 or self.gave_up:               # one miss can be a slow answer
+            return ""
+        self.restarts = [t for t in self.restarts if now - t < self.WINDOW]
+        if len(self.restarts) >= self.MAX_RESTARTS:
+            self.gave_up = True
+            health("psapp", "bad", "Keeps closing")
+            return "The PlayStation App keeps closing, so I stopped reopening it. Check the emulator."
+        self.restarts.append(now)
+        self.missing = 0
+        try:
+            open_ps_app(self.adb, self.opts, self.hide, self.name)
+        except Exception as e:
+            log(f"Couldn't reopen the PlayStation App: {e}")
+        health("psapp", "warn", "Reopened after it closed")
+        return ("The PlayStation App had closed, so I opened it again."
+                + ("" if self.opts.get("party_steps") else " Join the party again if it isn't in it."))
+
+    def run(self, stopping, alert) -> None:
+        while not stopping():
+            for _ in range(self.EVERY):
+                if stopping():
+                    return
+                time.sleep(1)
+            message = self.check(time.time())
+            if message:
+                alert(message)
 
 
 def start_emulator(cfg: dict):
@@ -440,12 +539,15 @@ def start_bluestacks(cfg: dict):
     if not wait_for_android(adb, int(bs.get("boot_timeout", 150))):
         log("BlueStacks didn't come up over ADB (Settings › Advanced › Android Debug Bridge must be on).")
         return None
-    open_ps_app(adb, bs, lambda: minimize(player_pids(instance) or pids), "bluestacks")
+    hide = lambda: minimize(player_pids(instance) or pids)    # noqa: E731
+    open_ps_app(adb, bs, hide, "bluestacks")
+    health("psapp", "ok", "Running")
 
     def cleanup() -> None:
         if bs.get("close_on_stop", True) and started_here:
             log("Closing BlueStacks…")
             close_instance(player_pids(instance) or pids)
+    cleanup.watch = AppWatchdog(adb, bs, hide, "bluestacks")
     return cleanup
 
 
@@ -458,6 +560,8 @@ def main() -> int:
     cleanup = None
     if pick_device(cfg) == "iphone":
         use_iphone(cfg)
+        health("psapp", "unknown", "On the iPhone: keep it open there")
+        health("mic", "unknown", "On the iPhone: the cable is its microphone")
     else:
         check_mic(cfg)
         try:
@@ -471,7 +575,12 @@ def main() -> int:
     try:
         if cfg.get("cloud", {}).get("url"):
             from agent import CloudAgent
-            CloudAgent(cfg, log).run()
+            agent = CloudAgent(cfg, log, health)
+            health("player", "ok", "Ready")
+            watch = getattr(cleanup, "watch", None)
+            if watch:
+                threading.Thread(target=watch.run, args=(lambda: agent.stopping, agent.alert), daemon=True).start()
+            agent.run()
         else:
             bot.main([], cfg)
     finally:

@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
@@ -18,6 +19,27 @@ public static class Log
 
     public static void Error(string area, string message, Exception? ex = null) =>
         Write("ERROR", area, ex is null ? message : $"{message}\n{ex}");
+
+    private static readonly Dictionary<string, (DateTime At, int Skipped)> Quieted = [];
+
+    /// An error the code carries on from. Only its type, code and place are logged: messages can hold file names.
+    /// The same place is logged at most every 10 minutes.
+    public static void Quiet(Exception ex, [CallerFilePath] string file = "", [CallerMemberName] string member = "", [CallerLineNumber] int line = 0)
+    {
+        if (ex is OperationCanceledException or ObjectDisposedException) return;     // normal when something is closed
+        var where = $"{file[(file.LastIndexOfAny(['\\', '/']) + 1)..]}:{line} {member}";
+        var skipped = 0;
+        lock (Quieted)
+        {
+            if (Quieted.TryGetValue(where, out var last))
+            {
+                if (DateTime.Now - last.At < TimeSpan.FromMinutes(10)) { Quieted[where] = (last.At, last.Skipped + 1); return; }
+                skipped = last.Skipped;
+            }
+            Quieted[where] = (DateTime.Now, 0);
+        }
+        Write("QUIET", "ignored", $"{where}: {ex.GetType().Name} 0x{ex.HResult:X8}{(skipped > 0 ? $" ({skipped} more since the last line)" : "")}");
+    }
 
     private static void Write(string level, string area, string message)
     {

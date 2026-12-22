@@ -315,7 +315,7 @@ public sealed class TextGrab : IDisposable
 
     private void Save()
     {
-        try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch { }
+        try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch (Exception quiet) { Log.Quiet(quiet); }
     }
 
     public void Dispose()

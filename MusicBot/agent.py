@@ -13,7 +13,8 @@ import time
 import uuid
 from typing import Callable, Optional
 
-from player import Player, PlayerError, Track, playlist, search_many
+import ytdlp_update
+from player import Player, PlayerError, Track, playlist, reload_ytdlp, search_many
 
 try:
     import websocket  # websocket-client
@@ -21,8 +22,13 @@ except ImportError:
     websocket = None
 
 
+STUCK_AFTER = 45          # seconds a playing song may stand still (a slow start needs up to ~20)
+FAILS_BEFORE_UPDATE = 2   # songs in a row that mpv couldn't play → yt-dlp is probably too old
+
+
 class CloudAgent:
-    def __init__(self, cfg: dict, log: Callable[[str], None] = print):
+    def __init__(self, cfg: dict, log: Callable[[str], None] = print,
+                 health: Callable[[str, str, str], None] = lambda name, state, text: None):
         if websocket is None:
             raise RuntimeError("websocket-client isn't installed: run setup.bat again (or pip install websocket-client).")
         cloud = cfg["cloud"]
@@ -37,6 +43,12 @@ class CloudAgent:
         self._playing_id: Optional[str] = None
         self._replaced = False
         self._chat_waiting: dict[str, bool] = {}
+        self.health = health
+        self._last_play: Optional[dict] = None      # the cloud's last "play" message, to start a stuck song again
+        self._still = (None, 0.0, 0.0)              # (track id, position, since) for the stuck check
+        self._retried: Optional[str] = None
+        self._fails = 0
+        self._last_forced = 0.0
 
         kwargs = {}
         if cfg.get("audio_filter") is not None:
@@ -62,16 +74,97 @@ class CloudAgent:
 
     def _finished(self, track: Track, skipped: bool) -> None:
         cloud_id = getattr(track, "cloud_id", None)
-        if cloud_id and not self._replaced:
-            self.send({"type": "ended", "id": cloud_id, "skipped": skipped})
-        self._replaced = False
+        replaced, self._replaced = self._replaced, False
+        failed = not skipped and not replaced and self.player.last_code not in (0, None)
+        if cloud_id and not replaced:
+            self.send({"type": "ended", "id": cloud_id, "skipped": skipped, "failed": failed})
+        if failed:
+            self._fails += 1
+            self.health("player", "warn", f"Couldn't play “{track.title}”")
+            if self._fails >= FAILS_BEFORE_UPDATE and time.time() - self._last_forced > 3600:
+                self._last_forced = time.time()
+                threading.Thread(target=self._repair_ytdlp, daemon=True).start()
+        elif not skipped and not replaced:
+            self._fails = 0
+
+    def _repair_ytdlp(self) -> None:
+        self.log("Songs keep failing: updating yt-dlp…")
+        r = ytdlp_update.refresh(force=True)
+        if r["error"]:
+            self.log(f"yt-dlp update failed: {r['error']}")
+            self.health("ytdlp", "bad", f"Update failed: {r['error']}")
+            self.alert("Songs keep failing and yt-dlp couldn't be updated. Check the PC's internet connection.")
+            return
+        try:
+            reload_ytdlp()
+        except Exception as e:
+            self.log(f"yt-dlp reload failed: {e}")
+        self.health("ytdlp", "ok", r["version"])
+        self.alert(f"Songs kept failing, so I updated yt-dlp to {r['version']}." if r["version"] != r["before"]
+                   else "Songs keep failing, and yt-dlp is already the newest version. YouTube may be blocking this PC for now.")
+
+    def alert(self, text: str) -> None:
+        """A private Telegram message to the owner (and the log)."""
+        self.log(text)
+        self.send({"type": "alert", "text": text})
+
+    def check_stuck(self, now: float, position: float) -> str:
+        """"" | "retry" | "skip": a song that stands still is started again once, then skipped."""
+        p = self.player
+        if not p.current or p.paused or not self._playing_id:
+            self._still = (None, 0.0, now)
+            return ""
+        track, last, since = self._still
+        if track != self._playing_id or abs(position - last) > 0.2:
+            self._still = (self._playing_id, position, now)
+            if position > 0:
+                self.health("player", "ok", "Playing")
+            return ""
+        if now - since < STUCK_AFTER:
+            return ""
+        self._still = (self._playing_id, position, now)
+        if self._retried != self._playing_id:
+            self._retried = self._playing_id
+            return "retry"
+        return "skip"
+
+    def _unstick(self, what: str) -> None:
+        title = self.player.current.title if self.player.current else "the song"
+        if what == "retry" and self._last_play:
+            self.log(f"“{title}” stood still for {STUCK_AFTER}s: starting it again")
+            self.health("player", "warn", f"Restarted “{title}”")
+            self._play_message(self._last_play)
+        else:
+            self.health("player", "warn", f"Skipped “{title}”")
+            self.alert(f"“{title}” got stuck twice, so I skipped it.")
+            self.player.skip()
 
     def _status_loop(self) -> None:
         while not self.stopping:
             time.sleep(2)
-            if self.online and self.player.current:
-                self.send({"type": "status", "position": self.player.position(),
+            if not self.player.current:
+                continue
+            position = self.player.position()
+            if self.online:
+                self.send({"type": "status", "position": position,
                            "paused": self.player.paused, "playing": self._playing_id})
+            what = self.check_stuck(time.time(), position)
+            if what:
+                self._unstick(what)
+
+    def _play_message(self, m: dict) -> None:
+        p, tr = self.player, m["track"]
+        self._last_play = m
+        track = Track(title=tr.get("title", "?"), url=tr["url"], duration=int(tr.get("duration") or 0),
+                      requested_by=tr.get("requested_by", ""))
+        track.cloud_id = tr["id"]                      # type: ignore[attr-defined]
+        if "volume" in m:
+            p.volume = max(0, min(130, int(m["volume"])))
+        if p.current:                                  # replace what's playing without reporting it as ended
+            self._replaced = True
+            p.stop()
+        self._playing_id = tr["id"]
+        p.add(track)
 
     def _chat_command(self, text: str) -> None:
         """A !command typed in the PlayStation group chat: the cloud runs it and sends the reply back."""
@@ -95,17 +188,7 @@ class CloudAgent:
         if t == "hello":
             p.set_volume(int(m.get("volume", p.volume)))
         elif t == "play":
-            tr = m["track"]
-            track = Track(title=tr.get("title", "?"), url=tr["url"], duration=int(tr.get("duration") or 0),
-                          requested_by=tr.get("requested_by", ""))
-            track.cloud_id = tr["id"]                      # type: ignore[attr-defined]
-            if "volume" in m:
-                p.volume = max(0, min(130, int(m["volume"])))
-            if p.current:                                  # replace what's playing without reporting it as ended
-                self._replaced = True
-                p.stop()
-            self._playing_id = tr["id"]
-            p.add(track)
+            self._play_message(m)
         elif t == "stop":
             if self._playing_id == m.get("id") or not m.get("id"):
                 p.skip()
@@ -113,6 +196,8 @@ class CloudAgent:
             p.pause(bool(m.get("value")))
         elif t == "volume":
             p.set_volume(int(m.get("value", p.volume)))
+            if self._last_play:
+                self._last_play = {**self._last_play, "volume": p.volume}
         elif t == "seek":
             p.seek(float(m.get("seconds", 0)))
         elif t == "search":
@@ -161,8 +246,7 @@ class CloudAgent:
         if self.chat:
             threading.Thread(target=self.chat.run_forever, args=(lambda: self.stopping,), daemon=True).start()
         self.log(f"Audio → {self.cfg['audio_output']}  ({self.player.device})")
-        panel = f"{self.cfg['cloud']['url'].rstrip('/')}/?t={self.cfg['panel']['token']}"
-        self.log(f"Panel → {panel}")
+        self.log(f"Panel → {self.cfg['cloud']['url'].rstrip('/')} (your private link is in Grim › Music Bot › Setup)")
         self.log("Agent running. Ctrl+C to quit.")
         if on_ready:
             on_ready()

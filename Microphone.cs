@@ -77,7 +77,7 @@ public sealed class Microphone : IDisposable
             }
             if (count == 0) { Count = 0; Changed?.Invoke(); return; }
         }
-        catch { }
+        catch (Exception quiet) { Log.Quiet(quiet); }
         Refresh();
         // In a game the on-screen badge is off (it's a click-through window over the game), so always beep there.
         var inGame = GameGuard.Active;
@@ -102,7 +102,7 @@ public sealed class Microphone : IDisposable
             }
             muted = count > 0 && all;
         }
-        catch { }
+        catch (Exception quiet) { Log.Quiet(quiet); }
         var changed = muted != IsMuted || count != Count;
         IsMuted = muted;
         Count = count;
@@ -137,7 +137,7 @@ public sealed class Microphone : IDisposable
                 devices.Add(d);
             }
         }
-        catch { }
+        catch (Exception quiet) { Log.Quiet(quiet); }
         finally { Marshal.ReleaseComObject(enumerator); }
 
         foreach (var device in devices)
@@ -149,7 +149,7 @@ public sealed class Microphone : IDisposable
                 device.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out var obj);
                 volume = (IAudioEndpointVolume)obj;
             }
-            catch { }
+            catch (Exception quiet) { Log.Quiet(quiet); }
             Marshal.ReleaseComObject(device);
             if (volume is not null) yield return volume;
         }
@@ -229,7 +229,7 @@ public sealed class Microphone : IDisposable
 
     private void Save()
     {
-        try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch { }
+        try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch (Exception quiet) { Log.Quiet(quiet); }
     }
 
     public void Dispose()

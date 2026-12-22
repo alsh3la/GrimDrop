@@ -47,7 +47,7 @@ public static class PcFiles
                     var label = string.IsNullOrWhiteSpace(d.VolumeLabel) ? "Local Disk" : d.VolumeLabel;
                     Add($"{label} ({d.Name.TrimEnd('\\')})", d.RootDirectory.FullName);
                 }
-                catch { }
+                catch (Exception quiet) { Log.Quiet(quiet); }
             }
         return roots;
     }

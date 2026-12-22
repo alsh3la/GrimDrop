@@ -118,7 +118,7 @@ public static class Leftovers
             {
                 failed.AddRange(admin.Select(a => a.Name + " (cancelled)"));
             }
-            finally { try { File.Delete(list); } catch { } }
+            finally { try { File.Delete(list); } catch (Exception quiet) { Log.Quiet(quiet); } }
         }
         Log.Info("leftovers", $"Moved {deleted} folder(s) to the Recycle Bin" + (failed.Count > 0 ? $"; failed: {string.Join(", ", failed)}" : ""));
         return (deleted, failed);
@@ -153,7 +153,7 @@ public static class Leftovers
                         if (app.GetValue(field) is string s && ExtractPath(s) is { } p) paths.Add(p);
                 }
             }
-            catch { }
+            catch (Exception quiet) { Log.Quiet(quiet); }
         }
         // Store / MSIX apps keep data under their package names; their families count as installed too.
         try
@@ -162,7 +162,7 @@ public static class Leftovers
             names.AddRange(SafeDirs(packages).Select(d => System.IO.Path.GetFileName(d))
                 .Select(n => n.Split('_')[0].Split('.').Last()));
         }
-        catch { }
+        catch (Exception quiet) { Log.Quiet(quiet); }
         installPaths = paths.Where(p => p.Length > 3).Select(p => System.IO.Path.TrimEndingDirectorySeparator(p)).Distinct().ToList();
         return names;
     }
@@ -205,7 +205,7 @@ public static class Leftovers
         var list = new List<string>();
         foreach (var p in Process.GetProcesses())
             using (p)
-                try { if (ProcessPaths.ImagePath(p.Id) is { } f) list.Add(f); } catch { }   // no process is opened (MainModule reads its memory)
+                try { if (ProcessPaths.ImagePath(p.Id) is { } f) list.Add(f); } catch (Exception quiet) { Log.Quiet(quiet); }   // no process is opened (MainModule reads its memory)
         return list;
     }
 
@@ -224,7 +224,7 @@ public static class Leftovers
                 if (++count > 20000) break;                                   // big enough to show; stop counting
             }
         }
-        catch { }
+        catch (Exception quiet) { Log.Quiet(quiet); }
         return (size, newest);
     }
 

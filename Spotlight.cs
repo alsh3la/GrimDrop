@@ -229,7 +229,7 @@ public sealed class Spotlight : IDisposable
     private void Post(object message)
     {
         if (!_ready || _web?.CoreWebView2 is null) return;
-        try { _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message, Json)); } catch { }
+        try { _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message, Json)); } catch (Exception quiet) { Log.Quiet(quiet); }
     }
 
     private static readonly JsonSerializerOptions Json = new()
@@ -608,7 +608,7 @@ public sealed class Spotlight : IDisposable
 
     private void Save()
     {
-        try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch { }
+        try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch (Exception quiet) { Log.Quiet(quiet); }
     }
 
     // MARK: Commands
