@@ -67,7 +67,7 @@ public sealed partial class MainWindow : Window
         }
         catch { }
 
-        AppWindow.Resize(new SizeInt32(980, 680));
+        AppWindow.Resize(new SizeInt32(1240, 800));
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Grim.ico");
         AppWindow.SetIcon(icon);
 
@@ -169,11 +169,11 @@ public sealed partial class MainWindow : Window
     {
         var black = Session.Theme == "black";
         var hwnd = WindowNative.GetWindowHandle(this);
-        int border = black ? 0x00201C1C : 0x00382A22;   // COLORREF 0x00BBGGRR → #1C1C20 / #222A38
-        int caption = black ? 0x00000000 : 0x001E140F;  // #000000 / #0F141E
+        int border = black ? 0x00201C1C : 0x00392E2F;   // COLORREF 0x00BBGGRR → #1C1C20 / #2F2E39
+        int caption = black ? 0x00000000 : 0x001C1516;  // #000000 / #16151C
         DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref border, sizeof(int));
         DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref caption, sizeof(int));
-        var page = black ? Colors.Black : ColorHelper.FromArgb(255, 0x0F, 0x14, 0x1E);
+        var page = black ? Colors.Black : ColorHelper.FromArgb(255, 0x16, 0x15, 0x1C);
         Root.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(page);
         Web.DefaultBackgroundColor = page;
     }

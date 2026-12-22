@@ -21,12 +21,47 @@ function send(cmd, extra = {}) {
   else console.log("→", cmd, extra);
 }
 
+// MARK: Toast and questions
+
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.remove("show"), Math.min(8000, 2500 + text.length * 30));
+}
+
+/** Asks in Grim's own dialog; resolves true only when the action button is pressed. */
+let asking = null;
+function ask(title, text, action, danger = false) {
+  asking?.(false);
+  const back = document.activeElement;
+  $("ask-title").textContent = title;
+  $("ask-text").textContent = text;
+  $("ask-yes").textContent = action;
+  $("ask-yes").className = "btn " + (danger ? "fill-danger" : "primary");
+  $("ask").classList.remove("hidden");
+  $("ask-no").focus();
+  return new Promise((done) => {
+    asking = (ok) => { asking = null; $("ask").classList.add("hidden"); back?.focus?.(); done(ok); };
+  });
+}
+$("ask-yes").onclick = () => asking?.(true);
+$("ask-no").onclick = () => asking?.(false);
+$("ask").addEventListener("mousedown", (e) => { if (e.target.id === "ask") asking?.(false); });
+window.addEventListener("keydown", (e) => {
+  if (!asking) return;
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); asking(false); }
+  else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === $("ask-no") ? $("ask-yes") : $("ask-no")).focus(); }
+}, true);
+
 // MARK: Navigation
 
 document.querySelectorAll(".nav-item").forEach((b) =>
   b.addEventListener("click", () => {
     document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x === b));
     document.querySelectorAll(".page").forEach((p) => p.classList.toggle("hidden", p.id !== "page-" + b.dataset.page));
+    document.querySelector(".main").scrollTop = 0;
   })
 );
 
@@ -46,8 +81,8 @@ document.addEventListener("keydown", (e) => {
   if (recording) return;                                    // a shortcut is being recorded
   const ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
   if (ctrl && (e.key === "k" || e.key === "K")) { e.preventDefault(); togglePalette(); return; }
-  if (!$("palette").classList.contains("hidden") || !$("welcome").classList.contains("hidden")) return;
-  if (ctrl && /^[1-7]$/.test(e.key)) {
+  if (asking || !$("palette").classList.contains("hidden") || !$("welcome").classList.contains("hidden")) return;
+  if (ctrl && /^[1-8]$/.test(e.key)) {
     e.preventDefault();
     document.querySelectorAll(".nav-item")[Number(e.key) - 1]?.click();
   } else if (ctrl && (e.key === "o" || e.key === "O")) { e.preventDefault(); send("pickFiles"); }
@@ -64,7 +99,7 @@ let paletteSel = 0;
 function commands() {
   const c = [];
   const add = (group, title, run, hint = "") => c.push({ group, title, run, hint });
-  [["home", "Home"], ["send", "Send"], ["clipboard", "Clipboard"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["settings", "Settings"]]
+  [["home", "Home"], ["send", "Send"], ["clipboard", "Clipboard"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music Bot"], ["settings", "Settings"]]
     .forEach(([id, name], i) => add("Pages", name, () => goTo(id), `Ctrl ${i + 1}`));
   [["general", "General"], ["devices", "Devices & access"], ["mic", "Microphone"], ["shortcuts", "Shortcuts"]]
     .forEach(([id, name]) => add("Pages", `Settings › ${name}`, () => { goTo("settings"); openTab(id); }));
@@ -266,10 +301,10 @@ document.addEventListener("visibilitychange", watchMusicBot);
 document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", watchMusicBot));
 
 function mbFmt(s) { s = Math.max(0, Math.floor(s || 0)); const m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, "0")}`; }
-function mbToast(text) {
-  const box = $("mb-error"); box.classList.remove("hidden"); $("mb-error-text").textContent = text;
-  clearTimeout(mbToast.t); mbToast.t = setTimeout(() => box.classList.add("hidden"), 3500);
-}
+const mbToast = toast;
+let mbLastError = "";
+const playIcon = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>';
+const pauseIcon = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13M16 5.5v13" stroke-width="3.5"/></svg>';
 
 function renderMusicBot(m) {
   mb = m;
@@ -282,33 +317,47 @@ function renderMusicBot(m) {
   const s = m.state || {};
   const on = m.online, starting = m.running && !on;
   $("mb-dot").className = "dot" + (on ? " ok" : starting || m.busy ? " busy" : "");
-  $("mb-status").lastChild.textContent = on ? " On" : m.busy ? " Turning off…" : starting ? " Starting…" : " Off";
+  $("mb-status").textContent = on ? "On" : m.busy ? "Turning off…" : starting ? "Starting…" : "Off";
+  $("nav-bot").classList.toggle("hidden", !on);
   $("mb-start").classList.toggle("hidden", on || m.running);
   $("mb-stop").classList.toggle("hidden", !(on || m.running));
   $("mb-stop").disabled = !!m.busy;
   const c = s.current;
-  $("mb-now").textContent = c ? `${s.paused ? "⏸" : "▶"} ${c.title}${c.requested_by ? " · by " + c.requested_by : ""}` : "Nothing playing";
-  $("mb-pos").textContent = c ? `${mbFmt(s.position)}${c.duration ? " / " + mbFmt(c.duration) : ""}` : "";
+  $("mb-player").classList.toggle("player-off", !on);
+  $("mb-now").textContent = c ? c.title : "Nothing playing";
+  $("mb-by").textContent = c ? (c.requested_by ? `Asked for by ${c.requested_by}` : "") : on ? "Add a song below, or send /play in Telegram." : "Start the bot to play in the party.";
+  $("mb-pos").textContent = c ? mbFmt(s.position) : "";
+  $("mb-dur").textContent = c?.duration ? mbFmt(c.duration) : "";
   $("mb-bar").style.width = c && c.duration ? Math.min(100, (s.position / c.duration) * 100) + "%" : "0";
+  statusItem("sb-bot", on ? (c ? c.title : "Music bot is on") : "");
   const req = [...new Set((s.requests || []).map((r) => r.from))];
   $("mb-requests").textContent = !on && req.length ? `🎵 ${req.join(", ")} asked to start the bot` : "";
-  if (m.error) mbToast(m.error);
+  if (m.error && m.error !== mbLastError) toast(m.error);      // once, not on every refresh
+  mbLastError = m.error || "";
 
-  $("mb-pp").textContent = s.paused ? "Resume" : "Pause";
+  $("mb-pp").innerHTML = s.paused || !c ? playIcon : pauseIcon;
+  $("mb-pp").title = s.paused ? "Resume" : "Pause";
   $("mb-pp").dataset.mb = s.paused ? "resume" : "pause";
-  $("mb-loop").textContent = s.loop ? "Loop: on" : "Loop";
-  $("mb-vol").textContent = s.volume ?? "–";
+  $("mb-loop").classList.toggle("on", !!s.loop);
+  $("mb-loop").title = s.loop ? "Stop looping this song" : "Loop this song";
+  if (!mbVolTimer && document.activeElement !== $("mb-volr") && s.volume != null) {
+    $("mb-volr").value = s.volume;
+    paintRange($("mb-volr"));
+    $("mb-vol").textContent = s.volume;
+  }
   $("mb-auto").checked = !!m.auto;
   renderMbDevice(m.dev);
   $("mb-folder").textContent = m.folder || "–";
 
   const q = s.queue || [];
   $("mb-queue").innerHTML = q.length ? q.map((t, i) => `
-    <div class="row"><div style="min-width:0"><div class="row-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${i + 1}. ${esc(t.title)}</div>
-    <div class="row-sub">${t.requested_by ? esc(t.requested_by) : ""}${t.duration ? " · " + mbFmt(t.duration) : ""}</div></div>
-    <div class="btn-row"><button class="btn small" data-mb="jump ${i + 1}" title="Play it now">▶ Now</button>
-    <button class="btn small" data-mb="remove ${i + 1}">Remove</button></div></div>`).join("")
-    : `<div class="row"><div class="row-sub">The queue is empty.</div></div>`;
+    <div class="q-row"><span class="q-num">${i + 1}</span><div class="app-body"><div class="app-name" title="${esc(t.title)}">${esc(t.title)}</div>
+    <div class="app-sub">${esc(t.requested_by || "")}</div></div>
+    <span class="t-pct">${t.duration ? mbFmt(t.duration) : ""}</span>
+    <div class="t-actions"><button class="icon-btn" data-mb="jump ${i + 1}" title="Play it now">${playIcon}</button>
+    <button class="icon-btn" data-mb="remove ${i + 1}" title="Remove">${icons.x}</button></div></div>`).join("")
+    : `<div class="clip-empty">The queue is empty. Add a song above.</div>`;
+  $("mb-queue-label").textContent = q.length ? `Queue, ${q.length} song${q.length > 1 ? "s" : ""}` : "Queue";
 
   const p = m.profiles || [];
   $("mb-profiles").innerHTML = p.length ? p.map((x) => `
@@ -324,7 +373,7 @@ function renderMusicBot(m) {
 }
 
 $("mb-start").addEventListener("click", () => send("mbStart"));
-$("mb-stop").addEventListener("click", () => { if (confirm("Turn the music bot off? BlueStacks closes too.")) send("mbStop"); });
+$("mb-stop").addEventListener("click", async () => { if (await ask("Turn the music bot off?", "The music stops and the emulator closes too.", "Turn off", true)) send("mbStop"); });
 $("mb-auto").addEventListener("change", (e) => send("mbAuto", { on: e.target.checked }));
 
 function renderMbDevice(d) {
@@ -350,6 +399,13 @@ function saveMbDevice() {
 $("mb-open-panel").addEventListener("click", () => send("mbPanel"));
 $("mb-copy-panel").addEventListener("click", () => mb?.panel && send("mbCopy", { text: mb.panel, label: "your panel link" }));
 $("mb-open-folder").addEventListener("click", () => send("mbFolder"));
+let mbVolTimer = 0;
+$("mb-volr").addEventListener("input", (e) => {
+  $("mb-vol").textContent = e.target.value;
+  clearTimeout(mbVolTimer);
+  mbVolTimer = setTimeout(() => { mbVolTimer = 0; send("mbCmd", { text: "vol " + e.target.value }); }, 250);
+});
+$("mb-volr").addEventListener("change", (e) => e.target.blur());
 function mbAdd(next) {
   const q = $("mb-q").value.trim(); if (!q) return;
   $("mb-q").value = ""; mbToast("Searching…");
@@ -362,95 +418,79 @@ $("mb-padd").addEventListener("click", () => {
   const n = $("mb-pname").value.trim(); if (!n) return;
   $("mb-pname").value = ""; send("mbProfiles", { action: "add", name: n });
 });
-$("page-music").addEventListener("click", (e) => {
+$("page-music").addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.mb) {
-    let text = b.dataset.mb;
-    if (/^vol [+-]/.test(text) && mb?.state) text = "vol " + Math.max(0, Math.min(130, (mb.state.volume || 0) + Number(text.slice(4))));
-    if (text === "stop" && !confirm("Stop and clear the queue?")) return;
+    const text = b.dataset.mb;
+    if (text === "stop" && !await ask("Stop and clear the queue?", "The song stops and every queued song is removed.", "Stop and clear", true)) return;
     send("mbCmd", { text });
   } else if (b.dataset.mbcopy) send("mbCopy", { text: b.dataset.mbcopy, label: b.dataset.label });
   else if (b.dataset.mbprof) {
-    const what = b.dataset.mbprof === "delete" ? `Remove ${b.dataset.name}?` : `New link for ${b.dataset.name}? The old one stops working.`;
-    if (confirm(what)) send("mbProfiles", { action: b.dataset.mbprof, id: b.dataset.id });
+    const del = b.dataset.mbprof === "delete", name = b.dataset.name;
+    if (await (del ? ask(`Remove ${name}?`, "Their link stops working.", "Remove", true) : ask(`Make a new link for ${name}?`, "The old link stops working.", "Make new link"))) send("mbProfiles", { action: b.dataset.mbprof, id: b.dataset.id });
   }
 });
 
-function spark(id, values, max, level = "") {
-  const svg = $(id);
-  svg.setAttribute("class", "spark" + (level ? " " + level : ""));
-  if (values.length < 2) { svg.innerHTML = ""; return; }
-  const step = 120 / (HISTORY - 1);
-  const x0 = 120 - (values.length - 1) * step;
-  const pts = values.map((v, i) => `${(x0 + i * step).toFixed(2)},${(32 - Math.min(v / max, 1) * 30 - 1).toFixed(2)}`);
-  svg.innerHTML = `<polygon class="area" points="${x0.toFixed(2)},32 ${pts.join(" ")} 120,32"/><polyline class="line" points="${pts.join(" ")}"/>`;
+/** One slanted bar per sample (newest right), coloured by its own level. */
+function strip(id, values, warn, hot) {
+  const w = 240 / HISTORY, h = 40, lean = 8, bars = { floor: "", past: "", now: "", warn: "", hot: "" };
+  const from = HISTORY - values.length;
+  for (let i = 0; i < HISTORY; i++) {
+    const v = i < from ? 0 : Math.max(0, Math.min(values[i - from] / 100, 1));
+    const top = h - Math.max(2, v * h), x = i * w * (1 - lean / 240);
+    const kind = i < from ? "floor" : level(values[i - from], warn, hot) || (i >= HISTORY - 3 ? "now" : "past");
+    const dx = (h - top) / h * lean;
+    bars[kind] += `M${x.toFixed(1)} ${h}l${dx.toFixed(1)} ${(top - h).toFixed(1)}h${(w * 0.62).toFixed(1)}L${(x + w * 0.62).toFixed(1)} ${h}z`;
+  }
+  $(id).innerHTML = Object.entries(bars).map(([k, d]) => (d ? `<path class="${k}" d="${d}"/>` : "")).join("");
 }
 
 function push(list, v) { list.push(v); if (list.length > HISTORY) list.shift(); }
 function level(v, warn, hot) { return v >= hot ? "hot" : v >= warn ? "warn" : ""; }
 
-function gaugeSet(id, value, max, lv = "") {
-  const arc = $(`g-${id}-arc`);
-  const pct = value == null ? 0 : Math.max(0, Math.min(value / max, 1)) * 100;
-  arc.setAttribute("stroke-dasharray", `${pct.toFixed(1)} 100`);
-  arc.setAttribute("stroke", lv === "hot" ? "url(#grad-hot)" : lv === "warn" ? "url(#grad-warn)" : "url(#grad-brand)");
-  $(`g-${id}`).className = "gauge" + (lv ? " " + lv : "");
-  $(`g-${id}-v`).textContent = value == null ? "–" : Math.round(value);
+function read(id, list, value, unit, sub, warn = 101, hot = 101) {
+  const box = $(`r-${id}`);
+  if (value == null) {
+    $(`r-${id}-v`).textContent = "–";
+    $(`r-${id}-sub`).textContent = sub || "\u00a0";
+    return;
+  }
+  push(list, value);
+  box.className = "read " + level(value, warn, hot);
+  $(`r-${id}-v`).innerHTML = `${Math.round(value)}<small>${unit}</small>`;
+  $(`r-${id}-sub`).textContent = sub || "\u00a0";
+  strip(`r-${id}-strip`, list, warn, hot);
 }
 
 function renderStats(st) {
   const gb = (b) => (b / 2 ** 30).toFixed(1);
-  gaugeSet("gpu", st.gpu, 100);
-  gaugeSet("temp", st.gpuTemp, 100, st.gpuTemp == null ? "" : level(st.gpuTemp, 75, 85));
-  gaugeSet("cpu", st.cpu, 100, st.cpu == null ? "" : level(st.cpu, 80, 95));
-  $("g-gpu-name").textContent = (st.gpuName || "GPU").replace(/^NVIDIA (GeForce )?/, "");
-  if (st.ram != null && st.ramTotal) {
-    $("m-ram").textContent = `${gb(st.ram)} / ${gb(st.ramTotal)} GB`;
-    $("m-ram-bar").style.width = (st.ram / st.ramTotal) * 100 + "%";
-  }
-  if (st.vram != null && st.vramTotal) {
-    $("m-vram").textContent = `${gb(st.vram)} / ${gb(st.vramTotal)} GB`;
-    $("m-vram-bar").style.width = (st.vram / st.vramTotal) * 100 + "%";
-  }
+  $("r-gpu-name").textContent = (st.gpuName || "GPU").replace(/^NVIDIA (GeForce )?/, "");
+  read("gpu", hist.gpu, st.gpu, "%", st.gpu == null ? "No NVIDIA GPU found"
+    : st.vram != null && st.vramTotal ? `${gb(st.vram)} of ${gb(st.vramTotal)} GB VRAM` : "");
+  read("temp", hist.temp, st.gpuTemp, "°C", st.gpuTemp == null ? "" : `Peak ${Math.round(Math.max(st.gpuTemp, ...hist.temp))}°C`, 75, 85);
+  read("cpu", hist.cpu, st.cpu, "%", st.cpu == null ? "" : `Peak ${Math.round(Math.max(st.cpu, ...hist.cpu))}%`, 80, 95);
+  const ram = st.ram != null && st.ramTotal ? (st.ram / st.ramTotal) * 100 : null;
+  read("ram", hist.ram, ram, "%", ram == null ? "" : `${gb(st.ram)} of ${gb(st.ramTotal)} GB in use`, 75, 90);
   $("f-power").textContent = st.gpuPower != null ? `${Math.round(st.gpuPower)} W` : "–";
   $("f-fan").textContent = st.fan != null ? `${Math.round(st.fan)}%` : "–";
   $("f-up").textContent = st.uptime ? duration(st.uptime) : "–";
-  if (st.cpu != null) {
-    push(hist.cpu, st.cpu);
-    $("st-cpu").textContent = Math.round(st.cpu) + "%";
-    spark("sp-cpu", hist.cpu, 100, level(st.cpu, 80, 95));
-    $("st-cpu-sub").textContent = st.uptime ? `Up ${duration(st.uptime)}` : "\u00a0";
-  }
-  if (st.ram != null && st.ramTotal) {
-    const pct = (st.ram / st.ramTotal) * 100;
-    push(hist.ram, pct);
-    $("st-ram").textContent = Math.round(pct) + "%";
-    spark("sp-ram", hist.ram, 100, level(pct, 75, 90));
-    $("st-ram-sub").textContent = `${gb(st.ram)} of ${gb(st.ramTotal)} GB in use`;
-  }
-  if (st.gpu != null) {
-    push(hist.gpu, st.gpu);
-    $("st-gpu").textContent = Math.round(st.gpu) + "%";
-    $("st-gpu-name").textContent = (st.gpuName || "GPU").replace(/^NVIDIA (GeForce )?/, "");
-    spark("sp-gpu", hist.gpu, 100);
-    const bits = [];
-    if (st.vram != null && st.vramTotal) bits.push(`VRAM ${gb(st.vram)} / ${gb(st.vramTotal)} GB`);
-    if (st.gpuPower != null) bits.push(`${Math.round(st.gpuPower)} W`);
-    $("st-gpu-sub").textContent = bits.join(" · ") || "\u00a0";
-  } else {
-    $("st-gpu").textContent = "–";
-    $("st-gpu-sub").textContent = "No NVIDIA GPU found";
-  }
-  if (st.gpuTemp != null) {
-    push(hist.temp, st.gpuTemp);
-    const lv = level(st.gpuTemp, 75, 85);
-    $("st-temp").textContent = Math.round(st.gpuTemp) + "°C";
-    $("st-temp").className = "stat-value " + lv;
-    spark("sp-temp", hist.temp, 100, lv);
-    const peak = Math.max(...hist.temp);
-    $("st-temp-sub").textContent = `Peak ${Math.round(peak)}°C` + (st.fan != null ? ` · fan ${Math.round(st.fan)}%` : "");
-  }
 }
+
+/** A live item in the status bar; empty text hides it. */
+function statusItem(id, text, cls) {
+  const b = $(id);
+  b.classList.toggle("hidden", !text);
+  b.querySelector("span").textContent = text || "";
+  if (cls !== undefined) b.classList.toggle("bad", cls);
+}
+$("sb-game").onclick = () => goTo("boost");
+$("sb-bot").onclick = () => goTo("music");
+$("sb-mic").onclick = () => send("micToggle");
+$("sb-awake").onclick = () => send("awake", { mode: "off" });
+
+/** Fills a slider's track up to its thumb. */
+function paintRange(r) { r.style.setProperty("--v", ((r.value - r.min) / (r.max - r.min)) * 100 + "%"); }
+document.addEventListener("input", (e) => { if (e.target.type === "range") paintRange(e.target); });
 
 // Phone status (battery, storage…): live while connected, from the last connection otherwise.
 function ago(ms) {
@@ -551,8 +591,8 @@ $("theme").addEventListener("change", (e) => { applyTheme(e.target.value); send(
 $("change-folder").onclick = () => send("pickReceiveFolder");
 $("reset-folder").onclick = () => send("resetReceiveFolder");
 $("error-close").onclick = () => send("dismissError");
-$("forget").onclick = () => {
-  if (confirm("Forget all paired devices? Each one must confirm the code again.")) send("forgetPaired");
+$("forget").onclick = async () => {
+  if (await ask("Forget all paired devices?", "Each one must confirm the pairing code again.", "Forget all", true)) send("forgetPaired");
 };
 document.querySelectorAll(".switch[data-key]").forEach((s) =>
   s.addEventListener("change", () => send("set", { key: s.dataset.key, value: s.checked }))
@@ -622,7 +662,7 @@ function renderDevices(devices) {
   list.innerHTML = devices
     .map((d) => {
       const ph = (state?.phones || []).find((p) => p.name === d.name && p.online);
-      const status = d.connected ? (ph && ph.battery != null ? `Connected · ${Math.round(ph.battery * 100)}%${ph.charging ? " ⚡" : ""}` : "Connected")
+      const status = d.connected ? (ph && ph.battery != null ? `Connected, ${Math.round(ph.battery * 100)}%` : "Connected")
         : d.connecting ? "Connecting…" : "Click to connect";
       const dot = d.connected ? "dot ok" : d.connecting ? "dot busy" : "dot";
       return `<button class="device" data-name="${esc(d.name)}" title="${esc(d.name)}">
@@ -663,7 +703,8 @@ function duration(sec) {
 
 function renderTransfers(transfers) {
   const list = $("transfers");
-  $("transfers-head").classList.toggle("hidden", transfers.length === 0);
+  $("clear").classList.toggle("hidden", transfers.length === 0);
+  $("transfers-empty").classList.toggle("hidden", transfers.length > 0);
   list.innerHTML = transfers
     .map((t) => {
       const failed = t.state === "failed";
@@ -760,8 +801,8 @@ $("devices").addEventListener("contextmenu", (e) => {
     ${d.connected ? '<button data-act="deviceDisconnect">Disconnect</button>' : d.connecting ? "" : '<button data-act="invite">Connect</button>'}
     ${d.paired ? '<hr><button class="danger" data-act="deviceForget">Forget pairing</button>' : ""}`;
   menu.querySelectorAll("button").forEach((x) =>
-    (x.onclick = () => {
-      if (x.dataset.act === "deviceForget" && !confirm(`Forget “${d.name}”? It will ask for the pairing code again.`)) return;
+    (x.onclick = async () => {
+      if (x.dataset.act === "deviceForget" && !await ask(`Forget “${d.name}”?`, "It will ask for the pairing code again.", "Forget", true)) return;
       if (x.dataset.act === "browse") { hideMenu(); openRemoteFiles(d.name); return; }
       send(x.dataset.act, { name: d.name });
       hideMenu();
@@ -933,7 +974,7 @@ function renderSpot(m) {
   $("shelf-count-sub").textContent = m.shelfCount ? `${m.shelfCount} item${m.shelfCount === 1 ? "" : "s"}` : "Nothing yet.";
   $("shelf-clear").disabled = !m.shelfCount;
   $("shelf-edge").checked = !!m.shelfEdge;
-  $("q-shelf-label").textContent = m.shelfCount ? `Shelf · ${m.shelfCount}` : "Shelf";
+  $("q-shelf-label").textContent = m.shelfCount ? `Shelf (${m.shelfCount})` : "Shelf";
   $("spot-files-sub").textContent = m.files && m.filesAvailable === false
     ? "Windows Search isn't running, so files can't be searched. Turn on the “Windows Search” service, or switch this off."
     : "Uses the Windows search index (your user folders). Turn off to show only apps and actions.";
@@ -941,7 +982,7 @@ function renderSpot(m) {
 $("spot-change").onclick = () => (recording ? cancelRecording() : startRecording("spot"));
 $("spot-clear").onclick = () => send("spotClearHotkey");
 $("spot-files").addEventListener("change", (e) => send("spotFiles", { on: e.target.checked }));
-$("spot-clear-recent").onclick = () => { if (confirm("Clear Spotlight's history? Pins stay.")) send("spotClearRecent"); };
+$("spot-clear-recent").onclick = async () => { if (await ask("Clear Spotlight's history?", "Your pins stay.", "Clear")) send("spotClearRecent"); };
 $("spot-pins").addEventListener("click", (e) => {
   const un = e.target.closest("[data-unpin]");
   const mv = e.target.closest("[data-pin-move]");
@@ -949,7 +990,7 @@ $("spot-pins").addEventListener("click", (e) => {
   else if (mv) send("spotMovePin", { id: mv.dataset.pinMove, by: +mv.dataset.by });
 });
 $("shelf-open").onclick = () => send("shelfOpen");
-$("shelf-clear").onclick = () => { if (confirm("Clear the Shelf? Your files stay where they are.")) send("shelfClear"); };
+$("shelf-clear").onclick = async () => { if (await ask("Clear the Shelf?", "Your files stay where they are.", "Clear")) send("shelfClear"); };
 
 // iPhone audio on this PC (experimental)
 let spk = null;
@@ -1128,6 +1169,7 @@ function renderGames(b, opt) {
     if (sw.checked !== v) sw.checked = v;
   });
   $("gb-playing").classList.toggle("hidden", !b.activeGame);
+  statusItem("sb-game", b.activeGame ? `Playing ${b.activeGame}` : "");
   $("gb-playing-text").textContent = b.activeGame
     ? `Playing ${b.activeGame}` + (b.auto ? "" : " · automatic boost is off")
     : "";
@@ -1240,10 +1282,10 @@ $("gb-boost").onclick = () => {
   const ids = (boost?.apps || []).filter((a) => selected.has(a.id) && a.kind !== "kept").map((a) => a.id);
   if (ids.length) send("gbClose", { ids, force: false });
 };
-$("gb-force").onclick = () => {
+$("gb-force").onclick = async () => {
   const ids = boost?.stillOpen || [];
   const names = (boost?.apps || []).filter((a) => ids.includes(a.id)).map((a) => a.name).join(", ");
-  if (ids.length && confirm(`Force close ${names}? Unsaved work in them will be lost.`)) send("gbClose", { ids, force: true });
+  if (ids.length && await ask(`Force close ${names}?`, "Unsaved work in them will be lost.", "Force close", true)) send("gbClose", { ids, force: true });
 };
 $("gb-reopen").onclick = () => send("gbReopen");
 $("gb-forget").onclick = () => send("gbForget");
@@ -1289,7 +1331,7 @@ $("account").addEventListener("click", (e) => {
   );
   menu.classList.remove("hidden");
   menu.style.left = r.left + "px";
-  menu.style.top = r.bottom + 6 + "px";
+  menu.style.top = r.top - menu.offsetHeight - 6 + "px";      // the account sits at the bottom: open upwards
   menu.style.minWidth = r.width + "px";
 });
 
@@ -1320,6 +1362,7 @@ function renderDisplays(d) {
       ${m.brightness >= 0 ? `<div class="slider-row">${sunIcon}<input type="range" min="0" max="100" value="${m.brightness}" data-what="brightness" aria-label="Brightness"><b>${m.brightness}</b></div>` : ""}
       ${m.contrast >= 0 ? `<div class="slider-row">${contrastIcon}<input type="range" min="0" max="100" value="${m.contrast}" data-what="contrast" aria-label="Contrast"><b>${m.contrast}</b></div>` : ""}
     </div>`).join("") + note;
+  box.querySelectorAll("input[type=range]").forEach(paintRange);
 }
 
 $("displays").addEventListener("input", (e) => {
@@ -1340,6 +1383,7 @@ document.querySelectorAll("[data-preset]").forEach((b) => (b.onclick = () => sen
 function renderAwake(a) {
   $("awake-dot").className = "awake-dot" + (a.on ? " on" : "");
   $("awake-text").textContent = a.text;
+  statusItem("sb-awake", a.on ? a.text : "");
   $("awake-off").classList.toggle("hidden", !a.on);
   $("awake-screen").checked = !!a.screen;
 }
@@ -1452,7 +1496,8 @@ function renderMic(m) {
   $("mic-clear").classList.toggle("hidden", !m.hotkey);
   document.querySelectorAll(".switch[data-mic]").forEach((sw) => (sw.checked = !!m[sw.dataset.mic]));
   if (document.activeElement !== $("mic-position")) $("mic-position").value = m.badgePosition || "top";
-  $("q-mic-label").textContent = m.muted ? "Unmute microphone" : "Mute microphone";
+  $("q-mic-label").textContent = m.muted ? "Unmute mic" : "Mute mic";
+  statusItem("sb-mic", m.count === 0 ? "" : m.muted ? "Mic muted" : "Mic on", !!m.muted);
   $("q-mic").classList.toggle("muted", !!m.muted);
 }
 
@@ -1774,13 +1819,13 @@ $("lf-list").addEventListener("change", (e) => {
   if (c.checked) lfChecked.add(c.dataset.path); else lfChecked.delete(c.dataset.path);
   if (maint) renderLeftovers(maint);
 });
-$("lf-recycle").onclick = () => {
+$("lf-recycle").onclick = async () => {
   const paths = [...lfChecked];
-  if (paths.length && confirm(`Move ${paths.length} folder${paths.length > 1 ? "s" : ""} to the Recycle Bin?`)) send("lfRecycle", { paths });
+  if (paths.length && await ask(`Move ${paths.length} folder${paths.length > 1 ? "s" : ""} to the Recycle Bin?`, "You can restore them from there.", "Move")) send("lfRecycle", { paths });
 };
-$("mt-clean").onclick = () => {
+$("mt-clean").onclick = async () => {
   const ids = (maint?.items || []).filter((i) => mtChecked.has(i.id) && !i.blocked).map((i) => i.id);
-  if (ids.includes("recycle") && !confirm("Empty the Recycle Bin? This can't be undone.")) return;
+  if (ids.includes("recycle") && !await ask("Empty the Recycle Bin?", "Recycle Bin is ticked. Emptying it can't be undone.", "Clean and empty", true)) return;
   if (ids.length) send("mtClean", { ids });
 };
 $("mt-rp").onclick = () => send("mtRestorePoint");
@@ -1907,6 +1952,12 @@ if (wv) {
       gpuName: "NVIDIA GeForce RTX 3060", gpu: i > 30 ? 92 + (i % 5) : 12 + (i % 9), gpuTemp: i > 30 ? 60 + i / 10 : 44, gpuPower: 158,
       fan: 54, vram: 8.6 * 2 ** 30, vramTotal: 12 * 2 ** 30, uptime: 13200 } });
   onMessage({ type: "profile", name: "RS", picture: null, custom: false });
+  onMessage({ type: "musicbot", configured: true, cloud: true, online: true, running: true, busy: false, error: null, auto: false, panel: "https://example.com/?t=x",
+    folder: "D:\\Projects\\GrimDrop\\MusicBot", log: ["Emulator kept light", "PlayStation App opened", "Cloud: connected"],
+    profiles: [{ id: "1", name: "Ali", link: "x" }, { id: "2", name: "Omar", link: "y" }],
+    dev: { emulator: "mumu", index: 1, device: "auto", iphone: "", instances: [{ index: 0, name: "Main" }, { index: 1, name: "Music bot" }] },
+    state: { volume: 70, paused: false, loop: false, position: 97, requests: [], current: { title: "Midnight Drive (Extended Mix)", requested_by: "Ali", duration: 254 },
+      queue: [{ title: "Desert Lights", requested_by: "Omar", duration: 201 }, { title: "Slow Tide (Live Session)", requested_by: "RS", duration: 318 }, { title: "Paper Planets", requested_by: "Ali", duration: 187 }] } });
   onMessage({ type: "awake", on: true, mode: "app", text: "Awake while vmware-vmx is running", screen: false });
   onMessage({ type: "displays", status: null, inputs: [{ code: 15, name: "DisplayPort 1" }, { code: 17, name: "HDMI 1" }],
     presets: {}, list: [{ id: "\\\\.\\DISPLAY1#0", name: "AOC Q27G2 · Display 1", brightness: 45, contrast: 50, input: 15, primary: true }] });
