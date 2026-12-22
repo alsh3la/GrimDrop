@@ -1,0 +1,273 @@
+{
+ "about": "Drop protocol v2 test vectors. Made by tests/protocol/make_vectors.py in alsh3la/GrimDrop; the copy in alsh3la/WZ must be identical.",
+ "version": 2,
+ "serviceType": "_grimdrop._tcp",
+ "limits": {
+  "chunk": 262144,
+  "maxHeader": 65536,
+  "maxRecord": 327680
+ },
+ "kinds": {
+  "hello": 1,
+  "accept": 2,
+  "decline": 3,
+  "offer": 4,
+  "data": 5,
+  "end": 6,
+  "ready": 7,
+  "reject": 8,
+  "done": 9,
+  "failed": 10,
+  "ping": 11,
+  "clip": 12,
+  "power": 13,
+  "info": 14,
+  "stats": 15,
+  "shot": 16,
+  "alert": 17,
+  "boost": 18,
+  "list": 19,
+  "fetch": 20,
+  "status": 21,
+  "search": 22,
+  "mic": 23,
+  "audio": 24
+ },
+ "handshakes": [
+  {
+   "name": "first",
+   "private": {
+    "i.e": "f73fdfc75bb7fedd533f209dbf3f582a1ea680d6dc3e9ad073d30f7deaaa98ea",
+    "i.s": "4f0f6d682997cdccb27882d3a3bb3511febfd883de71e53c7108499afb0cd4e2",
+    "r.e": "b18431d7015bfafe1e88581d4e249200cbf409981207edfa7f79f3d9ea266d1f",
+    "r.s": "c00e89c2ca70a492998e9f226c32f2fee07722ee2bb843064da4fcb7b33abfd2"
+   },
+   "public": {
+    "i.e": "04328d684d9ba7c4bc14cdc632f3bb1aa0f7aaa8ec68f175ac7be51e4b2adb1adf60e17a03ff4cf799fffc748e4f4e1b6967bf9fc148739945becb8320ff2b05aa",
+    "i.s": "0454ae7e2994c191793e3b3bf7c4e2267d396e8d05605d98dd7beb212977f643ab0fdce50dc913bc4118fe8a35327c041ec93444ba5b134b5587eb773df208fd55",
+    "r.e": "044bc696b2743a6143b1307a83fd5b9b46fe3bc1b577132280a813532f198a5857caad999af910c641f7a686f56b49fe610e0a56c3e20a5520378a1d8ec442f14b",
+    "r.s": "04f02fd72e31c051eb79a3e5fce6a0f3520e7d88e03048e2de1d4c00a0465e355530570c69052e081f5da033490586059815d36fd95230a6655e1d4d0e7a54b6bd"
+   },
+   "fingerprint": {
+    "i": "28c1aeb7c24d98955c60915f99a15cfe",
+    "r": "b895550822c1f74c6acdd4fbbfc19eba"
+   },
+   "i2r": "095448e8882ce8c08395c6ca65898a34cc79af625fe8f51f225f255e774b2e24",
+   "r2i": "ddafe320eb81cc7a3ea59b806e788b2106a58968fcda9640182076d01aa8fe4b",
+   "code": "554 431"
+  },
+  {
+   "name": "padded 1",
+   "private": {
+    "i.e": "93c357c17671adf8fa0f7a9b360a70cdfe6190e2bb53b917222a07ff151724a8",
+    "i.s": "5e2e563494a9b0ba96f1b3d3a0ba7f9987f2dc0aed300cdb995cac3a331f930a",
+    "r.e": "671b50b253d66179e520fb439eb8c529194e8073e0cbf6db11c41aac905a6d7e",
+    "r.s": "f0c5c15f0fb98282cd3e05e0d794b844257608e8762f42ac73ad9416746d4cf9"
+   },
+   "public": {
+    "i.e": "047d0aac6d31e59044dbb736192200d4d5bb451dbad8eea41dd27a45d7c571a0360ae2dd84d589bc4b0b6450f6cb07d74a6ad823e949600828479c1428d16ece26",
+    "i.s": "04e777db5de940b239d470f81ff78909ce1c8a05206462d7fcf59f7c9a4a598f48f91ccd7b0a488b126c30d76bb9a89bc523882a0733823069bf438f7e802bf451",
+    "r.e": "04d905d4caa597e8d86bd8d3c74ec8f74f1ca555e03e998434891525340b395c0e0e691de6f55f8e5178ce11532d2d44dda4b4e9163e222b3e1255b4dcac16c36d",
+    "r.s": "04871619f72c39a36a207427b4b1f119990c6166b3f096ebf853963885b7e11481231372760607f90377e8513e72f1f21eb6a9247a9338a481a9e21eb63930695b"
+   },
+   "fingerprint": {
+    "i": "585729b99c7c186880d2c08138981cd1",
+    "r": "2e0177147db2e40d72a8a9066aa0001c"
+   },
+   "i2r": "5ea8589e7d4617b7ad388dd465910c17e3e973c1593df681ec42a28878c86ffd",
+   "r2i": "53b76b770d1ddde36404237fc84ca500a08589537295a425e1f70c0421847ae2",
+   "code": "096 477"
+  }
+ ],
+ "records": {
+  "key": "59495c8fa1685a657186fa2a117f4c2a11073ef6eb1a4fa6a940acfb9b740bb9",
+  "steps": [
+   {
+    "name": "accept",
+    "plaintext": "027b7d",
+    "repeat": 1,
+    "record": "00000013fb3d053a6972a47ad8d395860a8602a386442f"
+   },
+   {
+    "name": "file bytes",
+    "plaintext": "05000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+    "repeat": 1,
+    "record": "0000011123be8e7aed1f79fe37795ba0d7cea5b80bc37b396d13f2782dca5ec9eb2d3cb4dd45f4e300931f3878f8de7d6ca1bfab16e60c4b7a8ae4026e4aef96a96a24324dbad478635df9b0c8bf49046113072d94b7935f4fc1249b43130498b57d9051e7f0c73d2d1f20746b262501765a75d422a5b389ddcf8d37ce8b97a2e5aa16cdbd2491b20ec50b54f7831fdd6415c75fb83ad5640c7ee953933e8a0bba24104a0c82555bbd19ac1e9a2b16f4743af9344f3a555833d95ed6957c49a9a03d3544adea6de7fc61c5d971bad72402194a56e8e19f88e31a44a3fec8c7eba7f61e155551da5fdebdd0af46425e68b9cffd76415d4cf79a2727e6c1d4c3144902a61a72f1424b2610b7a549d68e0d48a04ece52"
+   },
+   {
+    "name": "audio packet",
+    "plaintext": "1800000100ffffff7f",
+    "repeat": 1,
+    "record": "00000019a8c564a92099c07a0886b591c00658388f86b9ca5858dc5203"
+   },
+   {
+    "name": "Arabic and emoji",
+    "plaintext": "0c7b226964223a2231222c2274657874223a22d8b3d984d8a7d98520f09f918b227d",
+    "repeat": 1,
+    "record": "000000323fed9b8f86bae127af673b58c79bd57923ddf452508ea42c817392ed4992bb71edfa4842e661c8b9f129e9d9f82e95b10890"
+   },
+   {
+    "name": "ping, past counter 255",
+    "plaintext": "0b7b7d",
+    "repeat": 300,
+    "record": "0000001369b790a8b56d9b9abf2a54d5bf4bbed76fc12f"
+   }
+  ]
+ },
+ "messages": [
+  {
+   "kind": "hello",
+   "header": {
+    "name": "RS",
+    "v": 2,
+    "e": "BAEC",
+    "s": "BAMC",
+    "caps": [
+     "clip",
+     "power"
+    ]
+   }
+  },
+  {
+   "kind": "offer",
+   "header": {
+    "id": "1",
+    "name": "فيديو 1.mov",
+    "size": 5000000000
+   }
+  },
+  {
+   "kind": "end",
+   "header": {
+    "id": "1",
+    "sha": "abababababababababababababababababababababababababababababababab"
+   }
+  },
+  {
+   "kind": "reject",
+   "header": {
+    "id": "1",
+    "reason": "Not enough free space on RS."
+   }
+  },
+  {
+   "kind": "done",
+   "header": {
+    "id": "2",
+    "stats": {
+     "cpu": 12.5,
+     "ram": 9000000000,
+     "ramTotal": 17179869184,
+     "gpuName": "Test GPU",
+     "gpu": 42.5,
+     "gpuTemp": 56.5,
+     "gpuPower": 120.25,
+     "fan": 45.5,
+     "vram": 3000000000,
+     "vramTotal": 12884901888,
+     "uptime": 22320
+    }
+   }
+  },
+  {
+   "kind": "done",
+   "header": {
+    "id": "3",
+    "path": "C:\\Users\\rs",
+    "text": "Showing the first 2 of 3 items.",
+    "entries": [
+     {
+      "n": "Games",
+      "d": true,
+      "m": 1760000000000,
+      "p": "D:\\Games"
+     },
+     {
+      "n": "a.zip",
+      "d": false,
+      "s": 5000000000,
+      "m": 1760000000000
+     }
+    ]
+   }
+  },
+  {
+   "kind": "clip",
+   "header": {
+    "id": "4",
+    "text": "line 1\nline 2 \"quoted\" سلام 👋",
+    "ts": 1760000000000
+   }
+  },
+  {
+   "kind": "power",
+   "header": {
+    "id": "5",
+    "name": "shutdown"
+   }
+  },
+  {
+   "kind": "info",
+   "header": {
+    "name": "RS",
+    "macs": [
+     "AA:BB:CC:DD:EE:FF",
+     "01:02:03:04:05:06"
+    ],
+    "bcast": "192.168.1.255"
+   }
+  },
+  {
+   "kind": "alert",
+   "header": {
+    "name": "GPU is hot",
+    "text": "RS: GPU at 86°C."
+   }
+  },
+  {
+   "kind": "status",
+   "header": {
+    "phone": {
+     "model": "iPhone 15 Pro",
+     "os": "iOS 26.2",
+     "app": "1.0",
+     "battery": 0.54,
+     "charging": false,
+     "lowPower": true,
+     "thermal": "nominal",
+     "storageFree": 50000000000,
+     "storageTotal": 256000000000,
+     "library": 7000000000,
+     "uptime": 1234.5,
+     "call": "ringing"
+    }
+   }
+  },
+  {
+   "kind": "mic",
+   "header": {
+    "id": "6",
+    "name": "start",
+    "rate": 48000
+   }
+  }
+ ],
+ "nameOrder": [
+  "",
+  "RS",
+  "RS 2",
+  "Z",
+  "a",
+  "ab",
+  "iPhone",
+  "rs",
+  "é",
+  "سلام",
+  "￿",
+  "👋"
+ ],
+ "wake": {
+  "mac": "AA:BB:CC:DD:EE:FF",
+  "packet": "ffffffffffffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeffaabbccddeeff"
+ }
+}

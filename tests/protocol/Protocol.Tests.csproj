@@ -1,0 +1,18 @@
+<!-- Runs the app's own Wire.cs and DropCrypto.cs against protocol-vectors.json, on any system.
+     From this folder: dotnet run -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Drop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Wire.cs;..\..\DropCrypto.cs;..\..\SystemMonitor.cs;..\..\PcFiles.cs" LinkBase="App" />
+    <Content Include="protocol-vectors.json" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.*" />
+  </ItemGroup>
+</Project>
