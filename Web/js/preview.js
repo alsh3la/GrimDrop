@@ -67,9 +67,9 @@ if (!wv) {
     state: { version: 3, lists: [{ name: "gaming", count: 24 }, { name: "late night", count: 11 }], telegram: { owner: true, groups: 1 },
       rules: { perUser: 3, cooldown: 10, voteNeed: 2, idleMinutes: 20, autoDelete: 120, radio: false, announce: false }, volume: 70, paused: false, loop: false, position: 97, requests: [], current: { title: "Midnight Drive (Extended Mix)", requested_by: "Ali", duration: 254 },
       queue: [{ title: "Desert Lights", requested_by: "Omar", duration: 201 }, { title: "Slow Tide (Live Session)", requested_by: "RS", duration: 318 }, { title: "Paper Planets", requested_by: "Ali", duration: 187 }] } });
-  onMessage({ type: "discordmusic", token: true, on: true, phase: "on", detail: null, failed: false, awake: false, memory: 71 * 2 ** 20,
+  onMessage({ type: "discordmusic", token: true, on: true, phase: "on", detail: null, failed: false, awake: false, helper: true, memory: 71 * 2 ** 20,
     log: ["INFO bot: ready", "INFO bot.music: ready in 1.4 s: Desert Lights"],
-    state: { name: "Grim-Music#0001", servers: 1, playing: [{ server: "RS Lounge", title: "Desert Lights", paused: false, queue: 4 }] } });
+    state: { name: "Grim-Music#0001", servers: 1, helper: true, playing: [{ server: "RS Lounge", title: "Desert Lights", paused: false, queue: 4 }] } });
   onMessage({ type: "awake", on: true, mode: "app", text: "Awake while vmware-vmx is running", screen: false });
   onMessage({ type: "displays", status: null, inputs: [{ code: 15, name: "DisplayPort 1" }, { code: 17, name: "HDMI 1" }],
     presets: {}, list: [{ id: "\\\\.\\DISPLAY1#0", name: "AOC Q27G2 · Display 1", brightness: 45, contrast: 50, input: 15, primary: true }] });

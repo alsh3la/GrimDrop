@@ -101,6 +101,10 @@ with sync_playwright() as p:
     # Discord bot
     page.keyboard.press("Control+8")
     assert page.inner_text("#dm-title") == "Desert Lights" and not page.is_visible("#dm-setup")
+    assert "Connected" in page.inner_text("#dm-helper-sub")
+    page.click("#dm-helper-off"); page.click("#ask-yes"); expect('dmHelper {link: }', "unlink")
+    page.fill("#dm-helper", "https://x/grim/1?k=secret"); page.click("#dm-helper-save"); expect("dmHelper", "link")
+    assert "secret" not in "".join(sent) and page.input_value("#dm-helper") == ""
     page.click("#dm-on"); expect("dmOn {on: false}", "turn off")
     page.click("label:has(#dm-awake)"); expect("dmAwake {on: true}", "keep awake")
     page.evaluate("() => onMessage({ ...dm, on: true, phase: 'setup', state: null, detail: 'Getting ready' })")

@@ -12,6 +12,9 @@ import os
 import random
 import sys
 import threading
+import types
+
+import aiohttp
 
 import discord
 from discord import app_commands
@@ -107,6 +110,7 @@ class MusicBot(discord.Client):
         self._panel_again: set[int] = set()
         self._alone: dict[int, asyncio.Task] = {}
         self._told = ""
+        self.helper: bool | None = None                                  # connected to the playlist helper; None: not linked
         self.tree = app_commands.CommandTree(self)
         self.tree.error(report)
         add_commands(self.tree, self)
@@ -117,12 +121,15 @@ class MusicBot(discord.Client):
             return
         playing = [{"server": g.name if (g := self.get_guild(guild)) else "", "title": p.current.title, "paused": p.paused, "queue": len(p.queue)}
                    for guild, p in self.players.items() if p.current]
-        text = json.dumps({"name": str(self.user or ""), "servers": len(self.guilds), "playing": playing})
+        text = json.dumps({"name": str(self.user or ""), "servers": len(self.guilds), "playing": playing, "helper": self.helper})
         if text != self._told:
             self._told = text
             print("@grim " + text, flush=True)
 
     async def setup_hook(self) -> None:
+        if link := os.environ.get("HELPER_LINK"):
+            self.helper = False
+            asyncio.get_running_loop().create_task(self._stay_linked(link))
         if name := os.environ.get("GRIM_STOP"):
             loop = asyncio.get_running_loop()
             when_told(name, lambda: asyncio.run_coroutine_threadsafe(self.close(), loop))
@@ -200,7 +207,8 @@ class MusicBot(discord.Client):
             except UserError:
                 self.players.pop(guild_id, None)
                 raise
-        self.talk_in[guild_id] = i.channel
+        if i.channel:
+            self.talk_in[guild_id] = i.channel
         return player
 
     async def _problem(self, guild_id: int, text: str) -> None:
@@ -238,6 +246,78 @@ class MusicBot(discord.Client):
         if len(songs) > 1:
             return f"➕ أضفت {added} أغنية"
         return f"{'▶️' if idle else f'➕ رقم {len(player.queue)} في الطابور:'} {line(songs[0])}"
+
+    # The playlist helper (another bot, on Cloudflare): its ▶️ button sends a playlist here, over a connection that stays open.
+
+    async def _stay_linked(self, link: str) -> None:
+        await self.wait_until_ready()
+        url, pause = link.replace("https://", "wss://", 1), 5
+        async with aiohttp.ClientSession() as session:
+            while not self.is_closed():
+                try:
+                    async with session.ws_connect(url, autoping=False) as ws:
+                        self._linked(True)
+                        pause, quiet = 5, 0
+                        while quiet < 2:                                 # two minutes with no answer: the line is dead
+                            try:
+                                m = await ws.receive(timeout=60)
+                            except asyncio.TimeoutError:
+                                quiet += 1
+                                await ws.send_str("ping")
+                                continue
+                            quiet = 0
+                            if m.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                                break
+                            if m.type == aiohttp.WSMsgType.TEXT and m.data != "pong":
+                                asyncio.create_task(self._from_helper(ws, m.data))
+                        if ws.close_code == 4001:
+                            log.warning("the playlist helper made a new link: paste it in Grim")
+                            self._linked(False)
+                            return
+                except aiohttp.WSServerHandshakeError as e:
+                    if e.status == 403:
+                        log.warning("the playlist helper refused the link: paste the new one in Grim")
+                        self._linked(False)
+                        return
+                    log.warning("playlist helper: %s", e)
+                except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
+                    log.warning("playlist helper: %s", e)
+                self._linked(False)
+                await asyncio.sleep(pause)
+                pause = min(pause * 2, 300)
+
+    def _linked(self, on: bool) -> None:
+        if self.helper != on:
+            self.helper = on
+            log.info("playlist helper: %s", "connected" if on else "not connected")
+            self.tell_grim()
+
+    async def _from_helper(self, ws, data: str) -> None:
+        try:
+            ask = json.loads(data)
+        except ValueError:
+            return
+        if ask.get("type") != "play":
+            return
+        try:
+            guild = self.get_guild(int(ask["guild"]))
+            if not guild:
+                raise UserError("Grim-Music مو في هذا السيرفر.")
+            member = guild.get_member(int(ask["user"]))                  # known while they're in a voice channel
+            if not member or not member.voice or not member.voice.channel:
+                raise UserError("ادخل روم صوتي أول، وبعدها اضغط ▶️ مرة ثانية.")
+            channel = guild.get_channel(int(ask.get("channel") or 0))
+            who = types.SimpleNamespace(user=member, guild_id=guild.id, channel=channel if isinstance(channel, discord.abc.Messageable) else None)
+            text = await self.play_query(who, str(ask["url"]))
+        except UserError as e:
+            text = f"⚠️ {e}"
+        except Exception:
+            log.exception("from the playlist helper")
+            text = "⚠️ صار خطأ. التفاصيل في Grim."
+        try:
+            await ws.send_json({"type": "done", "id": ask.get("id"), "text": text})
+        except (ConnectionError, RuntimeError, aiohttp.ClientError):
+            pass
 
     # The music room
 
