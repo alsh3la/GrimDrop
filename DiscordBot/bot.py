@@ -75,6 +75,23 @@ def line(t, limit: int = 60) -> str:
     return esc(title) + (f" `{clock(t.duration)}`" if t.duration else "")
 
 
+class Said(str):
+    """A reply; `many`: a whole playlist went into the queue, so the queue comes with it."""
+    many = False
+
+    @classmethod
+    def of(cls, text: str, many: bool) -> "Said":
+        said = cls(text)
+        said.many = many
+        return said
+
+
+async def answer(i: discord.Interaction, said: str, private: bool = False) -> None:
+    """The reply, with the queue under it after a playlist: pick any song without skipping to it."""
+    more = show_queue(i.client, i.guild_id) if getattr(said, "many", False) and i.guild_id in getattr(i.client, "players", {}) else {}
+    await say(i, said, private, **more)
+
+
 async def say(i: discord.Interaction, text: str, private: bool = False, **more) -> None:
     if i.response.is_done():
         await i.followup.send(text, ephemeral=private, **more)
@@ -110,6 +127,7 @@ class MusicBot(discord.Client):
         self._panel_again: set[int] = set()
         self._alone: dict[int, asyncio.Task] = {}
         self._told = ""
+        self._queue_posts: dict[int, discord.Message] = {}             # the queue posted after ▶️ from the helper, one per server
         self.helper: bool | None = None                                  # connected to the playlist helper; None: not linked
         self.tree = app_commands.CommandTree(self)
         self.tree.error(report)
@@ -226,7 +244,7 @@ class MusicBot(discord.Client):
         if shuffle:
             random.shuffle(tracks)
         added = player.add(tracks)
-        return f"▶️ {i.user.mention} شغّل قائمة **{esc(p.name)}** ({added} أغنية)"
+        return Said.of(f"▶️ {i.user.mention} شغّل قائمة **{esc(p.name)}** ({added} أغنية)", added > 1)
 
     async def play_query(self, i: discord.Interaction, query: str) -> str:
         if not i.user.voice:
@@ -244,7 +262,7 @@ class MusicBot(discord.Client):
         idle = player.current is None and not player.queue
         added = player.add(songs)
         if len(songs) > 1:
-            return f"➕ أضفت {added} أغنية"
+            return Said.of(f"➕ أضفت {added} أغنية", True)
         return f"{'▶️' if idle else f'➕ رقم {len(player.queue)} في الطابور:'} {line(songs[0])}"
 
     # The playlist helper (another bot, on Cloudflare): its ▶️ button sends a playlist here, over a connection that stays open.
@@ -309,6 +327,9 @@ class MusicBot(discord.Client):
             channel = guild.get_channel(int(ask.get("channel") or 0))
             who = types.SimpleNamespace(user=member, guild_id=guild.id, channel=channel if isinstance(channel, discord.abc.Messageable) else None)
             text = await self.play_query(who, str(ask["url"]))
+            if getattr(text, "many", False) and who.channel:
+                await self._post_queue(guild.id, who.channel)
+                text += "\n📜 الطابور تحت: اختر أي أغنية تشتغل الحين."
         except UserError as e:
             text = f"⚠️ {e}"
         except Exception:
@@ -318,6 +339,19 @@ class MusicBot(discord.Client):
             await ws.send_json({"type": "done", "id": ask.get("id"), "text": text})
         except (ConnectionError, RuntimeError, aiohttp.ClientError):
             pass
+
+    async def _post_queue(self, guild_id: int, channel) -> None:
+        """The queue as a message everyone there sees; it replaces the one before and goes after 15 minutes."""
+        old = self._queue_posts.pop(guild_id, None)
+        try:
+            if old:
+                await old.delete()
+        except discord.HTTPException:
+            pass
+        try:
+            self._queue_posts[guild_id] = await channel.send(**show_queue(self, guild_id), delete_after=900)
+        except discord.HTTPException as e:
+            log.warning("queue message: %s", e)
 
     # The music room
 
@@ -465,7 +499,7 @@ class SongModal(discord.ui.Modal, title="أضف أغنية"):
 
     async def on_submit(self, i: discord.Interaction) -> None:
         await i.response.defer(ephemeral=True)
-        await say(i, await self.bot.play_query(i, str(self.query)), private=True)
+        await answer(i, await self.bot.play_query(i, str(self.query)), private=True)
 
     async def on_error(self, i: discord.Interaction, error: Exception) -> None:
         await report(i, error)
@@ -478,10 +512,27 @@ class PanelView(BaseView):
         public = bot.store.public(guild_id) if guild_id else []
         if public or guild_id is None:                    # None: only registers the buttons after a restart
             self.add_item(PlaylistSelect(bot, public, "🌍 شغّل قائمة عامة", self.play_public, custom_id="panel:public", row=2))
+        player = bot.players.get(guild_id) if guild_id else None
+        if (player and player.queue) or guild_id is None:
+            songs = player.queue[:25] if player else []
+            jump = discord.ui.Select(custom_id="panel:jump", row=3, placeholder="▶️ اختر من الطابور أغنية تشتغل الحين", options=[
+                discord.SelectOption(label=f"{n}. {t.title}"[:100], value=f"{n}:{id(t)}") for n, t in enumerate(songs, 1)]
+                or [discord.SelectOption(label="—", value="0:0")])
+            jump.callback = self.jump
+            self.add_item(jump)
+
+    async def jump(self, i: discord.Interaction) -> None:
+        player = self.bot.player(i)
+        wanted = int(i.data["values"][0].split(":")[1])
+        track = next((t for t in player.queue if id(t) == wanted), None)
+        if not track:
+            raise UserError("هذي الأغنية خلصت أو انشالت. اختر من القائمة مرة ثانية.")
+        player.jump(track)
+        await i.response.defer()
 
     async def play_public(self, i: discord.Interaction, p: Playlist) -> None:
         await i.response.defer(ephemeral=True)
-        await say(i, await self.bot.play_playlist(i, p), private=True)
+        await answer(i, await self.bot.play_playlist(i, p), private=True)
 
     @discord.ui.button(emoji="⏯️", style=discord.ButtonStyle.primary, custom_id="panel:pause", row=0)
     async def pause(self, i: discord.Interaction, _) -> None:
@@ -565,7 +616,7 @@ def add_commands(tree: app_commands.CommandTree, bot: MusicBot) -> None:
     @app_commands.guild_only()
     async def play(i: discord.Interaction, song: app_commands.Range[str, 1, 300]):
         await i.response.defer()
-        await say(i, await bot.play_query(i, song))
+        await answer(i, await bot.play_query(i, song))
 
     @tree.command(name="pause", description="وقّف مؤقتًا أو كمّل")
     @app_commands.guild_only()
@@ -644,7 +695,7 @@ def add_commands(tree: app_commands.CommandTree, bot: MusicBot) -> None:
     async def play_list(i: discord.Interaction, name: str, shuffle: bool = False):
         p = find(i, name)
         await i.response.defer(ephemeral=not p.public)
-        await say(i, await bot.play_playlist(i, p, shuffle), private=not p.public)
+        await answer(i, await bot.play_playlist(i, p, shuffle), private=not p.public)
 
     @group.command(name="add", description="أضف أغنية، أو كل أغاني رابط قائمة")
     @app_commands.describe(name="القائمة", song="اسم أو رابط أغنية، أو رابط قائمة YouTube أو SoundCloud")
