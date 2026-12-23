@@ -39,6 +39,13 @@ SITES = ("youtube.com", "youtu.be", "soundcloud.com")
 _loading = threading.Lock()
 
 
+def _lower_priority(pid: int) -> None:
+    try:
+        os.setpriority(os.PRIO_PROCESS, pid, 15)
+    except OSError:
+        pass
+
+
 def youtube():
     """yt-dlp, loaded the first time it's needed: a bot that waits for someone stays small. Blocking (about a second, once)."""
     with _loading:
@@ -51,6 +58,13 @@ def youtube():
                 kwargs["creationflags"] = kwargs.get("creationflags", 0) | subprocess.BELOW_NORMAL_PRIORITY_CLASS | subprocess.CREATE_NO_WINDOW
                 begin(self, *args, **kwargs)
             popen.__init__, popen.grim = quiet, True
+        if os.name != "nt" and not hasattr(popen, "grim"):           # on a small host, solving must not stall the audio
+            start = popen.__init__
+
+            def gentle(self, *args, **kwargs):
+                start(self, *args, **kwargs)
+                _lower_priority(self.pid)
+            popen.__init__, popen.grim = gentle, True
         return yt_dlp
 
 
