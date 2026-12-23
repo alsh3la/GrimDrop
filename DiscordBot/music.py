@@ -107,6 +107,8 @@ def is_list_link(url: str) -> bool:
 @lru_cache(maxsize=None)
 def js_runtimes() -> dict:
     """What yt-dlp solves YouTube's challenges with: Deno from requirements.txt, else Node 22+. Says once whether each runs."""
+    # A host may preload its own script into every Node program this way. Deno reads it too, and its sandbox then stops.
+    os.environ.pop("NODE_OPTIONS", None)
     runtimes = {"deno": {}, "node": {}}
     try:
         import deno
