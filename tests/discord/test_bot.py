@@ -322,6 +322,45 @@ class Grim(unittest.IsolatedAsyncioTestCase):
         first, last = (json.loads(line.removeprefix("@grim ")) for line in said)
         self.assertEqual((first["playing"][0]["title"], first["playing"][0]["queue"], last["playing"]), ("أغنية", 2, []))
 
+    async def test_plays_what_the_helper_sends(self):
+        from aiohttp import web
+        answers, keys = [], []
+
+        async def helper(request):
+            keys.append(request.query.get("k"))
+            ws = web.WebSocketResponse()
+            await ws.prepare(request)
+            await ws.send_json({"type": "play", "id": "a", "user": "10", "guild": "1", "channel": "5", "url": "https://youtu.be/x"})
+            await ws.send_json({"type": "play", "id": "b", "user": "20", "guild": "1", "channel": "5", "url": "https://youtu.be/y"})
+            async for m in ws:
+                answers.append(json.loads(m.data))
+                if len(answers) == 2:
+                    await ws.close(code=4001)                    # a new link was made
+            return ws
+        site = web.Application()
+        site.router.add_get("/grim/1", helper)
+        runner = web.AppRunner(site)
+        await runner.setup()
+        await web.TCPSite(runner, "127.0.0.1", 0).start()
+        port = runner.addresses[0][1]
+
+        bot = app.MusicBot(Store(":memory:"))
+        listener = types.SimpleNamespace(voice=types.SimpleNamespace(channel="room"))
+        guild = types.SimpleNamespace(id=1, get_member=lambda uid: listener if uid == 10 else None, get_channel=lambda _: None)
+        played = []
+
+        async def play(who, url):
+            played.append((who.user, who.guild_id, url))
+            return "▶️ x"
+        with mock.patch.object(bot, "wait_until_ready", mock.AsyncMock()), mock.patch.object(bot, "get_guild", lambda _: guild), \
+                mock.patch.object(bot, "play_query", play):
+            await asyncio.wait_for(bot._stay_linked(f"http://127.0.0.1:{port}/grim/1?k=key"), 10)
+        await runner.cleanup()
+        self.assertEqual(keys, ["key"])
+        self.assertEqual(played, [(listener, 1, "https://youtu.be/x")])
+        self.assertEqual({a["id"]: a["text"] for a in answers}, {"a": "▶️ x", "b": "⚠️ ادخل روم صوتي أول، وبعدها اضغط ▶️ مرة ثانية."})
+        self.assertFalse(bot.helper)                             # stopped, and says so in Grim
+
     @unittest.skipUnless(os.name == "nt", "Windows")
     def test_stops_when_told(self):
         import ctypes

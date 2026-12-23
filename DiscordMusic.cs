@@ -57,6 +57,8 @@ public sealed partial class DiscordMusic : IDisposable
     public bool IsOn => Phase != "off";
     public bool Playing => Phase == "on" && State?["playing"] is JsonArray { Count: > 0 };
     public bool HasToken => File.Exists(TokenFile);
+    /// Linked to the playlist helper, whose ▶️ button then plays here.
+    public bool HasHelper => File.Exists(HelperFile);
     public IReadOnlyList<string> LogLines { get { lock (_lock) return _log.ToList(); } }
 
     /// Memory the bot uses right now, in bytes.
@@ -74,6 +76,7 @@ public sealed partial class DiscordMusic : IDisposable
     public static string Folder { get; } = AppPaths.File("DiscordMusic");
     private static string At(params string[] names) => Path.Combine([Folder, .. names]);
     private static string TokenFile => At("token.bin");
+    private static string HelperFile => At("helper.bin");
     private static string Uv => At("uv", "uv.exe");
     private static string Source => Path.Combine(AppContext.BaseDirectory, "DiscordBot");
 
@@ -121,10 +124,35 @@ public sealed partial class DiscordMusic : IDisposable
         return "Token saved. The bot is starting.";
     }
 
-    private static string? Token()
+    private static string? Token() => Unlock(TokenFile);
+
+    private static string? Unlock(string file)
     {
-        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(TokenFile), null, DataProtectionScope.CurrentUser)); }
-        catch (Exception ex) { Log.Quiet(ex); return null; }
+        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(file), null, DataProtectionScope.CurrentUser)); }
+        catch (Exception ex) { if (ex is not FileNotFoundException) Log.Quiet(ex); return null; }
+    }
+
+    [GeneratedRegex(@"^https://[\w.-]+/grim/\d{5,25}\?k=[\w-]{20,}$")]
+    private static partial Regex HelperShape();
+
+    /// The link from the playlist helper (⚙️ › 🎵 Grim-Music). It holds a key, so it's kept encrypted like the token. Empty: unlink.
+    public string SetHelper(string link)
+    {
+        link = link.Trim();
+        try
+        {
+            if (link == "") File.Delete(HelperFile);
+            else if (!HelperShape().IsMatch(link)) return "⚠ That isn't the helper's link. In Discord: /menu › ⚙️ › 🎵 Grim-Music, then copy the whole link.";
+            else
+            {
+                Directory.CreateDirectory(Folder);
+                File.WriteAllBytes(HelperFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(link), null, DataProtectionScope.CurrentUser));
+            }
+        }
+        catch (Exception ex) { Log.Error("discordbot", "helper link not saved", ex); return $"⚠ {ex.Message}"; }
+        if (IsOn) _ = RestartAsync();
+        Changed?.Invoke();
+        return link == "" ? "Unlinked from the playlist helper." : IsOn ? "Linked. The bot restarts to connect." : "Linked. It connects when the bot is on.";
     }
 
     public async Task ForgetTokenAsync()
@@ -351,6 +379,7 @@ public sealed partial class DiscordMusic : IDisposable
         start.Environment["DISCORD_TOKEN"] = token;
         start.Environment["DATA_DIR"] = At("data");
         start.Environment["GRIM_STOP"] = name;
+        if (Unlock(HelperFile) is { } helper) start.Environment["HELPER_LINK"] = helper;
         using var job = new Job();                                       // closing it (or Grim crashing) ends the bot and its helpers
         using var proc = new Process { StartInfo = start };
         proc.OutputDataReceived += (_, e) => Hear(e.Data);

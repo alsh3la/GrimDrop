@@ -224,6 +224,7 @@ public sealed class WebBridge : IDisposable
                 case "dmImport":
                     if (await _window.PickAnyFolderAsync() is { } oldBot) Post(new { type = "mbReply", text = _window.DiscordMusic.Import(oldBot) });
                     break;
+                case "dmHelper": Post(new { type = "mbReply", text = _window.DiscordMusic.SetHelper(Str(msg, "link")) }); break;
                 case "dmForget": await _window.DiscordMusic.ForgetTokenAsync(); break;
                 case "mbWatch":
                     _window.MusicBot.Watching = msg?["on"]?.GetValue<bool>() ?? false;
@@ -623,7 +624,7 @@ public sealed class WebBridge : IDisposable
         Post(new
         {
             type = "discordmusic", token = d.HasToken, on = d.IsOn, phase = d.Phase, detail = d.Detail, failed = d.Failed,
-            awake = d.KeepAwake, memory = d.Memory, state = d.State, log = d.LogLines.TakeLast(80),
+            awake = d.KeepAwake, helper = d.HasHelper, memory = d.Memory, state = d.State, log = d.LogLines.TakeLast(80),
         });
     }
 
