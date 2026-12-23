@@ -352,6 +352,21 @@ class GuildPlayer:
         self._on_change()
         return min(len(songs), room)
 
+    def jump(self, track: Track) -> Track:
+        """Plays this song from the queue now; the ones before it stay where they were."""
+        if not any(t is track for t in self.queue):
+            raise UserError("هذي الأغنية خلصت أو انشالت من الطابور.")
+        self.queue.remove(track)
+        self.queue.insert(0, track)
+        self._look_ahead()
+        if self.current and self.voice:
+            self._skipped = True
+            self.voice.stop()
+        else:
+            self._wake.set()
+        self._on_change()
+        return track
+
     def skip(self) -> Track:
         if not self.current:
             raise UserError("ما فيه شي شغّال.")

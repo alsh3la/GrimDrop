@@ -332,7 +332,7 @@ class MusicBot(discord.Client):
             if player.queue:
                 shown = "\n".join(f"`{n}.` {line(q)}" for n, q in enumerate(player.queue[:8], 1))
                 more = f"\nو{len(player.queue) - 8} غيرها" if len(player.queue) > 8 else ""
-                embed.add_field(name=f"التالي ({len(player.queue)})", value=shown[:1000] + more, inline=False)
+                embed.add_field(name=f"التالي ({len(player.queue)})", value=shown[:1000] + more + "\n📜 الطابور: اختر أي أغنية تشتغل الحين", inline=False)
             embed.set_footer(text=f"الصوت {round(player.volume * 100)}%" + (" · تكرار الأغنية" if player.loop else ""))
         else:
             embed.title = "🎧 روم الأغاني"
@@ -383,6 +383,77 @@ class PlaylistSelect(discord.ui.Select):
     async def callback(self, i: discord.Interaction) -> None:
         # Looked up again: it may have been deleted or made private since the menu was drawn.
         await self.action(i, self.bot.store.find(i.guild_id, i.user.id, f"#{self.values[0]}"))
+
+
+class QueueView(BaseView):
+    """The whole queue, 25 songs a page: pick one and it plays now. 🔎 finds a song by name."""
+    PAGE = 25
+
+    def __init__(self, bot: MusicBot, guild_id: int, page: int = 0, find: str = ""):
+        super().__init__(timeout=600)
+        self.bot, self.guild_id, self.find = bot, guild_id, find
+        player = bot.players.get(guild_id)
+        songs = [(n, t) for n, t in enumerate(player.queue if player else [], 1) if find.casefold() in t.title.casefold()]
+        pages = max(1, -(-len(songs) // self.PAGE))
+        self.page = min(page, pages - 1)
+        self.shown = songs[self.page * self.PAGE:(self.page + 1) * self.PAGE]
+        self.count, self.pages, self.current = len(songs), pages, player.current if player else None
+        if self.shown:
+            menu = discord.ui.Select(placeholder="▶️ اختر أغنية تشتغل الحين", row=0, options=[
+                discord.SelectOption(label=f"{n}. {t.title}"[:100], value=str(k), description=clock(t.duration) if t.duration else None)
+                for k, (n, t) in enumerate(self.shown)])
+            menu.callback = self.play
+            self.add_item(menu)
+        for emoji, step, on in (("◀️", -1, self.page > 0), ("▶️", 1, self.page < pages - 1)):
+            b = discord.ui.Button(emoji=emoji, row=1, disabled=not on)
+            b.callback = lambda i, step=step: self.turn(i, self.page + step)
+            self.add_item(b)
+        search = discord.ui.Button(label="ابحث", emoji="🔎", row=1)
+        search.callback = lambda i: i.response.send_modal(FindModal(self))
+        self.add_item(search)
+        if find:
+            every = discord.ui.Button(label="الكل", row=1)
+            every.callback = lambda i: self.redraw(i, QueueView(bot, guild_id))
+            self.add_item(every)
+
+    def embed(self) -> discord.Embed:
+        embed = discord.Embed(color=COLOR, title=f"📜 الطابور ({self.count})" + (f" · فيها «{self.find}»" if self.find else ""))
+        now = f"🎵 الحين: {line(self.current)}\n\n" if self.current else ""
+        rows = "\n".join(f"`{n}.` {line(t, 50)}" for n, t in self.shown)
+        embed.description = (now + (rows or ("ما لقيت أغنية بهذا الاسم." if self.find else "الطابور فاضي.")))[:4000]
+        if self.pages > 1:
+            embed.set_footer(text=f"صفحة {self.page + 1} من {self.pages}")
+        return embed
+
+    async def redraw(self, i: discord.Interaction, view: "QueueView", text: str | None = None) -> None:
+        await i.response.edit_message(content=text, embed=view.embed(), view=view)
+
+    async def turn(self, i: discord.Interaction, page: int) -> None:
+        await self.redraw(i, QueueView(self.bot, self.guild_id, page, self.find))
+
+    async def play(self, i: discord.Interaction) -> None:
+        _, track = self.shown[int(i.data["values"][0])]
+        self.bot.player(i).jump(track)
+        await self.redraw(i, QueueView(self.bot, self.guild_id, self.page, self.find), f"▶️ الحين: {line(track)}")
+
+
+class FindModal(discord.ui.Modal, title="ابحث في الطابور"):
+    words = discord.ui.TextInput(label="جزء من اسم الأغنية", max_length=100)
+
+    def __init__(self, view: QueueView):
+        super().__init__()
+        self.view = view
+
+    async def on_submit(self, i: discord.Interaction) -> None:
+        await self.view.redraw(i, QueueView(self.view.bot, self.view.guild_id, 0, str(self.words).strip()))
+
+    async def on_error(self, i: discord.Interaction, error: Exception) -> None:
+        await report(i, error)
+
+
+def show_queue(bot: "MusicBot", guild_id: int) -> dict:
+    view = QueueView(bot, guild_id)
+    return {"embed": view.embed(), "view": view}
 
 
 class SongModal(discord.ui.Modal, title="أضف أغنية"):
@@ -451,6 +522,10 @@ class PanelView(BaseView):
         view.add_item(PlaylistSelect(self.bot, mine, "اختر قائمة تشغّلها", self.play_public))
         await say(i, "قوائمك:", private=True, view=view)
 
+    @discord.ui.button(label="الطابور", emoji="📜", custom_id="panel:queue", row=1)
+    async def queue(self, i: discord.Interaction, _) -> None:
+        await i.response.send_message(ephemeral=True, **show_queue(self.bot, i.guild_id))
+
     @discord.ui.button(label="احفظ الحالية", emoji="💾", custom_id="panel:save", row=1)
     async def save(self, i: discord.Interaction, _) -> None:
         player = self.bot.players.get(i.guild_id)
@@ -509,10 +584,10 @@ def add_commands(tree: app_commands.CommandTree, bot: MusicBot) -> None:
         await say(i, "⏹️ وقفت")
         await player.close()
 
-    @tree.command(name="queue", description="الأغاني الجاية")
+    @tree.command(name="queue", description="الأغاني الجاية، واختر وحدة تشتغل الحين")
     @app_commands.guild_only()
     async def queue(i: discord.Interaction):
-        await i.response.send_message(embed=bot.panel_embed(i.guild_id), ephemeral=True)
+        await i.response.send_message(ephemeral=True, **show_queue(bot, i.guild_id))
 
     @tree.command(name="shuffle", description="اخلط الطابور")
     @app_commands.guild_only()

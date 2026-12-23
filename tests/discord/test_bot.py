@@ -156,6 +156,32 @@ class Playing(unittest.IsolatedAsyncioTestCase):
         self.p.skip(); await self.settle()                              # skipping leaves the loop
         self.assertIsNone(self.p.current)
 
+    async def test_jump_to_a_song_far_down(self):
+        songs = [Track(str(n), "u") for n in range(40)]
+        self.p.add(songs)
+        await self.settle()
+        self.p.jump(songs[30]); await self.settle()
+        self.assertEqual(self.voice.played, ["0", "30"])
+        self.assertEqual([t.title for t in self.p.queue[:2]], ["1", "2"])        # the others keep their places
+        self.voice.finish(); await self.settle()
+        self.assertEqual(self.voice.played[-1], "1")
+        with self.assertRaises(UserError):
+            self.p.jump(songs[30])                                         # already played
+
+    async def test_queue_pages_and_search(self):
+        bot = app.MusicBot(Store(":memory:"))
+        self.p.add([Track(f"song {n}" + (" remix" if n == 33 else ""), "u") for n in range(60)])
+        await self.settle()
+        bot.players[G] = self.p
+        view = app.QueueView(bot, G)
+        self.assertEqual((view.count, view.pages, view.shown[0][0]), (59, 3, 1))
+        last = app.QueueView(bot, G, page=9)
+        self.assertEqual((last.page, last.shown[-1][0]), (2, 59))
+        found = app.QueueView(bot, G, find="REMIX")
+        self.assertEqual([(n, t.title) for n, t in found.shown], [(33, "song 33 remix")])
+        self.assertIn("song 33 remix", found.embed().description)
+        self.assertIn("ما لقيت", app.QueueView(bot, G, find="zzz").embed().description)
+
     async def test_next_song_is_ready_before_this_one_ends(self):
         made, cleaned = [], []
         self.p._make_source = lambda t, v: made.append(t.title) or types.SimpleNamespace(name=t.title, cleanup=lambda: cleaned.append(t.title))
@@ -236,7 +262,7 @@ class Interface(unittest.IsolatedAsyncioTestCase):
             check(c)
 
     async def test_panel(self):
-        self.assertEqual(len(app.PanelView(self.bot, G).children), 8)   # no public playlists: no menu
+        self.assertEqual(len(app.PanelView(self.bot, G).children), 9)   # no public playlists: no menu
         for n in range(30):
             self.store.create(G, 100 + n, f"قائمة {n}", True)
         view = app.PanelView(self.bot, G)
