@@ -139,10 +139,18 @@ def js_runtimes() -> dict:
     return runtimes
 
 
+def cache_dir() -> str | None:
+    """On a host: the folder that survives a deploy, so YouTube's player isn't solved from scratch every time."""
+    data = os.environ.get("DATA_DIR") or "/data"
+    if os.name != "nt" and os.path.isdir(data) and os.access(data, os.W_OK):
+        return os.path.join(data, "yt-dlp-cache")
+    return None                                  # yt-dlp's usual place
+
+
 def _extract(target: str, fetch: bool = False, known: dict | None = None, **options) -> dict:
     yt_dlp = youtube()
     opts = {"quiet": True, "no_warnings": True, "skip_download": not fetch, "logger": logging.getLogger("bot.ytdlp"),
-            "js_runtimes": js_runtimes(), **options}
+            "js_runtimes": js_runtimes(), "cachedir": cache_dir(), **options}
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.process_ie_result(ydl.sanitize_info(copy.deepcopy(known), True), download=fetch) if known else ydl.extract_info(target, download=fetch)
@@ -203,6 +211,7 @@ class Fetch:
         self._stop = threading.Event()
         self._news = threading.Condition()
         self._done = False
+        self._began, self._first = time.monotonic(), 0.0
         threading.Thread(target=self._run, daemon=True, name="fetch").start()
 
     def _run(self) -> None:
@@ -221,6 +230,9 @@ class Fetch:
         except Exception as e:                                                       # shown by whoever is waiting
             self.problem = e
         finally:
+            now = time.monotonic()
+            first = self._first or now
+            log.info("وقت: تجهيز %.1f ث، تنزيل %.1f ث (%.1f MB): %s", first - self._began, now - first, self._size / 1e6, self._track.title)
             with self._news:
                 self._done = True
                 self._news.notify_all()
@@ -228,6 +240,7 @@ class Fetch:
     def _progress(self, d: dict) -> None:
         if self._stop.is_set():
             raise youtube().utils.DownloadCancelled("skipped")
+        self._first = self._first or time.monotonic()
         with self._news:
             self._file = d.get("filename") or self._file
             self._size = d.get("downloaded_bytes") or self._size
@@ -236,7 +249,7 @@ class Fetch:
     def start(self) -> str | None:
         """Waits until there's enough to begin. A path when the file is whole or must be; None: read it from here. Blocking."""
         with self._news:
-            self._news.wait_for(lambda: self._done or self._stop.is_set() or (self._size >= FIRST_BYTES and self._file.endswith(READ_EARLY)))
+            self._news.wait_for(lambda: self._done or self._stop.is_set() or (os.name == "nt" and self._size >= FIRST_BYTES and self._file.endswith(READ_EARLY)))
             if self.problem:
                 raise self.problem
             if self._done and self._file:
