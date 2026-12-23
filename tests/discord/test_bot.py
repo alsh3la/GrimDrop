@@ -463,8 +463,13 @@ class Slow(unittest.TestCase):
         cls.dir.cleanup()
 
     def folders(self):
-        time.sleep(0.6)
-        return glob.glob(os.path.join(tempfile.gettempdir(), "grim-music-*"))
+        """Left behind after a while: Windows lets go of a file only when FFmpeg has closed it."""
+        for _ in range(50):
+            time.sleep(0.2)
+            left = glob.glob(os.path.join(tempfile.gettempdir(), "grim-music-*"))
+            if not left:
+                break
+        return left
 
     def test_plays_while_it_comes(self):
         whole = len(self.data) / 20_000 * 0.2
