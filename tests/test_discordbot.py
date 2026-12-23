@@ -1,0 +1,418 @@
+"""python -m unittest discover tests      (no Discord account or internet needed)"""
+import asyncio
+import glob
+import http.server
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import types
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "DiscordBot"))
+
+import bot as app  # noqa: E402
+import music  # noqa: E402
+from music import GuildPlayer, Track  # noqa: E402
+from store import MAX_TRACKS, Store, UserError  # noqa: E402
+
+G, ALI, SARA = 1, 10, 20
+
+
+class Playlists(unittest.TestCase):
+    def setUp(self):
+        self.s = Store(":memory:")
+        self.private = self.s.create(G, ALI, "سواقة", False)
+        self.public = self.s.create(G, ALI, "Party Mix", True)
+
+    def test_private_is_hidden_from_others(self):
+        self.assertEqual([p.name for p in self.s.visible(G, SARA)], ["Party Mix"])
+        for ref in ("سواقة", f"#{self.private.id}"):
+            with self.assertRaises(UserError):
+                self.s.find(G, SARA, ref)
+        with self.assertRaises(UserError):
+            self.s.add(self.private, SARA, [("a", "u", 1)])
+
+    def test_other_servers_see_nothing(self):
+        self.assertEqual(self.s.visible(2, ALI), [])
+        with self.assertRaises(UserError):
+            self.s.find(2, ALI, f"#{self.public.id}")
+
+    def test_same_name(self):
+        with self.assertRaises(UserError):
+            self.s.create(G, ALI, "party  mix", False)
+        self.s.create(G, SARA, "party mix", False)                      # someone else may use it
+        self.assertEqual(self.s.find(G, SARA, "PARTY MIX").owner_id, SARA)   # own playlists come first
+
+    def test_public_songs(self):
+        self.assertEqual(self.s.add(self.public, SARA, [("a", "u1", 5), ("a", "u1", 5), ("b", "u2", 0)]), 2)
+        self.assertEqual(self.s.add(self.public, ALI, [("a", "u1", 5), ("c", "u3", 0)]), 1)
+        with self.assertRaises(UserError):
+            self.s.remove(self.public, SARA, False, 3)                  # Ali's song
+        self.assertEqual(self.s.remove(self.public, SARA, False, 1).title, "a")
+        self.assertEqual(self.s.remove(self.public, SARA, True, 2).title, "c")
+
+    def test_only_owner_or_moderator_changes_it(self):
+        for change in (lambda m: self.s.rename(self.public, SARA, m, "x"),
+                       lambda m: self.s.set_public(self.public, SARA, m, True),
+                       lambda m: self.s.delete(self.public, SARA, m)):
+            with self.assertRaises(UserError):
+                change(False)
+            change(True)
+        self.assertEqual(self.s.public(G), [])
+
+    def test_limit(self):
+        n = self.s.add(self.public, ALI, [("t", f"u{i}", 1) for i in range(MAX_TRACKS + 50)])
+        self.assertEqual(n, MAX_TRACKS)
+        with self.assertRaises(UserError):
+            self.s.add(self.public, ALI, [("t", "new", 1)])
+
+    def test_kept_after_restart(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "p.db")
+            s = Store(path)
+            s.add(s.create(G, ALI, "x", False), ALI, [("a", "u", 1)])
+            s.close()
+            s = Store(path)
+            self.assertEqual(s.find(G, ALI, "x").count, 1)
+            s.close()
+
+
+class Links(unittest.TestCase):
+    def test_only_known_sites(self):
+        for ok in ("https://www.youtube.com/watch?v=x", "https://youtu.be/x", "https://soundcloud.com/a/b"):
+            music.check_link(ok)
+        for bad in ("http://192.168.1.1/", "file:///etc/passwd", "https://youtube.com.evil.com/x", "https://evilyoutube.com/x",
+                    "http://localhost:8787", "https://youtube.com@10.0.0.1/", "http://[bad"):
+            with self.assertRaises(UserError, msg=bad):
+                music.find_songs(bad)
+
+    def test_playlist_links(self):
+        self.assertTrue(music.is_list_link("https://www.youtube.com/playlist?list=PL1"))
+        self.assertTrue(music.is_list_link("https://soundcloud.com/a/sets/b"))
+        self.assertFalse(music.is_list_link("https://www.youtube.com/watch?v=x&list=PL1"))
+        self.assertFalse(music.is_list_link("https://youtu.be/x?list=PL1"))
+
+
+class FakeVoice:
+    def __init__(self):
+        self.source, self.after, self.played, self._paused, self.connected = None, None, [], False, True
+
+    def play(self, source, after):
+        self.source, self.after = source, after
+        self.played.append(source.name)
+
+    def finish(self, error=None):
+        after, self.after, self.source = self.after, None, None
+        if after:
+            after(error)
+
+    stop = finish
+    def is_connected(self): return self.connected
+    def is_paused(self): return self._paused
+    def is_playing(self): return self.source is not None and not self._paused
+    def pause(self): self._paused = True
+    def resume(self): self._paused = False
+    async def disconnect(self, force=False): self.connected = False
+
+
+class Playing(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.voice, self.problems, self.closed = FakeVoice(), [], []
+
+        async def problem(text):
+            self.problems.append(text)
+
+        def source(track, volume):
+            if track.title.startswith("bad"):
+                raise UserError("nope")
+            return types.SimpleNamespace(name=track.title, cleanup=lambda: None)
+
+        self.p = GuildPlayer(lambda: None, lambda: self.closed.append(1), problem, source, idle=0.2)
+
+        async def connect(self_deaf):
+            return self.voice
+        await self.p.connect(types.SimpleNamespace(connect=connect))
+
+    async def asyncTearDown(self):
+        await self.p.close()
+
+    async def settle(self):
+        await asyncio.sleep(0.05)
+
+    async def test_order_skip_and_loop(self):
+        self.p.add([Track("a", "u"), Track("b", "u"), Track("c", "u")])
+        await self.settle()
+        self.voice.finish(); await self.settle()
+        self.p.skip(); await self.settle()
+        self.p.toggle_loop()
+        self.voice.finish(); await self.settle()
+        self.assertEqual(self.voice.played, ["a", "b", "c", "c"])
+        self.p.skip(); await self.settle()                              # skipping leaves the loop
+        self.assertIsNone(self.p.current)
+
+    async def test_next_song_is_ready_before_this_one_ends(self):
+        made, cleaned = [], []
+        self.p._make_source = lambda t, v: made.append(t.title) or types.SimpleNamespace(name=t.title, cleanup=lambda: cleaned.append(t.title))
+        a, b, c = Track("a", "u"), Track("b", "u"), Track("c", "u")
+        self.p.add([a, b, c])
+        await self.settle()
+        self.assertEqual((made, self.voice.played), (["a", "b"], ["a"]))
+        self.p.remove(1); await self.settle()                           # b isn't next any more
+        self.assertEqual((made, cleaned), (["a", "b", "c"], ["b"]))
+        self.voice.finish(); await self.settle()
+        self.assertEqual((made, self.voice.played), (["a", "b", "c"], ["a", "c"]))
+        self.p.add([Track("d", "u")]); await self.settle()
+        await self.p.close(); await self.settle()
+        self.assertEqual(cleaned, ["b", "d"])
+
+    async def test_bad_song_is_skipped_even_on_loop(self):
+        self.p.loop = True
+        self.p.add([Track("bad", "u"), Track("a", "u")])
+        await self.settle()
+        self.assertEqual(self.voice.played, ["a"])
+        self.assertEqual(len(self.problems), 1)
+
+    async def test_gives_up_after_five(self):
+        self.p.add([Track(f"bad{i}", "u") for i in range(9)])
+        await self.settle()
+        self.assertEqual(len(self.problems), 6)
+        self.assertFalse(self.voice.connected)
+        self.assertEqual(self.p.queue, [])
+
+    async def test_refused_link_is_reported(self):
+        self.p.add([Track("a", "u", duration=200)])
+        await self.settle()
+        self.voice.finish(); await self.settle()
+        self.assertEqual(len(self.problems), 1)
+
+    async def test_leaves_when_idle(self):
+        await asyncio.sleep(0.4)
+        self.assertFalse(self.voice.connected)
+        self.assertTrue(self.closed)
+
+    async def test_pause(self):
+        with self.assertRaises(UserError):
+            self.p.toggle_pause()
+        self.p.add([Track("a", "u")]); await self.settle()
+        self.assertTrue(self.p.toggle_pause())
+        self.assertFalse(self.p.toggle_pause())
+
+
+class Interface(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.store = Store(":memory:")
+        self.bot = app.MusicBot(self.store)
+
+    def interaction(self, user=ALI, moderator=False, in_voice=None):
+        i = mock.MagicMock()
+        i.guild_id, i.user.id = G, user
+        i.permissions.manage_guild = moderator
+        i.user.voice = in_voice and types.SimpleNamespace(channel=in_voice)
+        i.response.is_done.return_value = False
+        for name in ("send_message", "defer", "edit_message", "send_modal"):
+            setattr(i.response, name, mock.AsyncMock())
+        i.followup.send = mock.AsyncMock()
+        return i
+
+    async def test_discord_limits(self):
+        """What Discord checks when the commands are registered."""
+        commands = [c.to_dict(self.bot.tree) for c in self.bot.tree.get_commands()]
+        self.assertEqual(len(commands), 11)
+
+        def check(c):
+            self.assertRegex(c["name"], r"^[a-z_]{1,32}$")
+            self.assertTrue(1 <= len(c["description"]) <= 100, c["name"])
+            required = [o.get("required", False) for o in c.get("options", []) if o["type"] > 2]
+            self.assertEqual(required, sorted(required, reverse=True))
+            for o in c.get("options", []):
+                check(o)
+        for c in commands:
+            check(c)
+
+    async def test_panel(self):
+        self.assertEqual(len(app.PanelView(self.bot, G).children), 8)   # no public playlists: no menu
+        for n in range(30):
+            self.store.create(G, 100 + n, f"قائمة {n}", True)
+        view = app.PanelView(self.bot, G)
+        self.assertEqual(len(view.to_components()), 3)
+        self.assertEqual(len(view.children[-1].options), 25)
+        self.assertTrue(app.PanelView(self.bot, None).is_persistent())
+        self.bot.players[G] = types.SimpleNamespace(
+            current=Track("*x*" * 90, "https://youtu.be/x", 65, ALI), paused=False, volume=0.5, loop=True,
+            queue=[Track("طويل " * 60, "u", 5000)] * 300)
+        embed = self.bot.panel_embed(G)
+        self.assertLessEqual(len(embed.fields[0].value), 1024)
+        self.assertLessEqual(len(embed.description), 4096)
+
+    async def test_all_playlist_commands(self):
+        group = {c.name: c for c in self.bot.tree.get_command("playlist").commands}
+        run = lambda name, i, *a, **k: group[name].callback(i, *a, **k)
+        i = self.interaction()
+        await run("create", i, "سواقة", False)
+        with mock.patch.object(app, "find_songs", return_value=[Track("أغنية", "https://youtu.be/1", 60)]):
+            await run("add", i, "سواقة", "أغنية")
+        await run("rename", i, "سواقة", "طريق")
+        await run("share", i, "طريق", True)
+        for name in ("list",):
+            await run(name, i)
+        await run("show", i, "طريق", 9)
+        self.assertIn("أغنية", i.response.send_message.call_args.kwargs["embed"].description)
+        other = self.interaction(SARA)
+        with self.assertRaises(UserError):
+            await run("delete", other, "طريق")
+        await run("delete", i, "طريق")
+        button = i.response.send_message.call_args.kwargs["view"].children[0]
+        await button.callback(i)
+        self.assertEqual(self.store.visible(G, ALI), [])
+
+    async def test_someone_elses_menu_choice_is_checked_again(self):
+        p = self.store.create(G, ALI, "x", True)
+        action = mock.AsyncMock()
+        select = app.PlaylistSelect(self.bot, [p], "x", action)
+        self.store.set_public(p, ALI, False, False)
+        with mock.patch.object(app.PlaylistSelect, "values", [str(p.id)]), self.assertRaises(UserError):
+            await select.callback(self.interaction(SARA))
+        action.assert_not_called()
+
+    async def test_control_needs_same_channel(self):
+        here, there = object(), object()
+        self.bot.players[G] = types.SimpleNamespace(voice=types.SimpleNamespace(channel=here))
+        for i in (self.interaction(), self.interaction(in_voice=there)):
+            with self.assertRaises(UserError):
+                self.bot.player(i)
+        self.bot.player(self.interaction(in_voice=here))
+        self.bot.player(self.interaction(moderator=True))
+
+    async def test_play_needs_voice(self):
+        with self.assertRaises(UserError):
+            await self.bot.play_query(self.interaction(), "x")
+
+    async def test_errors_are_private(self):
+        i = self.interaction()
+        await app.report(i, UserError("رسالة"))
+        self.assertTrue(i.response.send_message.call_args.kwargs["ephemeral"])
+
+
+class Grim(unittest.IsolatedAsyncioTestCase):
+    """Running inside Grim."""
+
+    def test_waiting_bot_stays_small(self):
+        code = "import sys; sys.path.insert(0, sys.argv[1]); import bot; print('yt_dlp' in sys.modules)"
+        out = subprocess.run([sys.executable, "-c", code, os.path.dirname(app.__file__)], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(out.strip(), "False")
+
+    async def test_tells_grim_only_what_changed(self):
+        bot = app.MusicBot(Store(":memory:"))
+        said = []
+        with mock.patch("builtins.print", lambda text, **_: said.append(text)):
+            bot.tell_grim()
+            self.assertEqual(said, [])                       # not inside Grim
+            with mock.patch.dict(os.environ, GRIM_STOP="x"):
+                bot.players[G] = types.SimpleNamespace(current=Track("أغنية", "u"), paused=False, queue=[1, 2])
+                bot.tell_grim(); bot.tell_grim()
+                bot.players.clear()
+                bot.tell_grim()
+        self.assertEqual(len(said), 2)
+        first, last = (json.loads(line.removeprefix("@grim ")) for line in said)
+        self.assertEqual((first["playing"][0]["title"], first["playing"][0]["queue"], last["playing"]), ("أغنية", 2, []))
+
+    @unittest.skipUnless(os.name == "nt", "Windows")
+    def test_stops_when_told(self):
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.CreateEventW.restype = ctypes.c_void_p
+        name, told = f"Grim-test-{os.getpid()}", threading.Event()
+        event = ctypes.c_void_p(kernel.CreateEventW(None, True, False, name))
+        app.when_told(name, told.set)
+        self.assertFalse(told.wait(0.5))
+        kernel.SetEvent(event)
+        self.assertTrue(told.wait(5))
+
+
+class Slow(unittest.TestCase):
+    """A real download from a slow site on this computer."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not music.ffmpeg():
+            raise unittest.SkipTest("no FFmpeg")
+        cls.dir = tempfile.TemporaryDirectory()
+        path = os.path.join(cls.dir.name, "a.webm")
+        subprocess.run([music.ffmpeg(), "-v", "error", "-f", "lavfi", "-i", "anoisesrc=d=20:a=0.3", "-c:a", "libopus", "-b:a", "128k", path], check=True)
+        cls.data = open(path, "rb").read()
+        cls.asked = []
+
+        class Site(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                cls.asked.append(self.path)
+                self.send_response(200 if "gone" not in self.path else 403)
+                self.send_header("Content-Type", "audio/webm")
+                self.send_header("Content-Length", str(len(cls.data)))
+                self.end_headers()
+                try:
+                    for n in range(0, len(cls.data), 20_000):
+                        self.wfile.write(cls.data[n:n + 20_000])
+                        time.sleep(0.2)
+                except OSError:
+                    pass
+
+            def log_message(self, *a):
+                pass
+        cls.site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+        threading.Thread(target=cls.site.serve_forever, daemon=True).start()
+        cls.url = f"http://127.0.0.1:{cls.site.server_port}/a.webm"
+        cls.allow = mock.patch.object(music, "check_link", lambda u: u)
+        cls.allow.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.allow.stop()
+        cls.site.shutdown()
+        cls.site.server_close()
+        cls.dir.cleanup()
+
+    def folders(self):
+        time.sleep(0.6)
+        return glob.glob(os.path.join(tempfile.gettempdir(), "grim-music-*"))
+
+    def test_plays_while_it_comes(self):
+        whole = len(self.data) / 20_000 * 0.2
+        began = time.monotonic()
+        source = music.song_source(Track("a", self.url), 1.0)
+        self.assertTrue(source.read())
+        self.assertLess(time.monotonic() - began, whole * 0.75)
+        frames = 1
+        while source.read():
+            frames += 1
+        self.assertAlmostEqual(frames / 50, 20, delta=0.3)              # to the last second
+        self.assertGreater(source.loudest, 0)
+        source.cleanup()
+        self.assertEqual(self.folders(), [])
+
+    def test_skipped_half_way(self):
+        source = music.song_source(Track("a", self.url), 1.0)
+        source.read()
+        source.cleanup()
+        self.assertEqual(self.folders(), [])
+
+    def test_refused(self):
+        with self.assertRaises(UserError):
+            music.song_source(Track("a", self.url.replace("a.webm", "gone.webm")), 1.0)
+        self.assertEqual(self.folders(), [])
+
+    def test_a_link_is_asked_about_once(self):
+        song = music.find_songs(self.url)[0]
+        self.asked.clear()
+        source = music.song_source(song, 1.0)
+        source.cleanup()
+        self.assertEqual(len(self.asked), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

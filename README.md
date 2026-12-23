@@ -224,11 +224,21 @@ Grim version when it connects and every minute. Home shows it live, and keeps th
 the iPhone isn't around (`%LOCALAPPDATA%\Grim\device-status.json`). Spotlight also searches Grim on iPhone's Library
 (when "Let my PC browse Library" is on there): Enter downloads the file.
 
+## Discord Bot
+Your Discord music bot (`DiscordBot`) runs inside Grim, hidden. *Discord Bot › Choose folder…* takes the token and playlists from
+the folder it ran in before, or paste the token. The first time, Grim downloads what it needs (about 150 MB: its own Python, FFmpeg,
+yt-dlp) into `%LOCALAPPDATA%\Grim\DiscordMusic`; nothing is installed on the PC.
+- A waiting bot is one small process. YouTube's part loads when someone joins a voice channel, its helpers run below normal
+  priority, and updates (once a day) never run during a game.
+- It starts with Grim if it was on, and starts again by itself if it falls. The PC stays awake while music plays.
+- The token is encrypted for your Windows account. Run the bot in one place only.
+
 ## Tests
 
 ```
 node --test tests/worker.test.mjs      # the music bot on Cloudflare
 python -m unittest discover tests      # the music bot on the PC
+dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)
 python tests/test_ui.py                # clicks through every page (pip install playwright)
 ```
 

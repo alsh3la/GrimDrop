@@ -22,7 +22,7 @@ jobs:
           python-version: '3.13'
       - name: Install
         run: |
-          pip install --quiet yt-dlp websocket-client psutil playwright
+          pip install --quiet yt-dlp websocket-client psutil playwright -r DiscordBot/requirements.txt
           playwright install --with-deps chromium
       - name: Music bot on Cloudflare
         run: node --test tests/worker.test.mjs
@@ -31,7 +31,7 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx wrangler deploy --dry-run
-      - name: Music bot on the PC
+      - name: Music bots on the PC
         run: python -m unittest discover tests
       - name: Grim's page
         run: python tests/test_ui.py
@@ -53,3 +53,19 @@ jobs:
           python tests/protocol/make_vectors.py --check
       - name: Windows code
         run: dotnet run --project tests/protocol
+
+  # The Discord bot the way Grim runs it: one-click setup, on, off, quitting; then the bot's own tests with the Python it got.
+  discord:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Setup, on and off
+        run: dotnet run --project tests/discord
+      - name: The bot's own tests on Windows
+        shell: pwsh
+        run: |
+          $python = Get-ChildItem "$env:LOCALAPPDATA\Grim\DiscordMusic\python\cpython-3.13.*\python.exe" | Select-Object -First 1
+          & $python -X utf8 -m unittest tests.test_discordbot

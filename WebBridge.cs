@@ -58,6 +58,7 @@ public sealed class WebBridge : IDisposable
         _window.Shelf.Changed += PushSpotlight;
         _window.Speaker.Changed += PushSpeaker;
         _window.MusicBot.Changed += PushMusicBot;
+        _window.DiscordMusic.Changed += PushDiscordMusic;
         _window.Mic.Changed += PushMic;
         _window.Grab.Changed += PushGrab;
         _window.Awake.Changed += PushAwake;
@@ -138,6 +139,7 @@ public sealed class WebBridge : IDisposable
                     PushSpotlight();
                     PushSpeaker();
                     PushMusicBot();
+                    PushDiscordMusic();
                     PushMic();
                     PushGrab();
                     PushAwake();
@@ -213,6 +215,16 @@ public sealed class WebBridge : IDisposable
                 case "shelfOpen": _window.Shelf.Show(); break;
                 case "spkConnect": await _window.Speaker.ConnectAsync(Str(msg, "id")); break;
                 case "spkStop": _window.Speaker.Disconnect(); break;
+                case "dmShow": PushDiscordMusic(); break;
+                case "dmOn":
+                    if (msg?["on"]?.GetValue<bool>() ?? false) _window.DiscordMusic.Start(); else await _window.DiscordMusic.StopAsync();
+                    break;
+                case "dmAwake": _window.DiscordMusic.KeepAwake = msg?["on"]?.GetValue<bool>() ?? false; break;
+                case "dmToken": Post(new { type = "mbReply", text = _window.DiscordMusic.SetToken(Str(msg, "token")) }); break;
+                case "dmImport":
+                    if (await _window.PickAnyFolderAsync() is { } oldBot) Post(new { type = "mbReply", text = _window.DiscordMusic.Import(oldBot) });
+                    break;
+                case "dmForget": await _window.DiscordMusic.ForgetTokenAsync(); break;
                 case "mbWatch":
                     _window.MusicBot.Watching = msg?["on"]?.GetValue<bool>() ?? false;
                     if (_window.MusicBot.Watching)
@@ -604,6 +616,17 @@ public sealed class WebBridge : IDisposable
         });
     }
 
+    private void PushDiscordMusic()
+    {
+        if (!_ready) return;
+        var d = _window.DiscordMusic;
+        Post(new
+        {
+            type = "discordmusic", token = d.HasToken, on = d.IsOn, phase = d.Phase, detail = d.Detail, failed = d.Failed,
+            awake = d.KeepAwake, memory = d.Memory, state = d.State, log = d.LogLines.TakeLast(80),
+        });
+    }
+
     private void PushSpeaker()
     {
         if (!_ready) return;
@@ -795,6 +818,7 @@ public sealed class WebBridge : IDisposable
         _window.Shelf.Changed -= PushSpotlight;
         _window.Speaker.Changed -= PushSpeaker;
         _window.MusicBot.Changed -= PushMusicBot;
+        _window.DiscordMusic.Changed -= PushDiscordMusic;
         _window.Mic.Changed -= PushMic;
         _window.Grab.Changed -= PushGrab;
         _window.Awake.Changed -= PushAwake;

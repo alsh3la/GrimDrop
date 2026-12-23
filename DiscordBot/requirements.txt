@@ -1,0 +1,6 @@
+discord.py[voice]>=2.7,<3
+# 0.2 makes discord.py 2.7.1 play in silence. Remove once discord.py supports it (Rapptz/discord.py#10548).
+davey>=0.1.7,<0.2
+yt-dlp[default,deno]
+# FFmpeg, for a computer that doesn't have it
+imageio-ffmpeg
