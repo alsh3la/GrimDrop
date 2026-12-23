@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Awaitable, Callable
 from urllib.parse import parse_qs, urlparse
 
@@ -103,9 +104,29 @@ def is_list_link(url: str) -> bool:
     return ("list" in q and "v" not in q and not (parts.hostname or "").endswith("youtu.be")) or "/sets/" in parts.path
 
 
+@lru_cache(maxsize=None)
+def js_runtimes() -> dict:
+    """What yt-dlp solves YouTube's challenges with: Deno from requirements.txt, else Node 22+. Says once whether each runs."""
+    runtimes = {"deno": {}, "node": {}}
+    try:
+        import deno
+        runtimes["deno"] = {"path": deno.find_deno_bin()}
+    except (ImportError, OSError) as e:
+        log.warning("deno package: %s", e)
+    for name, options in runtimes.items():
+        try:
+            r = subprocess.run([options.get("path") or name, "--version"], capture_output=True, text=True, timeout=30,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            log.info("%s: exit %s %s", name, r.returncode, (r.stdout or r.stderr).strip()[:200])
+        except (OSError, subprocess.SubprocessError) as e:
+            log.warning("%s: %s", name, e)
+    return runtimes
+
+
 def _extract(target: str, fetch: bool = False, known: dict | None = None, **options) -> dict:
     yt_dlp = youtube()
-    opts = {"quiet": True, "no_warnings": True, "skip_download": not fetch, "logger": logging.getLogger("bot.ytdlp"), **options}
+    opts = {"quiet": True, "no_warnings": True, "skip_download": not fetch, "logger": logging.getLogger("bot.ytdlp"),
+            "js_runtimes": js_runtimes(), **options}
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.process_ie_result(ydl.sanitize_info(copy.deepcopy(known), True), download=fetch) if known else ydl.extract_info(target, download=fetch)
