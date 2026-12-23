@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
     public Updater Updater { get; }
     /// PS Music Bot: friends' start requests and tray start/stop (MusicBotLink.cs).
     public MusicBotLink MusicBot { get; }
+    public DiscordMusic DiscordMusic { get; }
     public Spotlight Spotlight { get; }
     public Shelf Shelf { get; }
     public PhoneSpeaker Speaker { get; }
@@ -119,7 +120,10 @@ public sealed partial class MainWindow : Window
         // A friend's request shows even with the window in front: clicking it starts the bot.
         MusicBot.Notice += (title, text, onClick) => _tray.Notify(title, text, onClick);
         // The music bot stops when Windows sleeps, so the PC stays awake while it's on (the screen may still turn off).
-        MusicBot.Changed += () => Awake.SetHold(MusicBot.KeepAwake && (MusicBot.Online || MusicBot.Running) ? "the music bot is on" : null);
+        MusicBot.Changed += HoldAwake;
+        DiscordMusic = new DiscordMusic(run => DispatcherQueue.TryEnqueue(() => run()), () => Session.Boost.ActiveGame is not null);
+        DiscordMusic.Notice += (title, text) => Notify(title, text, ShowWindow);
+        DiscordMusic.Changed += HoldAwake;
         _tray.MusicBotState = () => MusicBot.Configured ? MusicBot.Online || MusicBot.Running : null;
         _tray.MusicBotRequested += () => { if (MusicBot.Online || MusicBot.Running) MusicBot.Stop(); else MusicBot.Start(); };
         Shelf = new Shelf(this, DispatcherQueue);
@@ -139,6 +143,7 @@ public sealed partial class MainWindow : Window
         {
             Mic.Dispose();
             MusicBot.Dispose();
+            DiscordMusic.Dispose();
             Awake.Dispose();
             Grab.Dispose();
             _tray.Dispose();
@@ -255,6 +260,12 @@ public sealed partial class MainWindow : Window
         Process.Start(new ProcessStartInfo(exe, $"--after-update {Environment.ProcessId}") { UseShellExecute = false });
         Quit();
     }
+
+    /// The bots need the PC awake: the PlayStation one while it's on, the Discord one while music plays (or always, if chosen).
+    private void HoldAwake() => Awake.SetHold(
+        MusicBot.KeepAwake && (MusicBot.Online || MusicBot.Running) ? "the music bot is on"
+        : DiscordMusic.Playing ? "music plays in Discord"
+        : DiscordMusic is { KeepAwake: true, IsOn: true } ? "the Discord bot is on" : null);
 
     private void Quit()
     {

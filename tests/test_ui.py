@@ -11,7 +11,7 @@ import threading
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "clipboard", "boost", "maint", "git", "music", "settings"]
+PAGES = ["home", "send", "clipboard", "boost", "maint", "git", "music", "discord", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -97,6 +97,24 @@ with sync_playwright() as p:
     page.keyboard.press("Control+1"); page.click("#sb-awake")
     assert page.is_visible("#mb-awake")
     page.click("#sb-mic"); expect("micToggle", "mic")
+
+    # Discord bot
+    page.keyboard.press("Control+8")
+    assert page.inner_text("#dm-title") == "Desert Lights" and not page.is_visible("#dm-setup")
+    page.click("#dm-on"); expect("dmOn {on: false}", "turn off")
+    page.click("label:has(#dm-awake)"); expect("dmAwake {on: true}", "keep awake")
+    page.evaluate("() => onMessage({ ...dm, on: true, phase: 'setup', state: null, detail: 'Getting ready' })")
+    assert page.inner_text("#dm-status") == "Setting up…" and page.is_hidden("#nav-discord")
+    page.evaluate("() => onMessage({ ...dm, on: false, phase: 'off', failed: true, detail: 'Discord refused the token.' })")
+    assert "refused" in page.inner_text("#dm-sub")
+    page.click("#dm-on"); expect("dmOn {on: true}", "turn on")
+    page.click("#dm-forget"); page.click("#ask-yes"); expect("dmForget", "remove the token")
+    page.evaluate("() => onMessage({ ...dm, token: false, failed: false })")
+    page.click("#dm-import"); expect("dmImport", "import")
+    page.fill("#dm-token", "secret"); page.click("#dm-save"); expect("dmToken", "token")
+    assert "secret" not in "".join(sent) and page.input_value("#dm-token") == "", "the token must not stay on the page"
+    if shots:
+        page.screenshot(path=os.path.join(shots, "discord-setup.png"))
 
     # search, menus, pairing
     page.keyboard.press("Control+k"); page.keyboard.type("maint"); page.keyboard.press("Enter")

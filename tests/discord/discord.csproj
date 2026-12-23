@@ -1,0 +1,17 @@
+<!-- Runs the app's own DiscordMusic.cs on Windows: the real one-click setup, then the bot itself.
+     From this folder: dotnet run -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Drop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\DiscordMusic.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
+    <Content Include="..\..\DiscordBot\*.py;..\..\DiscordBot\requirements.txt" LinkBase="DiscordBot" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.*" />
+  </ItemGroup>
+</Project>

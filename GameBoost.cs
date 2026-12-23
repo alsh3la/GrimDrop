@@ -44,6 +44,7 @@ public sealed partial class GameBoost
     private readonly string _closedFile;
     private readonly Dictionary<string, string?> _icons = new();
     private static readonly string Windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).ToLowerInvariant() + "\\";
+    private static readonly string OwnFolder = DiscordMusic.Folder.ToLowerInvariant();
     private static readonly string Self = Environment.ProcessPath?.ToLowerInvariant() ?? "";
 
     public GameBoost(DispatcherQueue ui)
@@ -205,6 +206,7 @@ public sealed partial class GameBoost
         var vendor = company?.ToLowerInvariant() ?? "";
 
         if (path == Self || exe == "msedgewebview2") return (BoostKind.Kept, "Grim / shared component", null);
+        if (path.StartsWith(OwnFolder)) return (BoostKind.Kept, "Grim / Discord music bot", null);
         if (path.StartsWith(Windir)) return (BoostKind.Kept, "Windows", null);
         if (Security.Contains(exe) || SecurityVendors.Any(vendor.Contains)) return (BoostKind.Kept, "Security", null);
         if (AntiCheat.Contains(exe)) return (BoostKind.Kept, "Anti-cheat", null);

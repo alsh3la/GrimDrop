@@ -33,6 +33,7 @@ function onMessage(msg) {
   else if (msg.type === "spot") renderSpot(msg);
   else if (msg.type === "speaker") renderSpeaker(msg);
   else if (msg.type === "musicbot") renderMusicBot(msg);
+  else if (msg.type === "discordmusic") renderDiscordMusic(msg);
   else if (msg.type === "mbReply") { if (msg.text) mbToast(msg.text); }
   else if (msg.type === "go") goTo(msg.page);
   else if (msg.type === "remoteFiles") renderRemoteFiles(msg);

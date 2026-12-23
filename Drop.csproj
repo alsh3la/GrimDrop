@@ -35,6 +35,8 @@
     <!-- Web UI (WebView2), served from https://drop.app/ -->
     <Content Include="Web\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Scripts Grim runs as administrator (after Windows asks), kept as plain files so they can be read -->
+    <!-- The Discord music bot, run hidden by DiscordMusic.cs -->
+    <Content Include="DiscordBot\*.py;DiscordBot\requirements.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Scripts\*.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -46,6 +46,10 @@
           <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
           <span>Music Bot</span><i class="nav-dot hidden" id="nav-bot" title="The bot is on"></i>
         </button>
+        <button class="nav-item" data-page="discord">
+          <svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4.5" height="7" rx="2"/><rect x="16.5" y="13" width="4.5" height="7" rx="2"/></svg>
+          <span>Discord Bot</span><i class="nav-dot hidden" id="nav-discord" title="The bot is on"></i>
+        </button>
         <button class="nav-item" data-page="settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
           <span>Settings</span>
@@ -869,6 +873,60 @@
         </div>
       </section>
 
+      <!-- Discord music bot (DiscordMusic.cs) -->
+      <section class="page narrow hidden" id="page-discord">
+        <header class="page-head">
+          <h1>Discord Bot</h1>
+          <p>Your music bot runs inside Grim, with no window. It turns off when Grim or the PC does.</p>
+        </header>
+
+        <div class="card player hidden" id="dm-main">
+          <div class="player-top">
+            <div class="player-info">
+              <div class="player-status"><span class="dot" id="dm-dot"></span><span id="dm-status">Off</span></div>
+              <div class="player-title" id="dm-title">Nothing playing</div>
+              <div class="player-by" id="dm-sub"></div>
+            </div>
+            <button class="btn primary" id="dm-on">Turn on</button>
+          </div>
+        </div>
+
+        <div id="dm-setup">
+          <div class="card">
+            <div class="row">
+              <div>
+                <div class="row-title">Bring the bot you already have</div>
+                <div class="row-sub">Choose its GrimMusic folder. Grim takes the token and the playlists from it.</div>
+              </div>
+              <button class="btn small primary" id="dm-import">Choose folder…</button>
+            </div>
+            <div class="row">
+              <div><div class="row-title">Or paste its token</div><div class="row-sub">It stays on this PC, encrypted. Never send it to anyone.</div></div>
+              <div class="btn-row">
+                <input class="search" type="password" id="dm-token" placeholder="Bot token" autocomplete="off" spellcheck="false" aria-label="Bot token">
+                <button class="btn small" id="dm-save">Save</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="dm-more">
+          <div class="section-label">Options</div>
+          <div class="card">
+            <label class="row switch-row">
+              <div><div class="row-title">Keep the PC awake while the bot is on</div><div class="row-sub">So friends can use it while you're away. Off: the PC only stays awake while music plays.</div></div>
+              <input type="checkbox" class="switch" id="dm-awake">
+            </label>
+            <div class="row">
+              <div><div class="row-title">Bot token</div><div class="row-sub">Run the bot in one place only: close its old window, and stop any copy on a hosting site.</div></div>
+              <button class="btn small danger" id="dm-forget">Remove</button>
+            </div>
+          </div>
+          <div class="section-label">Log</div>
+          <div class="card"><pre class="mono log" id="dm-log" dir="auto"></pre></div>
+        </div>
+      </section>
+
       <!-- Settings -->
       <section class="page narrow hidden" id="page-settings">
         <header class="page-head">
@@ -1305,6 +1363,7 @@
   <script src="js/welcome.js"></script>
   <script src="js/home.js"></script>
   <script src="js/musicbot.js"></script>
+  <script src="js/discordmusic.js"></script>
   <script src="js/files.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/boost.js"></script>
