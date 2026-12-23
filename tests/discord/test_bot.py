@@ -1,4 +1,4 @@
-"""python -m unittest discover tests      (no Discord account or internet needed)"""
+"""python tests/discord/test_bot.py      (no Discord account or internet needed)"""
 import asyncio
 import glob
 import http.server
@@ -14,7 +14,7 @@ import types
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "DiscordBot"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "DiscordBot"))
 
 import bot as app  # noqa: E402
 import music  # noqa: E402

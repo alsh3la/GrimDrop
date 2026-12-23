@@ -32,7 +32,9 @@ jobs:
           npm install --no-audit --no-fund
           npx wrangler deploy --dry-run
       - name: Music bots on the PC
-        run: python -m unittest discover tests
+        run: |
+          python -m unittest discover tests
+          python tests/discord/test_bot.py
       - name: Grim's page
         run: python tests/test_ui.py
 
@@ -68,4 +70,4 @@ jobs:
         shell: pwsh
         run: |
           $python = Get-ChildItem "$env:LOCALAPPDATA\Grim\DiscordMusic\python\cpython-3.13.*\python.exe" | Select-Object -First 1
-          & $python -X utf8 -m unittest tests.test_discordbot
+          & $python -X utf8 tests/discord/test_bot.py
