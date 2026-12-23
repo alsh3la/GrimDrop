@@ -168,6 +168,26 @@ class Playing(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(UserError):
             self.p.jump(songs[30])                                         # already played
 
+    async def test_the_room_panel_jumps_too(self):
+        bot = app.MusicBot(Store(":memory:"))
+        bot.players[G] = self.p
+        self.assertFalse(any(getattr(c, "custom_id", "") == "panel:jump" for c in app.PanelView(bot, G).children))
+        songs = [Track(str(n), "u") for n in range(30)]
+        self.p.add(songs); await self.settle()
+        menu = next(c for c in app.PanelView(bot, G).children if getattr(c, "custom_id", "") == "panel:jump")
+        self.assertEqual(len(menu.options), 25)
+        self.assertTrue(any(getattr(c, "custom_id", "") == "panel:jump" for c in app.PanelView(bot, None).children))
+
+    async def test_a_playlist_comes_with_its_queue(self):
+        bot = app.MusicBot(Store(":memory:"))
+        self.p.add([Track(str(n), "u") for n in range(5)]); await self.settle()
+        bot.players[G] = self.p
+        i = types.SimpleNamespace(client=bot, guild_id=G, response=types.SimpleNamespace(is_done=lambda: False, send_message=mock.AsyncMock()))
+        await app.answer(i, app.Said.of("➕ أضفت 5 أغنية", True))
+        self.assertIsInstance(i.response.send_message.call_args.kwargs["view"], app.QueueView)
+        await app.answer(i, "▶️ وحدة")
+        self.assertNotIn("view", i.response.send_message.call_args.kwargs)
+
     async def test_queue_pages_and_search(self):
         bot = app.MusicBot(Store(":memory:"))
         self.p.add([Track(f"song {n}" + (" remix" if n == 33 else ""), "u") for n in range(60)])
@@ -443,8 +463,13 @@ class Slow(unittest.TestCase):
         cls.dir.cleanup()
 
     def folders(self):
-        time.sleep(0.6)
-        return glob.glob(os.path.join(tempfile.gettempdir(), "grim-music-*"))
+        """Left behind after a while: Windows lets go of a file only when FFmpeg has closed it."""
+        for _ in range(50):
+            time.sleep(0.2)
+            left = glob.glob(os.path.join(tempfile.gettempdir(), "grim-music-*"))
+            if not left:
+                break
+        return left
 
     def test_plays_while_it_comes(self):
         whole = len(self.data) / 20_000 * 0.2
