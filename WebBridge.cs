@@ -52,6 +52,7 @@ public sealed class WebBridge : IDisposable
         _boost = session.Boost;
         _boost.Changed += PushBoost;
         _window.Maintenance.Changed += PushMaintenance;
+        _window.NetBlock.Changed += PushNetBlock;
         _window.Git.Changed += PushGit;
         _window.Updater.Changed += PushUpdate;
         _window.Spotlight.Changed += PushSpotlight;
@@ -134,6 +135,7 @@ public sealed class WebBridge : IDisposable
                     PushState();
                     PushBoost();
                     PushMaintenance();
+                    PushNetBlock();
                     PushGit();
                     PushUpdate();
                     PushSpotlight();
@@ -326,6 +328,14 @@ public sealed class WebBridge : IDisposable
                 case "mtAuto": _window.Maintenance.SetAutoDays(msg?["days"]?.GetValue<int>() ?? 0); break;
                 case "mtRestorePoint": await _window.Maintenance.CreateRestorePointAsync(); break;
                 case "mtTool": Maintenance.OpenTool(Str(msg, "name")); break;
+                case "nbShow": PushNetBlock(); break;
+                case "nbProgram":
+                    if (await _window.PickProgramAsync() is { } program) await _window.NetBlock.BlockAsync(program);
+                    break;
+                case "nbFolder":
+                    if (await _window.PickAnyFolderAsync() is { } programs) await _window.NetBlock.BlockAsync(programs);
+                    break;
+                case "nbAllow": await _window.NetBlock.AllowAsync(Str(msg, "path")); break;
                 case "lfScan": await _window.Maintenance.ScanLeftoversAsync(); break;
                 case "lfRecycle":
                     var lfPaths = msg?["paths"]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? [];
@@ -724,6 +734,17 @@ public sealed class WebBridge : IDisposable
         });
     }
 
+    private void PushNetBlock()
+    {
+        if (!_ready) return;
+        var n = _window.NetBlock;
+        Post(new
+        {
+            type = "netblock", busy = n.Busy, result = n.Result, failed = n.Failed, firewallOff = NetBlock.FirewallOff(),
+            items = NetBlock.List().Select(b => new { path = b.Path, name = b.Name, programs = b.Programs, folder = b.Folder, grim = b.Grim }),
+        });
+    }
+
     private void PushMaintenance()
     {
         if (!_ready) return;
@@ -813,6 +834,7 @@ public sealed class WebBridge : IDisposable
         _statsTimer.Stop();
         _boost.Changed -= PushBoost;
         _window.Maintenance.Changed -= PushMaintenance;
+        _window.NetBlock.Changed -= PushNetBlock;
         _window.Git.Changed -= PushGit;
         _window.Updater.Changed -= PushUpdate;
         _window.Spotlight.Changed -= PushSpotlight;

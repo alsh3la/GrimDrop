@@ -123,6 +123,12 @@ with sync_playwright() as p:
     # search, menus, pairing
     page.keyboard.press("Control+k"); page.keyboard.type("maint"); page.keyboard.press("Enter")
     assert page.is_visible("#page-maint")
+    page.click("#nb-program"); expect("nbProgram", "block a program")
+    page.click("#nb-folder"); expect("nbFolder", "block a folder")
+    page.click("#nb-list [data-allow] >> nth=0"); expect("nbAllow", "allow a program")
+    assert page.locator("#nb-list .app-tag").count() == 1, "a block that isn't Grim's says so"
+    page.evaluate("() => onMessage({ ...nb, items: [], busy: 'Blocking…', firewallOff: true })")
+    assert page.is_disabled("#nb-program") and page.is_visible("#nb-off") and "Nothing" in page.inner_text("#nb-list")
     page.click("#account")
     box = page.locator("#device-menu").bounding_box()
     assert box["y"] >= 0 and box["y"] + box["height"] <= 800, "account menu is off the window"

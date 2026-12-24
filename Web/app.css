@@ -353,6 +353,8 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .transfer, .app-row, .game-row, .mt-row, .lf-row, .repo, .rf-row, .clip-row, .grab-row, .q-row { display: flex; align-items: center; gap: 12px; padding: 10px var(--pad); }
 .transfer + .transfer, .app-row + .app-row, .game-row + .game-row, .mt-row + .mt-row, .lf-row + .lf-row, .repo + .repo, .rf-row + .rf-row, .clip-row + .clip-row, .grab-row + .grab-row, .q-row + .q-row { border-top: 1px solid var(--line); }
 .app-row, .mt-row, .lf-row, .rf-row.folder { cursor: pointer; }
+.nb-row { cursor: default; }
+.nb-row .app-sub { overflow-wrap: anywhere; }
 .app-row:hover, .mt-row:hover, .lf-row:hover, .rf-row.folder:hover { background: var(--hover); }
 .app-row.kept { cursor: default; } .app-row.kept:hover { background: none; }
 .t-body, .app-body, .clip-body, .repo-body, .rf-body { flex: 1; min-width: 0; }
