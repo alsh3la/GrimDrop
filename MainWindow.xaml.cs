@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
 
     public DropSession Session { get; }
     public Maintenance Maintenance { get; }
+    public NetBlock NetBlock { get; }
     public GitDashboard Git { get; }
     public Updater Updater { get; }
     /// PS Music Bot: friends' start requests and tray start/stop (MusicBotLink.cs).
@@ -110,6 +111,7 @@ public sealed partial class MainWindow : Window
 
         Session.Boost.Notice += (title, text) => Notify(title, text, ShowWindow);
         Session.Mic.Notice += (title, text) => DispatcherQueue.TryEnqueue(() => Notify(title, text, ShowWindow));
+        NetBlock = new NetBlock(run => { if (DispatcherQueue.HasThreadAccess) run(); else DispatcherQueue.TryEnqueue(() => run()); });
         Maintenance = new Maintenance(DispatcherQueue, () => Session.Boost.ActiveGame is not null);
         Maintenance.Notice += (title, text) => Notify(title, text, ShowWindow);
         Git = new GitDashboard(DispatcherQueue);
@@ -344,6 +346,15 @@ public sealed partial class MainWindow : Window
         if (file is null) return false;
         Profile.SetCustomPicture(file.Path);
         return true;
+    }
+
+    /// A program (.exe) chosen by the user, or null.
+    public async Task<string?> PickProgramAsync()
+    {
+        var picker = new FileOpenPicker();
+        picker.FileTypeFilter.Add(".exe");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return (await picker.PickSingleFileAsync())?.Path;
     }
 
     /// A folder chosen by the user, or null.

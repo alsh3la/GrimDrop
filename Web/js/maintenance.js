@@ -107,6 +107,30 @@ $("mt-clean").onclick = async () => {
 $("mt-rp").onclick = () => send("mtRestorePoint");
 $("mt-auto").addEventListener("change", (e) => send("mtAuto", { days: Number(e.target.value) }));
 document.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = () => send("mtTool", { name: b.dataset.tool })));
+// Programs kept off the internet (NetBlock.cs)
+let nb = null;
+function renderNetBlock(m) {
+  nb = m;
+  $("nb-off").classList.toggle("hidden", !m.firewallOff);
+  $("nb-program").disabled = $("nb-folder").disabled = !!m.busy;
+  $("nb-list").innerHTML = (m.items || []).map((b) => `<div class="lf-row nb-row" title="${esc(b.path)}">
+      <span class="app-body">
+        <div class="app-name">${esc(b.name)}${b.grim ? "" : '<span class="app-tag" title="Blocked by another program or script. You can allow it here too.">Not by Grim</span>'}</div>
+        <div class="app-sub">${b.folder ? `${b.programs} program${b.programs === 1 ? "" : "s"} · ` : ""}${esc(b.path)}</div>
+      </span>
+      <button class="btn small" data-allow="${esc(b.path)}" aria-label="Allow ${esc(b.name)}"${m.busy ? " disabled" : ""}>Allow</button>
+    </div>`).join("") || '<div class="row row-sub">Nothing is blocked.</div>';
+  $("nb-status").classList.toggle("hidden", !m.busy && !m.result);
+  $("nb-status-text").textContent = m.busy || m.result || "";
+}
+$("nb-program").onclick = () => send("nbProgram");
+$("nb-folder").onclick = () => send("nbFolder");
+$("nb-list").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-allow]");
+  if (b) send("nbAllow", { path: b.dataset.allow });
+});
+
 document.querySelector('[data-page="maint"]').addEventListener("click", () => {
+  send("nbShow");
   if (Date.now() - mtScanClick > 30000 && !maint?.busy) { mtScanClick = Date.now(); send("mtScan"); }
 });

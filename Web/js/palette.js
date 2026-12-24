@@ -24,6 +24,7 @@ function commands() {
   add("Actions", "Game Boost now", () => send("gbBoostNow"));
   if (boost?.closed?.length) add("Actions", "Reopen closed apps", () => send("gbReopen"));
   add("Actions", "Scan for junk files", () => { goTo("maint"); send("mtScan"); });
+  add("Actions", "Block a program from the internet…", () => { goTo("maint"); send("nbProgram"); });
   add("Actions", "Create a restore point", () => send("mtRestorePoint"));
   add("Actions", "Fetch all repositories", () => { goTo("git"); send("gitFetchAll"); });
   add("Actions", "Pull all repositories", () => { goTo("git"); send("gitPullAll"); });

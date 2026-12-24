@@ -29,6 +29,7 @@ function onMessage(msg) {
   else if (msg.type === "thumb") { thumbs.set(msg.id, msg.src); if (state) { renderTransfers(state.transfers || []); renderHome(state); } }
   else if (msg.type === "stats") renderStats(msg.stats || {});
   else if (msg.type === "maint") renderMaint(msg);
+  else if (msg.type === "netblock") renderNetBlock(msg);
   else if (msg.type === "update") renderUpdate(msg);
   else if (msg.type === "spot") renderSpot(msg);
   else if (msg.type === "speaker") renderSpeaker(msg);

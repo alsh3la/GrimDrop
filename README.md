@@ -103,6 +103,12 @@ start minimized). Store/Windows apps aren't reopened: Windows starts them itself
 - **Games**: found automatically or added from running apps. *Use ticked apps* saves the ticked apps as that game's list.
 - **boost** `{id, name: boost|reopen}` → `done{id, text}`: the same from a paired device (Grim › PC), only with Power control on.
 
+## Internet access
+Maintenance › **Block a program…** keeps a program off the internet with Windows Firewall's own rules, in and out, so it holds when
+Grim is closed. **Block a folder…** does it for every .exe in a folder, e.g. a game with its launcher. Programs that another tool or
+script blocked completely are listed too, and **Allow** removes the block. Windows' own programs can't be blocked. Needs permission
+from Windows each time; the script that runs is `Scripts\BlockInternet.ps1`.
+
 ## Maintenance
 Sidebar › **Maintenance** scans and cleans, with the size of each item:
 - **Temporary files**: `%TEMP%` and `C:\Windows\Temp` (where allowed); files from the last 24 h stay.
@@ -239,6 +245,7 @@ yt-dlp) into `%LOCALAPPDATA%\Grim\DiscordMusic`; nothing is installed on the PC.
 node --test tests/worker.test.mjs      # the music bot on Cloudflare
 python -m unittest discover tests      # the music bot on the PC
 dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)
+dotnet run --project tests/netblock    # blocking a program's internet (Windows, as administrator)
 python tests/test_ui.py                # clicks through every page (pip install playwright)
 ```
 

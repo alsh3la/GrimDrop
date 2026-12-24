@@ -548,6 +548,20 @@
           </div>
         </div>
 
+        <div class="section-row">
+          <div class="section-label">Internet access</div>
+          <div class="btn-row">
+            <button class="btn small" id="nb-folder">Block a folder…</button>
+            <button class="btn small primary" id="nb-program">Block a program…</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row-sub lf-intro">Blocked programs can't use the internet or your home network, even when Grim is closed. Windows asks for permission.</div>
+          <div class="mt-blocked lf-intro hidden" id="nb-off">Windows Firewall is off, so blocks don't work until you turn it on.</div>
+          <div class="list" id="nb-list"></div>
+        </div>
+        <div id="nb-status" class="boost-result hidden" role="status"><span id="nb-status-text"></span></div>
+
         <div class="section-label">Automatic cleaning</div>
         <div class="card">
           <div class="row">
