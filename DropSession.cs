@@ -13,6 +13,7 @@ using Windows.Devices.Enumeration;
 using Windows.Networking;
 using Windows.Networking.ServiceDiscovery.Dnssd;
 using Windows.Networking.Sockets;
+using SocketError = System.Net.Sockets.SocketError;
 
 namespace Drop;
 
