@@ -13,6 +13,7 @@ using Windows.Devices.Enumeration;
 using Windows.Networking;
 using Windows.Networking.ServiceDiscovery.Dnssd;
 using Windows.Networking.Sockets;
+using SocketError = System.Net.Sockets.SocketError;
 
 namespace Drop;
 
@@ -30,7 +31,8 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     private readonly Dictionary<string, DeviceInformation> _services = new();
     private readonly Dictionary<string, DropLink> _links = new();
     private readonly Dictionary<string, Task> _sendQueues = new();
-    private readonly HashSet<string> _autoInvited = new();
+    /// The address each device was last dialed at by itself; a new address (Grim reopened there) dials again.
+    private readonly Dictionary<string, IPEndPoint> _autoInvited = new();
     private readonly Dictionary<string, string> _paired;           // fingerprint → device name
     private readonly string _pairedFile;
     private readonly ECDiffieHellman _identity;
@@ -330,7 +332,10 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         {
             var peer = Peer(name);
             peer.IsNearby = true;
-            if (Wire.Precedes(DeviceName, name) && _autoInvited.Add(name)) Invite(peer);
+            if (!Wire.Precedes(DeviceName, name)) continue;
+            if (_autoInvited.TryGetValue(name, out var dialed) && dialed.Equals(found[name])) continue;
+            _autoInvited[name] = found[name];
+            Invite(peer, automatic: true);
         }
     }
 
@@ -352,9 +357,36 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
     // MARK: Connecting
 
-    public void Invite(DropPeer peer) => _ = InviteAsync(peer);
+    /// automatic: nobody pressed Connect, so an unreachable device is only logged.
+    public void Invite(DropPeer peer, bool automatic = false) => _ = InviteAsync(peer, automatic);
 
-    private async Task InviteAsync(DropPeer peer)
+    private const int DialAttempts = 4;
+
+    /// Grim on the iPhone listens on a new port each time it opens, and Windows can keep the old one for a few
+    /// seconds, which then refuses the connection. So a refused dial waits and tries the latest address again.
+    private async Task<TcpClient?> DialAsync(DropPeer peer, IPEndPoint endpoint, CancellationToken token)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var client = new TcpClient(endpoint.AddressFamily) { NoDelay = true };
+            try
+            {
+                await client.ConnectAsync(endpoint, token);
+                return client;
+            }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionRefused && attempt < DialAttempts)
+            {
+                client.Dispose();
+            }
+            catch { client.Dispose(); throw; }
+
+            await Task.Delay(1500, token);
+            if (_links.ContainsKey(peer.Name)) return null;           // it connected to this PC meanwhile
+            if (_endpoints.TryGetValue(peer.Name, out var latest)) endpoint = latest;
+        }
+    }
+
+    private async Task InviteAsync(DropPeer peer, bool automatic)
     {
         if (peer.IsConnected || peer.IsConnecting || !_endpoints.TryGetValue(peer.Name, out var endpoint)) return;
         peer.IsConnecting = true;
@@ -362,10 +394,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         try
         {
-            var client = new TcpClient(endpoint.AddressFamily) { NoDelay = true };
-            try { await client.ConnectAsync(endpoint, timeout.Token); }
-            catch { client.Dispose(); throw; }
-
+            if (await DialAsync(peer, endpoint, timeout.Token) is not { } client) return;
             link = DropLink.FromTcp(client);
             var connection = link;
             using (timeout.Token.Register(connection.Dispose))
@@ -378,7 +407,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         catch (Exception ex)
         {
             link?.Dispose();
-            Report(ex, peer.Name);
+            Report(ex, peer.Name, automatic);
         }
         finally
         {
@@ -424,7 +453,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         if (answer == InviteAnswer.AlwaysAllow) Pair(handshake.Fingerprint, handshake.PeerName);
     }
 
-    private void Report(Exception ex, string? dialedPeer)
+    private void Report(Exception ex, string? dialedPeer, bool automatic = false)
     {
         switch (ex)
         {
@@ -432,6 +461,16 @@ public sealed partial class DropSession : ObservableObject, IDisposable
                 LastError = ex.Message;
                 break;
             case OperationCanceledException:
+                break;
+            case SocketException when dialedPeer is not null && automatic:
+                Log.Warn("connect", $"{dialedPeer} is nearby but can't be reached: {ex.Message}");
+                break;
+            case SocketException { SocketErrorCode: SocketError.ConnectionRefused } when dialedPeer is not null:
+                LastError = $"Grim isn't open on {dialedPeer}. Open it there, keep the screen on, and try again.";
+                break;
+            case SocketException { SocketErrorCode: SocketError.TimedOut or SocketError.HostUnreachable or SocketError.NetworkUnreachable }
+                when dialedPeer is not null:
+                LastError = $"Can't reach {dialedPeer}. Check that both are on the same Wi-Fi and Grim is open there.";
                 break;
             default:
                 if (dialedPeer is not null) LastError = $"Couldn't connect to {dialedPeer}: {ex.Message}";
