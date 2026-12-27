@@ -119,7 +119,7 @@ public sealed partial class DropSession
     private async Task ReconnectAsync(string name)
     {
         await Task.Delay(1000);
-        if (!_links.ContainsKey(name) && _endpoints.ContainsKey(name)) Invite(Peer(name));
+        if (!_links.ContainsKey(name) && _endpoints.ContainsKey(name)) Invite(Peer(name), automatic: true);
     }
 
     private static async Task LoadThumbnailAsync(DropTransfer transfer, string path)
