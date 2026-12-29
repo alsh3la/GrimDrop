@@ -160,7 +160,8 @@ public sealed class FileMarks(Func<string, string?> keyOf, Func<string, string, 
 /// Windows' number for a file on its drive.
 public static class FileKeys
 {
-    [StructLayout(LayoutKind.Sequential)] private struct Info { public uint Attributes; public long Created, Used, Written; public uint Volume, SizeHigh, SizeLow, Links, High, Low; }
+    // Windows packs these to 4 bytes: with .NET's usual 8 every field after the first would be read from the wrong place.
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] private struct Info { public uint Attributes; public long Created, Used, Written; public uint Volume, SizeHigh, SizeLow, Links, High, Low; }
     [StructLayout(LayoutKind.Sequential)] private struct Descriptor { public uint Size; public uint Type; public long Id, Unused; }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint how, uint flags, IntPtr template);
