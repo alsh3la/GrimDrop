@@ -226,7 +226,10 @@ class Playing(unittest.IsolatedAsyncioTestCase):
 
     async def test_gives_up_after_five(self):
         self.p.add([Track(f"bad{i}", "u") for i in range(9)])
-        await self.settle()
+        for _ in range(100):                                            # each song fails on another thread: slow on a busy machine
+            await self.settle()
+            if not self.voice.connected:
+                break
         self.assertEqual(len(self.problems), 6)
         self.assertFalse(self.voice.connected)
         self.assertEqual(self.p.queue, [])

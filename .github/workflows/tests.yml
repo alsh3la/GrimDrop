@@ -59,6 +59,8 @@ jobs:
         run: dotnet run --project tests/countdowns
       - name: Fetching the music bot's files
         run: dotnet run --project tests/botfiles
+      - name: Backing up and restoring the setup
+        run: dotnet run --project tests/backup
 
   # The Discord bot the way Grim runs it: one-click setup, on, off, quitting; then the bot's own tests with the Python it got.
   discord:

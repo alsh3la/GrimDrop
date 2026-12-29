@@ -143,6 +143,8 @@ public sealed class WebBridge : IDisposable
             switch (cmd)
             {
                 case "ready":
+                    // After a restore the page remembers its part first and loads again, so nothing shows the old setup.
+                    if (SetupBackup.TakePage(AppPaths.Data) is { } page) { Post(new { type = "restored", page }); break; }
                     _ready = true;
                     PushState();
                     PushBoost();
@@ -192,6 +194,37 @@ public sealed class WebBridge : IDisposable
                         await PushStatsAsync();
                     }
                     else _statsTimer.Stop();
+                    break;
+                case "bkSave":
+                    if (await _window.PickBackupTargetAsync() is { } target)
+                    {
+                        SetupBackup.Write(target, MakeBackup(msg).ToJsonString());
+                        Log.Info("backup", "Setup backed up");
+                        Post(new { type = "mbReply", text = $"Your setup is saved in {Path.GetFileName(target)}." });
+                    }
+                    break;
+                case "bkPick":
+                    if (await _window.PickBackupAsync() is not { } source) break;
+                    try { _restore = SetupBackup.Read(source); }
+                    catch (InvalidDataException ex) { Post(new { type = "mbReply", text = $"⚠ {ex.Message}" }); break; }
+                    Post(new
+                    {
+                        type = "backupPicked",
+                        pc = SetupBackup.Text(_restore, "pc"),
+                        made = DateTimeOffset.TryParse(SetupBackup.Text(_restore, "made"), out var made) ? made.LocalDateTime.ToString("f") : null,
+                    });
+                    break;
+                case "bkRestore":
+                    if (_restore is not { } restore) break;
+                    if (_session.Transfers.Any(t => t.IsActive))
+                    {
+                        Post(new { type = "mbReply", text = "⚠ Files are being sent. Restore when they're done, because Grim restarts." });
+                        break;
+                    }
+                    SetupBackup.Write(AppPaths.File("before-restore" + SetupBackup.Extension), MakeBackup(msg).ToJsonString());
+                    SetupBackup.Stage(restore, AppPaths.Data);
+                    if (SetupBackup.Flag(restore, "startWithWindows") is { } withWindows && withWindows != _window.StartWithWindows) _window.StartWithWindows = withWindows;
+                    _window.RestartInto(Environment.ProcessPath!);
                     break;
                 case "profilePick": if (await _window.PickProfilePictureAsync()) await PushProfileAsync(); break;
                 case "profileReset": Profile.ClearCustomPicture(); await PushProfileAsync(); break;
@@ -480,6 +513,13 @@ public sealed class WebBridge : IDisposable
         }
         catch (Exception ex) { _session.LastError = ex.Message; }
     }
+
+    /// The backup picked in Settings › Backup, until it's confirmed.
+    private JsonObject? _restore;
+
+    private JsonObject MakeBackup(JsonNode? msg) =>
+        SetupBackup.Make(AppPaths.Data, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), _session.DeviceName,
+                         _window.StartWithWindows, msg?["page"] as JsonObject);
 
     private static string Str(JsonNode? msg, string key) => msg?[key]?.GetValue<string>() ?? "";
 

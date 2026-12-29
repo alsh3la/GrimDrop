@@ -49,6 +49,8 @@ function commands() {
     (mb.state?.lists || []).forEach((l) => add("Music Bot", `Queue the playlist “${l.name}”`, () => send("mbCmd", { text: "load " + l.name }), `${l.count} songs`));
   }
   if (dm?.token) add("Actions", dm.on ? "Turn the Discord bot off" : "Turn the Discord bot on", () => send("dmOn", { on: !dm.on }));
+  add("Actions", "Back up my setup…", backUp);
+  add("Actions", "Restore a setup…", () => send("bkPick"));
   add("Actions", "Check for updates", () => send("upCheck"));
   add("Actions", "Copy diagnostics", () => send("copyDiagnostics"));
   add("Actions", "Open logs", () => send("openLogs"));
