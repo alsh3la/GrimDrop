@@ -230,10 +230,15 @@ try:
         if shots:
             page.screenshot(path=str(shots / "storage.png"))
         page.evaluate("() => flCloseView()")
+        pictures = "fl.totals.find((t) => t.view === 'picture').count"
+        there = "fl.places.find((p) => p.id === 'pictures').on"
+        before = page.evaluate(f"() => {pictures}")
+        in_folder = sum(f.suffix.lower() in (".png", ".jpg") for f in (home / "Pictures").rglob("*") if f.is_file())
+        assert in_folder > 0
         page.evaluate("() => send('flPlace', { id: 'pictures', on: false })")
-        wait("a folder that is turned off", "() => fl.totals.find((t) => t.view === 'picture').count === 0 && fl.totals.find((t) => t.view === 'document').count >= 1")
+        wait("a folder that is turned off", f"() => !{there} && {pictures} === {before - in_folder}")       # others were pasted into Documents
         page.evaluate("() => send('flPlace', { id: 'pictures', on: true })")
-        wait("and on again", "() => fl.totals.find((t) => t.view === 'picture').count >= 2")
+        wait("and on again", f"() => {there} && {pictures} === {before}")
         assert not errors, errors
 finally:
     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, POLICY, 0, winreg.KEY_SET_VALUE) as key:
