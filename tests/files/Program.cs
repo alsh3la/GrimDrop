@@ -224,7 +224,7 @@ using (var folder = new FolderView(ids))
     var looks = Path.Combine(away, "looks.json");
     map.Save(looks); Check("two looks on one day are one", StorageMap.Scan(S(), null, default).Save(looks) is { Before: null, Now: not null });
     for (var i = 0; i < 400; i++) { var dir = Directory.CreateDirectory(Path.Combine(S(), "many", $"{i % 20}", $"{i}")).FullName; File.WriteAllBytes(Path.Combine(dir, "a.bin"), new byte[i]); }
-    for (var n = 0; n < 5; n++) { var many = StorageMap.Scan(S(), null, default).In(Path.Combine(S(), "many")); Check("folders read side by side add up", many is { Files: 400, Size: 79800 }); }
+    for (var n = 0; n < 5; n++) { var sum = StorageMap.Scan(S(), null, default).In(Path.Combine(S(), "many")); Check("folders read side by side add up", sum is { Files: 400, Size: 79800 }); }
     using (var stop = new CancellationTokenSource()) { stop.Cancel(); try { StorageMap.Scan(S(), null, stop.Token); Check("a scan can be stopped", false); } catch (OperationCanceledException) { } }
 
     var same = Bytes(2_000_000, 7); var middle = (byte[])same.Clone(); middle[1_000_000] ^= 1;
