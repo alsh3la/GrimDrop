@@ -25,7 +25,7 @@ public sealed class FileLibrary : IDisposable
     private readonly Func<string> _receiveFolder;
     private readonly FileIndex _index;
     private readonly Config _config;
-    private readonly Timer _timer, _saveSoon;
+    private readonly Timer _timer, _saveSoon, _findSoon;
     private string _drivesHere = "", _noted = "", _checked = "";
 
     public event Action? Changed;
@@ -64,6 +64,14 @@ public sealed class FileLibrary : IDisposable
         Ops.Moved += _index.NoteMoved;
         _saveSoon = new Timer(_ => Write());
         Marks.Changed += () => { GiveMarks(); _saveSoon.Change(400, Timeout.Infinite); Changed?.Invoke(); };
+        // Moved by another program, Windows only says that a file is gone: look for a tagged one right away.
+        _findSoon = new Timer(_ =>
+        {
+            try { if (Marks.AnyLost()) Marks.Check(DateTime.Now); }
+            catch (Exception ex) { Log.Quiet(ex); }
+        });
+        _index.Changed += FindSoon;
+        Folder.Changed += FindSoon;
         _index.SetShots(_config.Shots);
         GiveMarks();
         _timer = new Timer(_ => CheckDrives());
@@ -85,6 +93,7 @@ public sealed class FileLibrary : IDisposable
     {
         _timer.Dispose();
         _saveSoon.Dispose();
+        _findSoon.Dispose();
         Write();
         StopLooking();
         Ops.Dispose();
@@ -92,6 +101,8 @@ public sealed class FileLibrary : IDisposable
         Beside.Dispose();
         _index.Dispose();
     }
+
+    private void FindSoon() { try { _findSoon.Change(700, Timeout.Infinite); } catch (ObjectDisposedException) { } }
 
     // MARK: Folders
 

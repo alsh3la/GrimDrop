@@ -105,7 +105,7 @@ try:
             except Exception:
                 if shots:
                     page.screenshot(path=str(shots / "failed.png"))
-                print(page.evaluate("() => JSON.stringify({ job: flj, toast: $('toast').textContent, looking: fls.data?.looking, list: [...flList.rows.values()].slice(0, 12), count: flList.count, preview: flv.data })"))
+                print(page.evaluate("() => JSON.stringify({ watching: flWatching, hidden: document.hidden, got: !!fl, job: flj, toast: $('toast').textContent, looking: fls.data?.looking, list: [...flList.rows.values()].slice(0, 12), count: flList.count, preview: flv.data })"))
                 print(page.evaluate("""async () => {
                     const pics = [...document.querySelectorAll('.fl-pic')].map((p) => p.className + ' ' + (p.querySelector('img')?.src || 'no picture'));
                     const id = fl?.recent.find((f) => f.kind === 'picture')?.id, i = new Image();
@@ -114,6 +114,7 @@ try:
                 }"""))
                 raise SystemExit(f"FAILED  {what}: {page.inner_text('#page-files')[:1500]} {errors}")
 
+        page.wait_for_function("() => document.readyState === 'complete'")
         page.click('[data-page="files"]')
         wait("the first scan", "() => fl && !fl.scanning && fl.totals.find((t) => t.view === 'shots').count >= 1")
         wait("the drives", "() => fl.drives.length >= 1 && fl.drives.every((d) => d.total > d.free)")

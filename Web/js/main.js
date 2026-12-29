@@ -83,3 +83,5 @@ if (wv) {
   send("ready");
   watchStats();
 }
+// Files may have been opened before its script was there.
+watchFiles();

@@ -53,6 +53,9 @@ public sealed class FileMarks(Func<string, string?> keyOf, Func<string, string, 
 
     public int Missing { get { lock (_lock) return _marks.Values.Count(m => m.Missing is not null); } }
 
+    /// A marked file isn't where it was, and nobody has looked for it yet.
+    public bool AnyLost() => All().Any(m => m.Missing is null && !Exists(m.Path));
+
     public void Star(IEnumerable<string> paths, bool on) => Change(paths, m => m.Star = on);
 
     public void Tag(IEnumerable<string> paths, string tag, bool on) => Change(paths, m =>

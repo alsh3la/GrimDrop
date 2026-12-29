@@ -155,7 +155,7 @@ Check("collections by tag", Rule(false, new("tag", "is", "Bills"), new("favorite
 // Renamed and moved while Grim is closed
 var saved = marks.All();
 File.Move(pdf, P("Desktop", "bill.pdf")); numbers.Remove(pdf); numbers[P("Desktop", "bill.pdf")] = "V-1";
-marks = Marks(); marks.Load(saved); marks.Check(DateTime.Now);
+marks = Marks(); marks.Load(saved); Check("a lost one is noticed", marks.AnyLost()); marks.Check(DateTime.Now); Check("and found", !marks.AnyLost());
 Check("a tag survives a rename and a move", marks.With("Bills").Contains(P("Desktop", "bill.pdf")) && marks.Missing == 0, string.Join("|", marks.With("Bills")));
 Directory.Move(P("Docs", "deep"), P("Docs", "deeper"));
 marks.Moved(P("Docs", "deep"), P("Docs", "deeper"));
