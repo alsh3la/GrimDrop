@@ -183,6 +183,7 @@ iPhone/Mac: clip, info, alert). Grim on iPhone/Mac hides PC buttons the PC doesn
 - **Settings** has tabs: General, Devices & access, Microphone, Shortcuts.
 - **Shortcuts** tab: the two global shortcuts (microphone, text grab) and the keys inside Grim.
 - **Ctrl+K** (or Search in the sidebar): pages, actions, devices and repositories, by typing.
+- **Ctrl+B** (or Collapse at the bottom of the sidebar) shrinks the sidebar to icons; Grim remembers it.
 - **Ctrl+1…7** pages, **Ctrl+O** send files, **Ctrl+,** settings.
 - **Settings › General › Appearance**: dark or black theme, and the accent color (violet, blue, teal, green, orange, pink,
   graphite) for Grim, Spotlight and the Shelf. Colors: `Web\accents.css`; the Shelf's are in `Accents.cs`.

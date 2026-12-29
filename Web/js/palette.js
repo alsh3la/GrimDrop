@@ -33,6 +33,7 @@ function commands() {
   add("Actions", "Dark theme", () => { applyTheme("dark"); send("set", { key: "theme", value: "dark" }); });
   add("Actions", "Black theme", () => { applyTheme("black"); send("set", { key: "theme", value: "black" }); });
   ACCENTS.forEach(([id, name]) => add("Actions", `Accent color: ${name}`, () => setAccent(id)));
+  if (!narrow.matches) add("Actions", sideCollapsed ? "Expand the sidebar" : "Collapse the sidebar", toggleSidebar, "Ctrl B");
   add("Actions", "Keep awake for 1 hour", () => send("awake", { mode: "timer", minutes: 60 }));
   add("Actions", "Keep awake until transfers finish", () => send("awake", { mode: "transfers" }));
   add("Actions", "Stop keeping awake", () => send("awake", { mode: "off" }));

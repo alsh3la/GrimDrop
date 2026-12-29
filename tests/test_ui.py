@@ -54,6 +54,28 @@ with sync_playwright() as p:
                     page.screenshot(path=os.path.join(shots, f"{width}-{name}-{i}.png"))
     page.set_viewport_size({"width": 1240, "height": 800})
 
+    # sidebar: collapses to icons, remembers it, and a narrow window does not change the choice
+    side = lambda: page.evaluate("() => document.querySelector('.sidebar').offsetWidth")
+    page.wait_for_timeout(60)
+    assert side() == 216
+    page.click("#side-toggle")
+    assert side() == 56 and not page.is_visible('[data-page="git"] span')
+    assert page.get_attribute('[data-page="git"]', "title") == "Git"
+    page.reload(); page.wait_for_timeout(300)
+    assert side() == 56, "collapsed must be remembered"
+    for name in PAGES:
+        page.click(f'[data-page="{name}"]')
+        assert page.is_visible(f"#page-{name}"), name
+        if shots:
+            page.screenshot(path=os.path.join(shots, f"collapsed-{name}.png"))
+    page.keyboard.press("Control+b")
+    assert side() == 216 and page.get_attribute('[data-page="git"]', "title") is None
+    page.set_viewport_size({"width": 600, "height": 800}); page.wait_for_timeout(60)
+    page.keyboard.press("Control+b")
+    assert side() == 56 and not page.is_visible("#side-toggle")
+    page.set_viewport_size({"width": 1240, "height": 800}); page.wait_for_timeout(60)
+    assert side() == 216, "a narrow window must not change the choice"
+
     # music bot: player
     page.keyboard.press("Control+7")
     page.click('#mb-tabs [data-tab="player"]')
