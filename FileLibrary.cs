@@ -334,7 +334,7 @@ public sealed class FileLibrary : IDisposable
 
     public Task ScanDriveAsync(string root)
     {
-        var drive = Drives().FirstOrDefault(d => Same(d.Name, root));
+        var drive = Drives().FirstOrDefault(d => Same(d.Name + "\\", root));
         return drive.Name is null ? Task.CompletedTask : LookAsync(root, drive.Total - drive.Free, stop =>
         {
             var map = StorageMap.Scan(root, (files, bytes) => { Looking = (root, files, bytes, drive.Total - drive.Free); StorageChanged?.Invoke(); }, stop);
