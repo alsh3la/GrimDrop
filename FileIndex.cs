@@ -134,6 +134,9 @@ public sealed class FileIndex : IDisposable
         }
     }
 
+    /// Grim itself moved something. Windows reports a move to another folder as one file gone and another one new.
+    public void NoteMoved(string from, string to) => Note(() => { _renamed.Add((from, to)); if (Path.GetDirectoryName(to) is { } parent) (Directory.Exists(to) ? _deep : _dirty).Add(Directory.Exists(to) ? to : parent); });
+
     public void Rescan() { lock (_gate) { _rescan = true; Monitor.Pulse(_gate); } }
 
     /// A file that just arrived from a device.
@@ -744,11 +747,12 @@ public sealed class FileIndex : IDisposable
                 c.Parameters.AddWithValue(p, ago ? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - value : value);
                 return $"{column} {(t.Is == "less" != ago ? "<" : ">")} {p}";
             }
-            string In(string folder) { AddUnder(c, p, folder); return Under("f.folder", p); }
+            // "|" can't be in a path: several folders, any of them.
+            string InAny(string[] folders) => "(" + string.Join(" OR ", folders.Select((folder, i) => { AddUnder(c, $"{p}_{i}_", folder); return Under("f.folder", $"{p}_{i}_"); })) + ")";
             parts.Add(t.What switch
             {
                 "kind" => Where(c, t.Value, receivedFolder),
-                "folder" => In(t.Value),
+                "folder" => InAny(t.Value.Split('|')),
                 "size" => Number("f.size", 1e6),
                 "age" => Number("f.date", 864e5, ago: true),
                 "name" => $"f.name {Like(c, p, t.Value)}",

@@ -202,6 +202,42 @@ using (var folder = new FolderView(ids))
     Check("the tree", FolderView.Folders(Path.Combine(away, "f"), false) is [var only] && only.EndsWith("zz"));
 }
 
+// Storage
+{
+    string S(params string[] parts) => Path.Combine([away, "drive", .. parts]);
+    byte[] Bytes(int size, int seed) { var b = new byte[size]; new Random(seed).NextBytes(b); return b; }
+    string W(byte[] bytes, params string[] parts) { Directory.CreateDirectory(Path.GetDirectoryName(S(parts))!); File.WriteAllBytes(S(parts), bytes); return S(parts); }
+    using (var hole = File.Create(Path.Combine(Directory.CreateDirectory(S("Games", "Big")).FullName, "data.pak"))) hole.SetLength(300_000_000);
+    W(Bytes(12_000_000, 1), "Videos", "a.mp4"); W(Bytes(1000, 2), "Videos", "small.txt"); W(Bytes(500, 3), "top.txt");
+    if (!OperatingSystem.IsWindows()) Directory.CreateSymbolicLink(S("Loop"), S());
+    long told = 0;
+    var map = StorageMap.Scan(S(), (_, bytes) => told = bytes, default);
+    var all = map.In(S())!;
+    Check("a drive by size", all.Size == 312_001_500 && all.Files == 4 && all.Items.Select(i => i.Name).SequenceEqual(["Games", "Videos"]) && all.RestSize == 500 && told == all.Size, $"{all.Size} {all.Files} {string.Join(",", all.Items.Select(i => i.Name))} {all.RestSize}");
+    Check("a folder in it", map.In(S("Videos")) is { Files: 2, RestSize: 1000, RestFiles: 1 } v && v.Items is [{ Name: "a.mp4", Folder: false }] && map.In(S("nope")) is null);
+    Check("the largest files", map.Largest.Select(l => l.Name).SequenceEqual(["data.pak", "a.mp4"]));
+    var before = map.Remember();
+    using (var hole = File.Open(S("Games", "Big", "data.pak"), FileMode.Open)) hole.SetLength(700_000_000);
+    var grew = StorageMap.Grew(before, StorageMap.Scan(S(), null, default).Remember());
+    Check("what grew, named once", grew is [{ By: 400_000_000 } one] && one.Path == S("Games", "Big"), string.Join("|", grew));
+    var looks = Path.Combine(away, "looks.json");
+    map.Save(looks); Check("two looks on one day are one", StorageMap.Scan(S(), null, default).Save(looks) is { Before: null, Now: not null });
+    using (var stop = new CancellationTokenSource()) { stop.Cancel(); try { StorageMap.Scan(S(), null, stop.Token); Check("a scan can be stopped", false); } catch (OperationCanceledException) { } }
+
+    var same = Bytes(2_000_000, 7); var middle = (byte[])same.Clone(); middle[1_000_000] ^= 1;
+    string d1 = W(same, "d", "one.bin"), d2 = W(same, "d", "two.bin"), d3 = W(middle, "d", "almost.bin"), d4 = W(same, "d", "x", "three.bin");
+    File.SetLastWriteTimeUtc(d2, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+    var dup = FileDuplicates.Find(new[] { d1, d2, d3, d4 }.Select(p => (p, 2_000_000L)), FileKeys.Of, null, default);
+    Check("exact copies only, the oldest first", dup.Groups is [{ Extra: 4_000_000 } g] && g.Copies.Count == 3 && g.Copies[0].Path == d2, string.Join("|", dup.Groups.SelectMany(x => x.Copies)));
+    Check("extra copies may go", dup.Allowed([d1, d4]) is ({ Count: 2 }, null) && dup.Allowed([d3]).Go.Count == 1);
+    Check("never all of them", dup.Allowed([d1, d2, d4]) is ({ Count: 0 }, not null));
+    File.AppendAllText(d2, "x");
+    Check("the one that stays must still be the same", dup.Allowed([d1, d4]) is ({ Count: 0 }, not null));
+    File.Delete(d4); File.WriteAllBytes(d2, same);
+    Check("what is left", dup.Left().Groups is [{ Copies.Count: 2 }]);
+    File.Delete(d1); Check("one is no duplicate", dup.Left().Groups.Count == 0);
+}
+
 // Previews
 string T(string name, byte[] bytes) { var path = Path.Combine(away, name); File.WriteAllBytes(path, bytes); return path; }
 Check("text", FilePreview.Text(T("t.txt", "سطر\nline <b>"u8.ToArray())) is { Text: "سطر\nline <b>", More: false });

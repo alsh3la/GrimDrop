@@ -231,6 +231,49 @@ with sync_playwright() as p:
     page.click('#fl-tabs [data-tab="overview"]'); page.click("#fl-coll-new"); page.fill("#flc-name", "Big"); page.select_option('#flc-tests [data-f="what"]', "size"); page.fill('#flc-tests [data-f="value"]', "500"); page.wait_for_timeout(250)
     assert page.inner_text("#flc-count") == "3 files now"
     page.click("#flc-yes"); expect("flCollSave {id: , name: Big, icon: folder, pinned: true, any: false", "save a collection")
+    # storage: the map goes into a folder, extra copies can be ticked but never the oldest, and go to the bin
+    page.click('#fl-tabs [data-tab="storage"]'); page.wait_for_timeout(120)
+    assert page.locator(".fls-block").count() >= 7 and "could be freed" in page.inner_text("#fls-sub") and page.is_hidden("#fls-bar")
+    page.click('.fls-block >> nth=0'); expect("flMap {drive: C:\\, path: C:\\Games}", "into a folder")
+    page.click("#fls-as-list"); assert page.locator("#fls-map .row").count() == 9
+    page.click('#fls-tick'); assert page.locator("#fls-dup input:checked").count() == 3 and not page.is_checked("#fls-dup input >> nth=0") and "3 files" in page.inner_text("#fls-chosen")
+    assert page.locator("#fls-lists .locked input:disabled").count() == 1
+    page.click("#fls-go"); expect("flJob {do: bin, ids: Array(3), extra: true}", "clean up")
+    assert page.is_hidden("#fls-bar") and page.is_visible("#flj-undo")
+    # changes, with undo
+    page.click('#fl-tabs [data-tab="changes"]'); page.wait_for_timeout(80)
+    assert page.locator("#fl-history .row").count() == 4 and page.locator("#fl-history [data-undo]").count() == 3
+    page.click("#fl-history [data-undo] >> nth=0"); expect("flUndo {id: 4}", "undo")
+    # changing files in a folder: names, clipboard, a taken name, a second folder, dragging
+    page.click('#fl-tabs [data-tab="dir"]'); page.click('#fl-side [title$="Downloads"]'); page.wait_for_timeout(120)
+    page.click(".fl-row >> nth=2"); page.keyboard.press("F2")
+    assert page.evaluate("() => { const i = $('fln-input'); return i.value.slice(i.selectionStart, i.selectionEnd); }") == "Invoice December", "the ending stays"
+    page.fill("#fln-input", "a:b"); page.click("#fln-yes"); assert "can’t have" in page.inner_text("#fln-error")
+    page.fill("#fln-input", "Bill.pdf"); page.keyboard.press("Enter"); expect("flJob {do: rename, ids: Array(1), names: Array(1)}", "rename")
+    page.focus("#fl-scroll"); page.keyboard.press("Control+x"); expect("flClip {ids: Array(1), cut: true}", "cut")
+    page.keyboard.press("Control+v"); expect("flPaste {to: C:\\Users\\rs\\Downloads}", "paste")
+    page.keyboard.press("Delete"); expect("flJob {do: bin, ids: Array(1)}", "delete")
+    page.keyboard.press("Control+z"); expect("flUndo", "undo with the keyboard")
+    page.keyboard.press("Control+Shift+n"); page.keyboard.press("Enter"); expect("flJob {do: make, ids: Array(0), to: C:\\Users\\rs\\Downloads", "new folder")
+    page.focus("#fl-scroll"); page.keyboard.press("Control+a"); page.wait_for_timeout(120); page.keyboard.press("F2")
+    page.select_option("#flm-how", "number"); page.fill("#flm-base", "Item"); assert "Item 3.pdf" in page.inner_text("#flm-list") and "4 names will change" in page.inner_text("#flm-count")
+    page.select_option("#flm-how", "add"); page.fill("#flm-after", "?"); assert page.is_disabled("#flm-yes"); page.fill("#flm-after", " old"); page.click("#flm-yes"); expect("flJob {do: rename, ids: Array(4), names: Array(4)}", "rename several")
+    page.click("#fl-more"); page.click('#fl-menu button:has-text("Open a second folder")'); page.wait_for_timeout(80)
+    page.evaluate("() => fl2Go('C:\\\\Users\\\\rs\\\\Pictures')"); page.wait_for_timeout(80); assert page.locator(".fl2-row").count() == 2 and page.is_hidden("#fl-prev")
+    page.click(".fl-row >> nth=3")
+    a, b = page.locator(".fl-row >> nth=2").bounding_box(), page.locator(".fl2-row >> nth=1").bounding_box()
+    page.mouse.move(a["x"] + 90, a["y"] + 20); page.mouse.down(); page.mouse.move(a["x"] + 110, a["y"] + 30); page.mouse.move(b["x"] + 50, b["y"] + 12)
+    assert "move to Pictures › Trips" in page.inner_text("#fl-ghost"), page.inner_text("#fl-ghost"); page.mouse.up(); expect("flJob {do: move, ids: Array(1), to: C:\\Users\\rs\\Pictures\\Trips}", "drag to a folder")
+    assert chosen() == [3] and page.is_hidden("#fl-ghost"), chosen()
+    page.mouse.move(a["x"] + 90, a["y"] + 20); page.mouse.down(); page.mouse.move(b["x"] + 50, b["y"] + 12); page.keyboard.press("Escape"); page.mouse.up(); assert page.is_hidden("#fl-ghost") and "flJob" in sent[-1] and "Trips" in sent[-1], "Escape ends dragging"
+    page.click("#fl2-copy"); page.wait_for_timeout(120); assert page.is_visible("#fl-clash") and "Invoice December.pdf" in page.inner_text("#flx-title")
+    page.click('[data-clash="replace"]'); expect("clash: replace", "a name that is taken")
+    page.click("#fl2-close"); assert page.is_hidden("#fl-second")
+    page.evaluate("() => onMessage({ type: 'fileJob', now: { id: 1, do: 'copy', what: 'big.bin', where: 'C:\\\\x', name: 'big.bin', done: 5e8, total: 1e9, paused: false, waiting: 1 } })")
+    assert page.is_visible("#fl-job") and "1 more waiting" in page.inner_text("#flj-sub"); page.click("#flj-pause"); expect("flPause {on: true}", "pause"); page.click("#flj-stop"); expect("flStop", "stop")
+    page.evaluate("() => onMessage({ type: 'fileJob', now: null })"); page.evaluate("() => onMessage({ type: 'fileJobDone', job: { id: 9, do: 'bin', what: '2 items', where: '', state: 'partly', done: 1, failed: 1, canUndo: true }, problems: ['a <b>.txt: It is open in another program.'], more: 0 })")
+    assert "a <b>.txt" in page.inner_text("#flj-problems"); page.click("#flj-close"); assert page.is_hidden("#fl-job")
+    page.click('#fl-tabs [data-tab="overview"]')
     page.evaluate("() => onMessage({ ...fl, scanning: true, places: [], recent: [], totals: [] })")
     assert page.is_visible("#fl-spin") and page.is_disabled("#fl-rescan") and "as Grim finds them" in page.inner_text("#fl-none")
     page.keyboard.press("Control+1"); expect("flWatch {on: false}", "stop counting")

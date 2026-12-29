@@ -310,6 +310,8 @@
           <button class="tab" data-tab="shots" role="tab">Screenshots</button>
           <button class="tab" data-tab="audio" role="tab">Music</button>
           <button class="tab" data-tab="video" role="tab">Videos</button>
+          <button class="tab" data-tab="storage" role="tab">Storage</button>
+          <button class="tab" data-tab="changes" role="tab">Changes</button>
         </div>
 
         <div id="fl-overview">
@@ -333,6 +335,29 @@
           <div class="section-label hidden" id="fl-recent-head">Recent</div>
           <div class="card list" id="fl-recent"></div>
           <div class="card clip-empty" id="fl-none">Your files show up here as Grim finds them.</div>
+        </div>
+
+        <div id="fl-changes" class="hidden">
+          <header class="page-head"><h1>Changes</h1><p>What you moved, copied, renamed and deleted in Files. Deleted files are in the Recycle Bin until it is emptied.</p></header>
+          <div class="card list" id="fl-history"></div>
+          <div class="card clip-empty hidden" id="fl-history-none">Nothing has been changed yet.</div>
+        </div>
+
+        <div id="fl-storage" class="hidden">
+          <header class="page-head"><h1>Storage</h1><p id="fls-sub">What fills your drives, and what could go.</p></header>
+          <div class="card fls-look hidden" id="fls-look"><span class="spinner"></span><div class="fl-text"><div class="row-title" id="fls-look-text"></div><div class="bar"><i id="fls-look-bar"></i></div></div><button class="btn small" id="fls-look-stop">Stop</button></div>
+          <div class="fl-drives" id="fls-drives"></div>
+          <div id="fls-map-box" class="hidden">
+            <div class="fls-map-head"><div><nav class="fl-path" id="fls-path" aria-label="Folder path"></nav><p id="fls-map-sub"></p></div><button class="btn small" id="fls-as-list"></button></div>
+            <div id="fls-map"></div>
+          </div>
+          <div id="fls-grew-box" class="hidden"><div class="section-label" id="fls-grew-title"></div><div class="card list" id="fls-grew"></div></div>
+          <div class="section-label fl-label"><span>Duplicates</span><button class="link" id="fls-find"></button><button class="link" id="fls-tick">Tick the extra copies</button></div>
+          <p class="fls-text" id="fls-dup-sub"></p>
+          <div id="fls-dup"></div>
+          <div id="fls-lists"></div>
+          <div class="foot-note fls-more">Temporary files, caches and leftovers of removed programs are in <button class="link" id="fls-maint">Maintenance</button></div>
+          <div class="card fls-bar hidden" id="fls-bar"><span id="fls-chosen"></span><button class="btn small" id="fls-none">Untick all</button><button class="btn small primary" id="fls-go">Move to the Recycle Bin</button></div>
         </div>
 
         <div id="fl-list" class="fl-list hidden">
@@ -369,6 +394,13 @@
                 <button class="btn small" data-do="more" id="fl-more" aria-haspopup="menu">More</button>
               </div>
             </div>
+            <aside class="card fl-second hidden" id="fl-second" aria-label="Second folder">
+              <div class="fl2-head"><button class="icon-btn" id="fl2-up" title="Up" aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m0 0-5 5m5-5 5 5"/></svg></button><b id="fl2-name" dir="auto"></b>
+                <button class="icon-btn" id="fl2-swap" title="Swap the two folders" aria-label="Swap the two folders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h15m0 0-4-4m4 4-4 4M20 16H5m0 0 4-4m-4 4 4 4"/></svg></button>
+                <button class="icon-btn" id="fl2-close" title="Close the second folder" aria-label="Close the second folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+              <div class="fl2-scroll" id="fl2-scroll"><div id="fl2-rows" role="listbox" aria-multiselectable="true" aria-label="Second folder"></div></div>
+              <div class="fl-actions"><button class="btn small" id="fl2-move"></button><button class="btn small" id="fl2-copy"></button></div>
+            </aside>
             <aside class="card fl-prev hidden" id="fl-prev" aria-label="Preview"><div class="fl-grip" id="fl-grip"></div><div class="fl-prev-in" id="fl-prev-in"></div></aside>
           </div>
         </div>
@@ -1624,7 +1656,7 @@
   <div class="scrim hidden" id="fl-places">
     <div class="dialog fl-dialog" role="dialog" aria-labelledby="fl-places-title">
       <h2 id="fl-places-title">Folders in Files</h2>
-      <p>Grim lists names, sizes and dates, and never changes a file. Windows, program, game and developer folders are left out, also when you add a whole drive.</p>
+      <p>Grim lists names, sizes and dates here. It only changes a file when you ask it to. Windows, program, game and developer folders are left out, also when you add a whole drive.</p>
       <div class="card list fl-place-list" id="fl-place-list"></div>
       <div class="dialog-actions">
         <button class="btn" id="fl-add">Add a folder or drive…</button>
@@ -1692,6 +1724,34 @@
     </div>
   </div>
 
+  <!-- Files: changing files (js/filework.js) -->
+  <div class="card fl-job hidden" id="fl-job" role="status">
+    <div class="fl-text"><div class="row-title" id="flj-title" dir="auto"></div><div class="row-sub" id="flj-sub" dir="auto"></div></div>
+    <button class="btn small" id="flj-pause">Pause</button><button class="btn small" id="flj-stop">Stop</button><button class="btn small primary" id="flj-undo">Undo</button>
+    <button class="icon-btn" id="flj-close" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <div class="bar" id="flj-track"><i id="flj-bar"></i></div><ul id="flj-problems"></ul>
+  </div>
+  <div class="fl-ghost hidden" id="fl-ghost" dir="auto"></div>
+  <div class="scrim hidden" id="fl-clash">
+    <div class="dialog" role="alertdialog" aria-labelledby="flx-title">
+      <h2 id="flx-title"></h2>
+      <p id="flx-names" dir="auto"></p>
+      <p>Replace moves the old ones to the Recycle Bin. Undo brings them back.</p>
+      <div class="dialog-actions"><button class="btn" id="flx-no">Cancel</button><button class="btn" data-clash="skip">Skip</button><button class="btn" data-clash="replace">Replace</button><button class="btn primary" data-clash="keep">Keep both</button></div>
+    </div>
+  </div>
+  <div class="scrim hidden" id="fl-many">
+    <div class="dialog fl-dialog" role="dialog" aria-labelledby="flm-title">
+      <h2 id="flm-title"></h2>
+      <div class="flm-how"><select class="select" id="flm-how" aria-label="How"><option value="replace">Replace text</option><option value="add">Add text</option><option value="number">Name and number</option></select>
+        <span data-how="replace"><input class="search" id="flm-find" placeholder="Find" aria-label="Find" dir="auto" autocomplete="off"><input class="search" id="flm-with" placeholder="Replace with" aria-label="Replace with" dir="auto" autocomplete="off"></span>
+        <span data-how="add"><input class="search" id="flm-before" placeholder="Before the name" aria-label="Before the name" dir="auto" autocomplete="off"><input class="search" id="flm-after" placeholder="After the name" aria-label="After the name" dir="auto" autocomplete="off"></span>
+        <span data-how="number"><input class="search" id="flm-base" placeholder="Name" aria-label="Name" dir="auto" autocomplete="off"><input class="search" id="flm-from" type="number" min="0" aria-label="First number"></span></div>
+      <div class="card flm-list" id="flm-list"></div>
+      <div class="dialog-actions"><span class="row-sub" id="flm-count"></span><span class="spacer"></span><button class="btn" id="flm-no">Cancel</button><button class="btn primary" id="flm-yes">Rename</button></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status"></div>
 
   <div class="drag-overlay hidden" id="drag-overlay">
@@ -1712,6 +1772,8 @@
   <script src="js/filelist.js"></script>
   <script src="js/fileview.js"></script>
   <script src="js/filetags.js"></script>
+  <script src="js/filework.js"></script>
+  <script src="js/filestore.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/boost.js"></script>
   <script src="js/input.js"></script>

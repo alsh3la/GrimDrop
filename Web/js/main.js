@@ -51,6 +51,14 @@ function onMessage(msg) {
   else if (msg.type === "filePreview") renderFilePreview(msg);
   else if (msg.type === "fileCount") renderFileCount(msg);
   else if (msg.type === "filePicked") renderFilePicked(msg);
+  else if (msg.type === "fileJob") renderFileJob(msg);
+  else if (msg.type === "fileJobDone") renderFileJobDone(msg);
+  else if (msg.type === "fileClash") renderFileClash(msg);
+  else if (msg.type === "fileHistory") renderFileHistory(msg);
+  else if (msg.type === "fileBeside") renderFileBeside();
+  else if (msg.type === "fileStorage") renderFileStorage(msg);
+  else if (msg.type === "fileLook") renderFileLook(msg);
+  else if (msg.type === "fileMap") renderFileMap(msg);
   else if (msg.type === "fileGo") { goTo("files"); flGo(msg.path); }
   else if (msg.type === "git") renderGit(msg);
   else if (msg.type === "gitFiles") { if (gitOpenFiles.has(msg.path)) { gitOpenFiles.set(msg.path, msg.files || []); if (git) renderGit(git); } }

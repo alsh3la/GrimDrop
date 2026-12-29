@@ -20,6 +20,8 @@ function commands() {
   (fl?.collections || []).forEach((c) => add("Files", `Files › ${c.name}`, () => { goTo("files"); flOpenView("c:" + c.id); }, "Collection"));
   add("Files", "Files › Favorites", () => { goTo("files"); flOpenView("tag:"); });
   (fl?.tags || []).forEach((t) => add("Files", `Files › ${t.name}`, () => { goTo("files"); flOpenView("tag:" + t.name); }, "Tag"));
+  add("Files", "Files › Storage", () => { goTo("files"); flCloseView("storage"); });
+  add("Files", "Files › Changes", () => { goTo("files"); flCloseView("changes"); });
   add("Files", "Files › Folders", () => { goTo("files"); flOpenView("dir"); });
   [...(fl?.pins || []), ...(fl?.places || []).filter((p) => p.here)].forEach((p) => add("Files", `Open in Grim Files: ${p.name}`, () => { goTo("files"); flGo(p.path); }));
   add("Files", "Choose the folders in Files", () => { goTo("files"); flPlaces(true); });

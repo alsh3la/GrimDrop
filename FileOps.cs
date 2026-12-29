@@ -157,7 +157,7 @@ public sealed class FileOps : IDisposable
     public FileAnswer Do(FileRequest r)
     {
         var paths = r.Paths.Select(Path.TrimEndingDirectorySeparator).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (r.Do != "make" && paths.Count == 0) return new("Nothing is selected.");
+        if (r.Do != "make" && paths.Count == 0) return new(r.Clash == "skip" ? null : "Nothing is selected.");
         if (paths.FirstOrDefault(p => !Exists(p)) is { } gone) return new($"“{Path.GetFileName(gone)}” isn’t there any more.");
         // What is in a chosen folder goes with it.
         var set = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);

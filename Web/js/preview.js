@@ -103,7 +103,7 @@ if (!wv) {
     const total = (l) => ({ count: l.length, bytes: l.reduce((a, f) => a + f.size, 0) });
     const folders = (path, names) => names.map((name, i) => ({ id: -1000 - i - path.length * 50, name, folder: path, size: 0, date: at(30 + i * 40), kind: "folder", dir: true, tags: [] }));
     const listed = (x) => {
-      if (x.view === "dir") {
+      if (x.view === "dir" || x.view === "beside") {
         const sub = { [home + "Downloads"]: ["Grim", "Old"], [home + "Pictures"]: ["Screenshots", "Trips"] }[x.folder] || [];
         return [...folders(x.folder, sub), ...files.filter((f) => f.folder === x.folder)];
       }
@@ -114,7 +114,7 @@ if (!wv) {
     };
     const answer = (x) => {
       const words = x.text.toLowerCase().split(" ").filter(Boolean), key = { name: "name", size: "size" }[x.sort] || "date", head = { day: (f) => new Date(f.date).toLocaleDateString("sv"), game: (f) => f.game || "", artist: (f) => f.artist || "", album: (f) => f.album || "" }[x.group];
-      const l = listed(x).filter((f) => words.every((w) => f.name.toLowerCase().includes(w)) && (x.view === "dir" || f.folder.startsWith(x.folder)) && (x.tag === undefined || (x.tag ? f.tags.includes(x.tag) : f.star)))
+      const l = listed(x).filter((f) => words.every((w) => f.name.toLowerCase().includes(w)) && (["dir", "beside"].includes(x.view) || f.folder.startsWith(x.folder)) && (x.tag === undefined || (x.tag ? f.tags.includes(x.tag) : f.star)))
         .sort((a, b) => !!b.dir - !!a.dir || (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0) * (x.desc ? -1 : 1));
       const groups = new Map();
       if (head) { l.sort((a, b) => (x.group === "day" ? b.date - a.date : (head(a) === "") - (head(b) === "") || head(a).localeCompare(head(b)))); l.forEach((f) => groups.set(head(f), (groups.get(head(f)) || 0) + 1)); }
@@ -128,6 +128,15 @@ if (!wv) {
       collections: [["week", "Added this week", "clock", true, [["age", "less", "7"]], 6], ["phone", "From your devices this month", "phone", true, [["device", "is", ""], ["age", "less", "30"]], 1], ["big", "Larger than 1 GB", "chip", true, [["size", "more", "1000"]], 1], ["installers", "Old installers in Downloads", "wrench", false, [["kind", "is", "app"], ["folder", "is", home + "Downloads"]], 1]]
         .map(([id, name, icon, pinned, tests, count]) => ({ id, name, icon, pinned, any: false, count, tests: tests.map(([what, is, value]) => ({ what, is, value })) })),
       drives: [{ name: "C:", label: "Windows", free: 212e9, total: 1e12 }, { name: "D:", label: "Games", free: 90e9, total: 2e12 }] });
+    const job = (id, what, h, more) => ({ id, at: at(h), do: "move", what, where: home + "Documents", state: "done", done: 1, failed: 0, canUndo: true, ...more });
+    const jobs = [job(4, "12 items", 1, { done: 12 }), job(3, "setup-old.exe", 5, { do: "bin", where: "" }), job(2, "Trips", 30, { do: "copy", state: "interrupted" }), job(1, "report.docx", 60, { do: "rename", state: "undone", canUndo: false })];
+    const kept = (f, more) => ({ ...f, locked: null, ...more });
+    const storage = { type: "fileStorage", looking: null, duplicateGroups: 2, duplicateExtra: 430e6, duplicates: [{ size: 214e6, extra: 214e6, copies: [kept(files[1]), kept(files[1], { id: -201, folder: home + "Desktop", name: "Clip copy.mp4" })] }, { size: 108e6, extra: 216e6, copies: [1, 2, 3].map((i) => kept(files[8], { id: -210 - i, name: `Set ${i}.wav`, size: 108e6 })) }],
+      installers: [kept(files[5])], old: [kept(files[3])],
+      drives: [["C:", "Windows", 212e9, 1e12], ["D:", "Games", 90e9, 2e12]].map(([name, label, free, total], n) => ({ root: name + "\\", name, label, free, total, scanned: n ? null : at(3), closed: n ? 0 : 14, since: n ? null : at(200),
+        history: n ? [] : Array.from({ length: 40 }, (_, i) => ({ day: new Date(at((40 - i) * 24)).toLocaleDateString("sv"), free: 260e9 - i * 1.2e9 + (i % 7) * 2e9 })),
+        grew: n ? [] : [{ path: "C:\\Games\\Hollow Knight", by: 12.4e9, size: 31e9 }, { path: home + "Videos\\Captures", by: 3.1e9, size: 9e9 }],
+        largest: n ? [] : [kept(files[3]), kept(files[1]), kept(files[8], { id: -220, name: "pagefile.sys", folder: "C:\\", size: 19e9, locked: "Windows or Grim needs it." })] })) };
     const real = send;
     send = (cmd, x = {}) => {
       real(cmd, x);
@@ -136,6 +145,12 @@ if (!wv) {
       else if (cmd === "flIds") say({ type: "fileIds", token: x.token, ids: answer(x).l.slice(x.from, x.from + x.count).map((f) => f.id) });
       else if (cmd === "flFind") { const { l } = answer(x); say({ type: "fileFound", token: x.token, at: l.findIndex((f) => f.name.toLowerCase().startsWith(x.start.toLowerCase())) }); }
       else if (cmd === "flTree") say({ type: "fileTree", path: x.path, folders: x.path.endsWith("Pictures") ? ["Screenshots", "Trips"].map((n) => `${x.path}\\${n}`) : [] });
+      else if (cmd === "flStorage" && x.on) say(storage);
+      else if (cmd === "flMap") say({ type: "fileMap", drive: x.drive, path: x.path, here: true, size: 788e9, count: 412000, restSize: 20e9, restFiles: 1200,
+        items: [["Games", 420e9, 1], ["Users", 180e9, 1], ["Windows", 62e9, 1], ["Program Files", 48e9, 1], ["hiberfil.sys", 27e9, 0], ["pagefile.sys", 19e9, 0], ["Old", 8e9, 1], ["مشاريع", 4e9, 1]].map(([name, size, dir], i) => ({ id: -(300 + i), name, path: x.path + name, size, files: 1000, dir: !!dir, kind: "other" })) });
+      else if (cmd === "flHistory") say({ type: "fileHistory", jobs });
+      else if (cmd === "flJob" && !x.clash && x.do === "copy") say({ type: "fileClash", names: ["Invoice December.pdf"], count: 1, again: { cmd, msg: x } });
+      else if (cmd === "flJob") say({ type: "fileJobDone", job: { ...jobs[0], do: x.do, what: x.ids.length === 1 ? "one file" : `${x.ids.length} items`, where: x.to || "" }, problems: [], more: 0 });
       else if (cmd === "flCount") say({ type: "fileCount", token: x.token, count: x.tests.length * 3 });
       else if (cmd === "flPreview") {
         const f = files.find((y) => y.id === x.id) || { id: x.id, name: "Folder", folder: home, size: 0, date: at(1), kind: "folder", dir: true };

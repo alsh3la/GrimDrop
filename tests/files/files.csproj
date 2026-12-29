@@ -9,7 +9,7 @@
     <LangVersion>preview</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\FileIndex.cs;..\..\FileKinds.cs;..\..\FolderView.cs;..\..\FileMarks.cs;..\..\FileCollections.cs;..\..\FilePreview.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
+    <Compile Include="..\..\FileIndex.cs;..\..\FileKinds.cs;..\..\FolderView.cs;..\..\FileMarks.cs;..\..\FileCollections.cs;..\..\FilePreview.cs;..\..\StorageMap.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.*" />
   </ItemGroup>
 </Project>

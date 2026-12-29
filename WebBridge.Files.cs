@@ -32,6 +32,7 @@ public sealed partial class WebBridge
 
     private async Task OnFilesAsync(string cmd, JsonNode? msg)
     {
+        if (await OnChangesAsync(cmd, msg)) return;
         var files = _window.Files;
         Task<List<string>> Chosen() { var ids = (msg?["ids"] as JsonArray ?? []).Select(i => i!.GetValue<long>()).ToList(); return Task.Run(() => files.Paths(ids)); }
         switch (cmd)
@@ -46,7 +47,7 @@ public sealed partial class WebBridge
             {
                 var query = Query(msg);
                 var token = Int(msg, "token");
-                var revision = query.View == "dir" ? files.Folder.Revision : files.Index.Revision;
+                var revision = query.View == "dir" ? files.Folder.Revision : query.View == "beside" ? files.Beside.Revision : files.Index.Revision;
                 FileList l;
                 try { l = await files.ListAsync(query, Yes(msg, "hidden")); }
                 catch (OperationCanceledException) { break; }          // another folder was opened meanwhile
@@ -176,7 +177,7 @@ public sealed partial class WebBridge
                         revision, scanning = index.IsScanning, paused = index.IsPaused, thumbs = true,
                         totals = index.Totals(got), recent = index.Recent(8).Select(Row),
                         places = files.Places(), pins = files.Pins(), tags = files.Tags(), devices = index.Devices(), readShots = files.ReadShots, missing = files.Marks.Missing,
-                        starred = files.Marks.With("").Count,
+                        starred = files.Marks.With("").Count, cutOff = files.Ops.Jobs(count: 1) is [{ State: JobState.Interrupted }],
                         collections = files.Collections().Select(c => new { c.Id, c.Name, c.Icon, c.Pinned, c.Any, c.Tests, count = index.Count(new FileQuery("all") { Rule = c.Rule }, got) }),
                         drives = FileLibrary.Drives().Select(d => new { name = d.Name, label = d.Label, free = d.Free, total = d.Total }),
                     });

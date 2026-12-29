@@ -55,6 +55,9 @@ with wave.open(str(kinds / "c.wav"), "wb") as w:          # 60 seconds, 10 MB: m
 with zipfile.ZipFile(kinds / "d.zip", "w") as z:
     z.writestr("inside/one.txt", "x" * 100)
 png(kinds / "e.png", 90, 90, 200, 640, 400)
+twice = os.urandom(3_000_000)
+for name in ("Grim test copy 1.bin", "Grim test copy 2.bin"):
+    (home / "Documents" / name).write_bytes(twice)
 data.mkdir(exist_ok=True)
 (data / "settings.json").write_text(json.dumps({"Onboarded": True}), encoding="utf-8")
 if shots:
@@ -94,14 +97,15 @@ try:
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
 
-        def wait(what, script, arg=None):
+        def wait(what, script, arg=None, seconds=30):
+            since = time.time()
             try:
-                page.wait_for_function(script, arg=arg, timeout=30000)
-                print("ok     ", what)
+                page.wait_for_function(script, arg=arg, timeout=seconds * 1000)
+                print(f"ok      {what} ({time.time() - since:.1f} s)")
             except Exception:
                 if shots:
                     page.screenshot(path=str(shots / "failed.png"))
-                print(page.evaluate("() => JSON.stringify({ list: [...flList.rows.values()].slice(0, 12), count: flList.count, preview: flv.data })"))
+                print(page.evaluate("() => JSON.stringify({ job: flj, toast: $('toast').textContent, looking: fls.data?.looking, list: [...flList.rows.values()].slice(0, 12), count: flList.count, preview: flv.data })"))
                 print(page.evaluate("""async () => {
                     const pics = [...document.querySelectorAll('.fl-pic')].map((p) => p.className + ' ' + (p.querySelector('img')?.src || 'no picture'));
                     const id = fl?.recent.find((f) => f.kind === 'picture')?.id, i = new Image();
@@ -161,6 +165,57 @@ try:
         wait("it follows a file that was moved", "() => flList.count === 1 && flList.rows.get(0)?.name === 'Grim test moved.txt'")
         page.evaluate("() => flOpenView('audio')")
         wait("the length of a song is read", "() => Math.round(flList.rows.get(0)?.seconds) === 60")
+
+        # Changing files, with Windows' own clipboard and Recycle Bin
+        page.evaluate("(p) => flGo(p)", str(kinds))
+        wait("back in the folder", "() => flIsDir() && [...flList.rows.values()].some((f) => f.name === 'e.png')")
+        choose("e.png")
+        page.focus("#fl-scroll")
+        page.keyboard.press("F2")
+        page.fill("#fln-input", "صورة.png")
+        page.keyboard.press("Enter")
+        wait("rename", "() => flj.done?.job.do === 'rename' && [...flList.rows.values()].some((f) => f.name === 'صورة.png')")
+        assert (kinds / "صورة.png").exists() and not (kinds / "e.png").exists()
+        choose("صورة.png")
+        page.focus("#fl-scroll")
+        page.keyboard.press("Control+c")
+        wait("copy to the clipboard", "() => $('toast').textContent.includes('copied')")
+        page.evaluate("(p) => flGo(p)", str(kinds / "Inside"))
+        wait("an empty folder", "() => flList.folder.endsWith('Inside') && !flList.fresh && flList.count === 0")
+        page.focus("#fl-scroll")
+        page.keyboard.press("Control+v")
+        wait("paste", "() => flList.count === 1 && flj.done?.job.do === 'copy'")
+        page.keyboard.press("Control+v")
+        page.click('[data-clash="keep"]')
+        wait("keep both", "() => flList.count === 2")
+        assert sorted(f.name for f in (kinds / "Inside").iterdir()) == ["صورة (2).png", "صورة.png"]
+        page.focus("#fl-scroll")
+        page.keyboard.press("Control+a")
+        wait("select all", "() => flList.chosen.size === 2")
+        page.keyboard.press("Delete")
+        wait("delete", "() => flList.count === 0 && flj.done?.job.do === 'bin'")
+        page.click("#flj-undo")
+        wait("undo brings them back from the Recycle Bin", "() => flList.count === 2")
+        page.evaluate("() => flCloseView('changes')")
+        wait("the list of changes", "() => document.querySelectorAll('#fl-history .row').length >= 4")
+
+        # Storage
+        page.evaluate("() => flCloseView('storage')")
+        wait("the drives in Storage", "() => fls.data?.drives.length >= 1")
+        page.click("#fls-find")
+        wait("duplicates", "() => fls.data.duplicates?.some((g) => g.copies.some((c) => c.name === 'Grim test copy 1.bin'))")
+        both = "() => fls.data.duplicates.find((g) => g.copies.some((c) => c.name === 'Grim test copy 1.bin')).copies.map((c) => c.id)"
+        page.evaluate(f"() => flJob('bin', ({both})(), {{ extra: true }})")
+        wait("both copies can't go", "() => $('toast').textContent.includes('always stays')")
+        assert all((home / "Documents" / f"Grim test copy {n}.bin").exists() for n in (1, 2))
+        page.evaluate(f"() => flJob('bin', [({both})()[1]], {{ extra: true }})")
+        wait("one can", "() => !fls.data.duplicates.some((g) => g.copies.some((c) => c.name === 'Grim test copy 1.bin'))")
+        assert sum((home / "Documents" / f"Grim test copy {n}.bin").exists() for n in (1, 2)) == 1
+        page.click('#fls-drives [data-scan="C:\\\\"]')
+        wait("what fills drive C", "() => fls.map?.here && fls.map.items.some((i) => i.name === 'Windows') && fls.map.items.some((i) => i.name === 'Users')", seconds=240)
+        print("        C: has", page.evaluate("() => `${fls.map.count} files, ${size2(fls.map.size)}, ${flsDrive().closed} folders closed`"))
+        if shots:
+            page.screenshot(path=str(shots / "storage.png"))
         page.evaluate("() => flCloseView()")
         page.evaluate("() => send('flPlace', { id: 'pictures', on: false })")
         wait("a folder that is turned off", "() => fl.totals.find((t) => t.view === 'picture').count === 0 && fl.totals.find((t) => t.view === 'document').count >= 1")

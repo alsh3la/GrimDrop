@@ -32,30 +32,33 @@ function flOpenView(view, folder = "") {
   if (view === "dir") flStore("fl-last", folder);
   $("fl-q").value = "";
   $("fl-q").placeholder = ["shots", "audio"].includes(view) ? (view === "shots" ? "Search names and words in them" : "Search songs, artists, albums") : "Search by name";
-  $("fl-overview").classList.add("hidden");
-  $("fl-list").classList.remove("hidden");
-  document.querySelector(".main").scrollTop = 0;
+  flShow("list");
   flTabs();
   renderFlSide();
   flReset();
   $("fl-scroll").focus();
 }
-function flCloseView() {
-  if (flList.view) {
-    flList.view = null;
-    flList.token++;
-    $("fl-list").classList.add("hidden");
-    $("fl-overview").classList.remove("hidden");
-  }
+function flCloseView(to = "overview") {
+  if (flList.view) { flList.view = null; flList.token++; }
+  flShow(to);
   flTabs();
 }
+/** Which part of the page is open: overview, list, storage or changes. */
+let flShown = "overview";
+function flShow(part) {
+  if (part !== flShown) document.querySelector(".main").scrollTop = 0;
+  if ((part === "storage") !== (flShown === "storage")) send("flStorage", { on: part === "storage" });
+  if (part === "changes") send("flHistory");
+  flShown = part;
+  ["overview", "list", "storage", "changes"].forEach((p) => $("fl-" + p).classList.toggle("hidden", p !== part));
+}
 function flTabs() {
-  const now = flList.view === null ? "overview" : FL_TABS.includes(flList.view) ? flList.view : "";
+  const now = flList.view === null ? flShown : FL_TABS.includes(flList.view) ? flList.view : "";
   document.querySelectorAll("#fl-tabs .tab").forEach((t) => { t.classList.toggle("active", t.dataset.tab === now); t.setAttribute("aria-selected", String(t.dataset.tab === now)); });
 }
 $("fl-tabs").addEventListener("click", (e) => {
   const tab = e.target.closest(".tab")?.dataset.tab;
-  if (tab === "overview") flCloseView();
+  if (["overview", "storage", "changes"].includes(tab)) flCloseView(tab);
   else if (tab) flOpenView(tab);
 });
 
@@ -88,6 +91,7 @@ $("fl-path").addEventListener("click", (e) => { const b = e.target.closest("[dat
 const flTree = { open: new Set(flStore("fl-tree") || []), folders: new Map() };
 function renderFlSide() {
   $("fl-side").classList.toggle("hidden", !flIsDir());
+  $("fl-second").classList.toggle("hidden", !flIsDir() || !fl2.on);
   if (!flIsDir()) return;
   const now = flList.folder.toLowerCase();
   const node = (path, name, depth, icon) => {
@@ -141,6 +145,7 @@ function flLoad(again = false) {
 
 function renderFileList(m) {
   const l = flList;
+  if (m.token >= FL2_TOKEN) { renderFl2List(m); return; }
   if (!l.view || m.token !== l.token) return;
   // The first answer to a new question replaces everything; more parts are added to it.
   if (l.shownToken !== m.token) { l.shownToken = m.token; l.rows.clear(); l.groups = null; }
@@ -149,6 +154,8 @@ function renderFileList(m) {
   Object.assign(l, { count: m.count, bytes: m.bytes, revision: m.revision, error: m.error, fresh: false });
   l.at = Math.min(l.at, Math.max(0, m.count - 1));
   if (l.rows.has(l.wanted)) flChoose(l.wanted);
+  // A folder that was just made is selected when it shows up.
+  if (l.newName && flIsDir()) { const made = [...l.rows].find(([, f]) => f.name === l.newName); if (made) { l.newName = null; flChoose(made[0]); flShowRow(made[0]); } }
   renderFlHead();
   renderFlRows();
   flLoad();
@@ -256,6 +263,7 @@ function renderFlHead() {
     b.setAttribute("aria-label", `Sort by ${b.textContent.toLowerCase()}${on ? (l.desc ? ", now descending" : ", now ascending") : ""}`);
   });
   const n = l.chosen.size;
+  if (fl2.on && dir) renderFl2();
   $("fl-chosen").textContent = n ? `${n.toLocaleString("en")} selected` : "Select a file to open or send it";
   document.querySelectorAll("#fl-actions [data-do]").forEach((b) => { b.disabled = b.dataset.do !== "more" && (!n || (n > 1 && b.dataset.one !== undefined)); });
 }

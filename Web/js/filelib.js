@@ -81,6 +81,7 @@ function renderFiles(m) {
   const other = flTotal("other");
   $("fl-other").innerHTML = `<button class="link" data-view="all">All files</button>${other.count ? `<button class="link" data-view="other">Other files: ${other.count.toLocaleString("en")} (${size2(other.bytes)})</button>` : ""}
     ${flTotal("watching").count ? `<button class="link" data-view="watching">Continue watching: ${flTotal("watching").count}</button>` : ""}
+    ${m.cutOff ? `<button class="link" id="fl-cut">The last change was cut off in the middle. See what was done</button>` : ""}
     <span>Screenshots and files from your devices are also counted under their kind.</span>`;
 
   $("fl-colls").innerHTML = (m.collections || []).filter((c) => c.pinned || !m.collections.some((x) => x.pinned)).map((c) => `<button class="card fl-coll" data-view="c:${esc(c.id)}">${groupIcon(c.icon)}<b dir="auto">${esc(c.name)}</b><span>${flCount(c.count)}</span></button>`).join("")
@@ -112,7 +113,7 @@ function renderFiles(m) {
   if (flList.view) {
     renderFlHead();
     renderFlSide();
-    if (flList.view !== "dir" && old?.revision !== m.revision && flList.revision !== m.revision) flLoad(true);
+    if (old?.revision !== m.revision && (flIsDir() || flList.revision !== m.revision)) flLoad(true);          // tags are shown in folders too
     else renderFlRows();
   }
   if ($("fl-coll").classList.contains("hidden") === false) flcCount();
@@ -121,10 +122,11 @@ function renderFiles(m) {
 $("page-files").addEventListener("click", (e) => {
   const tile = e.target.closest("[data-view]");
   if (tile) { flOpenView(tile.dataset.view); return; }
-  const drive = e.target.closest("[data-go]");
+  const drive = e.target.closest(".fl-drive[data-go]");
   if (drive) { flGo(drive.dataset.go); return; }
   const row = e.target.closest(".fl-recent-row");
   if (row) send(e.target.closest("[data-show]") ? "flShow" : "flOpen", { ids: [Number(row.dataset.id)] });
+  if (e.target.id === "fl-cut") flCloseView("changes");
   if (e.target.id === "fl-coll-all") flMenuAt(e.target, fl.collections.map((c) => ({ text: c.name, icon: groupIcon(c.icon), note: String(c.count), run: () => flOpenView("c:" + c.id) })));
 });
 $("fl-recent").addEventListener("keydown", (e) => {

@@ -56,6 +56,7 @@ public sealed partial class WebBridge : IDisposable
         _window.Git.Changed += PushGit;
         _window.Files.Changed += PushFiles;
         _window.Files.Folder.Changed += PushFolder;
+        ListenToChanges(true);
         _window.Updater.Changed += PushUpdate;
         _window.Spotlight.Changed += PushSpotlight;
         _window.Shelf.Changed += PushSpotlight;
@@ -930,6 +931,7 @@ public sealed partial class WebBridge : IDisposable
         _window.Git.Changed -= PushGit;
         _window.Files.Changed -= PushFiles;
         _window.Files.Folder.Changed -= PushFolder;
+        ListenToChanges(false);
         _window.Updater.Changed -= PushUpdate;
         _window.Spotlight.Changed -= PushSpotlight;
         _window.Shelf.Changed -= PushSpotlight;

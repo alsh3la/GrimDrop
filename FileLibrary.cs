@@ -32,7 +32,11 @@ public sealed class FileLibrary : IDisposable
     public FileIndex Index => _index;
     public PathIds Ids { get; } = new();
     public FolderView Folder { get; }
+    /// The second folder, when two are open beside each other.
+    public FolderView Beside { get; }
     public FileMarks Marks { get; }
+    /// Moves, copies and deletes, with undo.
+    public FileOps Ops { get; }
 
     /// Never scanned, and never changed from Files.
     public static readonly IReadOnlyList<string> SystemFolders = new[]
@@ -49,11 +53,15 @@ public sealed class FileLibrary : IDisposable
         try { _config = JsonSerializer.Deserialize<Config>(File.ReadAllText(_file)) ?? new(); }
         catch { _config = new(); }
         Folder = new FolderView(Ids);
+        Beside = new FolderView(Ids);
+        Ops = new FileOps(AppPaths.Data, RecycleBin.Windows, SystemFolders, () => Places().Where(p => p.Id is not null).Select(p => p.Path).Append(Special(Environment.SpecialFolder.UserProfile)));
+        Ops.Finished += (_, _) => { if (Duplicates is not null) Duplicates = Duplicates.Left(); StorageChanged?.Invoke(); };
         _index = new FileIndex(AppPaths.Data, () => GameGuard.GameRunning, SystemFolders) { SteamName = SteamShots.Name };
         _index.Changed += () => Changed?.Invoke();
         Marks = new FileMarks(FileKeys.Of, FileKeys.Find, (name, size) => _index.Same(name, size));
         Marks.Load(_config.Marks);
         _index.Moved += Marks.Moved;
+        Ops.Moved += _index.NoteMoved;
         _saveSoon = new Timer(_ => Write());
         Marks.Changed += () => { GiveMarks(); _saveSoon.Change(400, Timeout.Infinite); Changed?.Invoke(); };
         _index.SetShots(_config.Shots);
@@ -78,7 +86,10 @@ public sealed class FileLibrary : IDisposable
         _timer.Dispose();
         _saveSoon.Dispose();
         Write();
+        StopLooking();
+        Ops.Dispose();
         Folder.Dispose();
+        Beside.Dispose();
         _index.Dispose();
     }
 
@@ -203,6 +214,7 @@ public sealed class FileLibrary : IDisposable
     public async Task<FileList> ListAsync(FileQuery q, bool hidden)
     {
         if (q.View == "dir") return await Folder.ListAsync(q, hidden);
+        if (q.View == "beside") return await Beside.ListAsync(q, hidden);
         if (Marked(q) is { } marked) return new FileList(marked.Skip(q.Offset).Take(q.Limit).ToList(), marked.Count, marked.Sum(f => f.Size));
         return await Task.Run(() => _index.List(Resolve(q), ReceivedFolder()));
     }
@@ -280,6 +292,56 @@ public sealed class FileLibrary : IDisposable
     }
 
     private void GiveMarks() => _index.SetMarks(Marks.All().Where(m => m.Missing is null).SelectMany(m => m.Tags.Select(t => (m.Path, t)).Concat(m.Star ? [(m.Path, "")] : [])));
+
+    // MARK: Storage
+
+    private readonly Dictionary<string, StorageMap> _maps = new(StringComparer.OrdinalIgnoreCase);
+    private CancellationTokenSource? _looking;
+
+    /// The last scan of each drive since Grim started, and the duplicates that were found.
+    public IReadOnlyDictionary<string, StorageMap> Maps => _maps;
+    public FileDuplicates? Duplicates { get; private set; }
+    /// What is being looked through right now: a drive, "duplicates" or null; how much of it, in bytes. Total is 0 when it isn't known.
+    public (string What, long Files, long Done, long Total)? Looking { get; private set; }
+    public event Action? StorageChanged;
+
+    public static string LooksFile => AppPaths.File("storage-looks.json");
+
+    public void StopLooking() => _looking?.Cancel();
+
+    private async Task LookAsync(string what, long total, Action<CancellationToken> work)
+    {
+        if (Looking is not null) return;
+        var stop = _looking = new CancellationTokenSource();
+        Looking = (what, 0, 0, total);
+        StorageChanged?.Invoke();
+        try { await Task.Factory.StartNew(() => work(stop.Token), stop.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Log.Error("files", "Looking through the storage failed", ex); }
+        finally { Looking = null; StorageChanged?.Invoke(); }
+    }
+
+    public Task ScanDriveAsync(string root)
+    {
+        var drive = Drives().FirstOrDefault(d => Same(d.Name, root));
+        return drive.Name is null ? Task.CompletedTask : LookAsync(root, drive.Total - drive.Free, stop =>
+        {
+            var map = StorageMap.Scan(root, (files, bytes) => { Looking = (root, files, bytes, drive.Total - drive.Free); StorageChanged?.Invoke(); }, stop);
+            map.Save(LooksFile);
+            _maps[root] = map;
+        });
+    }
+
+    public Task FindDuplicatesAsync() => LookAsync("duplicates", 0, stop =>
+        Duplicates = FileDuplicates.Find(_index.SameSize(FileDuplicates.AtLeast), FileKeys.Of, (done, total) => { Looking = ("duplicates", 0, done, total); StorageChanged?.Invoke(); }, stop));
+
+    /// Installers that have been in Downloads or on the desktop for over a month, and large files nothing changed in for a year.
+    public List<IndexedFile> OldInstallers() => _index.List(new FileQuery("app", Sort: "size", Limit: 200)
+        { Rule = new FileRule(false, [new("age", "more", "30"), .. OnlyIn(AppPaths.UserDownloads, Special(Environment.SpecialFolder.DesktopDirectory))]) }, null).Files;
+
+    public List<IndexedFile> OldLarge() => _index.List(new FileQuery("all", Sort: "size", Limit: 100) { Rule = new FileRule(false, [new("age", "more", "365"), new("size", "more", "500")]) }, null).Files;
+
+    private static IEnumerable<FileTest> OnlyIn(params string[] folders) => [new("folder", "is", string.Join('|', folders))];
 
     // MARK: Drives
 
