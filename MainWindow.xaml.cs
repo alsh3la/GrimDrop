@@ -45,7 +45,6 @@ public sealed partial class MainWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
-        TitleDevice.Text = Session.DeviceName;
         var bar = AppWindow.TitleBar;
         bar.ButtonBackgroundColor = Colors.Transparent;
         bar.ButtonInactiveBackgroundColor = Colors.Transparent;
@@ -239,7 +238,7 @@ public sealed partial class MainWindow : Window
         catch { return false; }
     }
 
-    /// The tray shows the mark alone: white G on a dark taskbar, dark G on a light one.
+    /// The tray shows the mark alone: a pale moon with the reaper cut out on a dark taskbar, a violet one on a light taskbar.
     private static string TrayIconPath()
     {
         var light = false;

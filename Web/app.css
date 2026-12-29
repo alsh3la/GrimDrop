@@ -1,4 +1,4 @@
-/* Grim. The look comes from the logo: graphite, white and one flat accent (violet by default), with the bolt's slanted cut
+/* Grim. The look: graphite, white and one flat accent (violet by default), with a slanted cut
    used only where something is measured (load strips, progress). Fonts: Barlow / Barlow Condensed (SIL OFL, Web/fonts).
    The page's CSP blocks style="" attributes: put styles here, or set them from the scripts in Web/js through the CSSOM. */
 @font-face { font-family: "Barlow"; font-weight: 400; src: url("fonts/barlow-latin-400-normal.woff2") format("woff2"); }
@@ -70,9 +70,23 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
 /* ---------------------------------------------------------------- shell */
 .shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 30px; height: 100vh; }
-.sidebar { background: var(--side); display: flex; flex-direction: column; padding: 44px 10px 10px; min-height: 0; }  /* 36 px title area */
+.sidebar { background: var(--side); display: flex; flex-direction: column; padding: 0 10px 10px; min-height: 0; }
 .main { overflow-y: auto; margin-top: 36px; padding: 14px 28px 36px; min-width: 0; scrollbar-gutter: stable; }
 :root[data-theme="black"] .sidebar { border-right: 1px solid var(--line); }
+
+/* The banner runs under the window's title area: Windows drags the window by its top 36 px. */
+.brand { flex: none; height: 104px; margin: 0 -10px 12px; overflow: hidden; }
+.brand svg { display: block; width: 216px; height: 104px; stroke: none; }
+.brand .sky-top { stop-color: color-mix(in srgb, var(--violet) 14%, var(--side)); }
+.brand .sky-low { stop-color: var(--violet); }
+.brand .moon-top { stop-color: #fff; }
+.brand .moon-low { stop-color: var(--lilac); }
+.brand .stars { fill: #fff; opacity: .7; }
+.brand .hill { fill: color-mix(in srgb, var(--violet) 38%, var(--side)); }
+.brand .ink { fill: var(--side); }
+.brand .word { fill: #fff; }
+.brand-mini { display: none; width: 40px; height: 40px; }
+@media (max-height: 700px) { .brand { height: 84px; margin-bottom: 8px; } .brand svg { margin-top: -12px; } }
 
 .nav { display: flex; flex-direction: column; gap: 1px; flex: 0 1 auto; min-height: 105px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--raised-2) transparent; }
 .nav > *, .group-items > * { flex: none; }
@@ -181,6 +195,9 @@ kbd { font: 500 12px/1 var(--sans); }
 :root[data-side="mini"] .sidebar { padding-left: 8px; padding-right: 8px; }
 :root[data-side="mini"] :is(.nav-item span, .group-btn span, .group-chev, .nav-group.open .group-items, .search-btn span, .search-btn kbd, .account-text, .account-chev, .side-label, .device-name, .device-browse, .device > .spinner, .devices-empty, .side-toggle span) { display: none; }
 :root[data-side="mini"] :is(.nav-item, .group-btn, .device, .search-btn, .side-toggle) { justify-content: center; gap: 0; padding: 0; min-height: 34px; }
+:root[data-side="mini"] .brand { height: 56px; margin: 0; padding-top: 10px; }
+:root[data-side="mini"] .brand-wide { display: none; }
+:root[data-side="mini"] .brand-mini { display: block; }
 :root[data-side="mini"] .nav-dot { position: absolute; top: 6px; right: 6px; }
 :root[data-side="mini"] .devices { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); scrollbar-width: none; }
 :root[data-side="mini"] .devices:empty { display: none; }
