@@ -1,6 +1,6 @@
 """Opens the real Grim and uses its Files page.   python tests/files/app.py Grim.exe [folder for screenshots]
 
-For a build machine: it puts files in the user's folders and writes Grim's settings. Needs: pip install playwright
+For a build machine: run as administrator. It puts files in the user's folders and writes Grim's settings. Needs: pip install playwright
 """
 import json
 import os
@@ -9,6 +9,7 @@ import struct
 import subprocess
 import sys
 import time
+import winreg
 import zlib
 
 from playwright.sync_api import sync_playwright
@@ -35,7 +36,11 @@ data.mkdir(exist_ok=True)
 if shots:
     shots.mkdir(parents=True, exist_ok=True)
 
-grim = subprocess.Popen([exe], env={**os.environ, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f"--remote-debugging-port={PORT}"})
+# Build machines run as administrator, where WebView2 ignores WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS and only follows this machine-wide setting.
+POLICY = r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, POLICY) as key:
+    winreg.SetValueEx(key, "Grim.exe", 0, winreg.REG_SZ, f"--remote-debugging-port={PORT}")
+grim = subprocess.Popen([exe])
 try:
     with sync_playwright() as p:
         seen = "nothing answered on the port"
@@ -101,6 +106,8 @@ try:
         wait("and on again", "() => fl.totals.find((t) => t.view === 'picture').count >= 2")
         assert not errors, errors
 finally:
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, POLICY, 0, winreg.KEY_SET_VALUE) as key:
+        winreg.DeleteValue(key, "Grim.exe")
     subprocess.run(["taskkill", "/f", "/t", "/pid", str(grim.pid)], capture_output=True)
     for log in sorted((data / "logs").glob("*")):
         print(log.read_text(encoding="utf-8-sig", errors="replace")[-3000:])
