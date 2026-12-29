@@ -28,7 +28,7 @@ public partial class App : Application
         var after = Array.IndexOf(argv, "--after-update");
         if (after >= 0 && after + 1 < argv.Length && int.TryParse(argv[after + 1], out var oldPid))
         {
-            try { using var old = System.Diagnostics.Process.GetProcessById(oldPid); old.WaitForExit(20_000); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
+            AppInstall.WaitForOld(oldPid);
         }
 
         // A newer Grim.exe takes the installed one's place, an older one opens it, and an older one that's still running closes.

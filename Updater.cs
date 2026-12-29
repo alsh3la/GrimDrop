@@ -330,8 +330,8 @@ public sealed class Updater
         {
             if (Path.GetDirectoryName(Environment.ProcessPath) is { } dir)
             {
-                var old = Path.Combine(dir, "Grim.old.exe");
-                if (File.Exists(old)) File.Delete(old);
+                foreach (var old in Directory.EnumerateFiles(dir, "Grim.old*.exe"))
+                    try { File.Delete(old); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }          // still running
             }
             if (CanSelfUpdate && Directory.GetParent(AppContext.BaseDirectory.TrimEnd('\\')) is { Name: "Grim" } unpack)
                 foreach (var other in unpack.EnumerateDirectories())

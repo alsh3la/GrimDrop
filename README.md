@@ -86,6 +86,7 @@ The same list as Grim › Countdowns on the iPhone. **Transfer my Countdown list
 ## Install and updates
 - A published `Grim.exe` keeps itself in `%LOCALAPPDATA%\Programs\Grim`. Opening another copy installs it if it's newer, otherwise opens the installed one (`AppInstall.cs`). *Start with Windows* and shortcuts are pointed there. Builds made on this PC don't take part.
 - **Update automatically**: downloads in the background, checks SHA-256 and restarts when nothing is going on (`MainWindow.WhyNotRestart`), or at the next start. Test: `tests/install.ps1`.
+- **Update and restart** (Home) does it right away. If the old Grim hangs while closing, it ends itself after 12 seconds, and the new one ends it after 15.
 
 ## Game Boost
 Sidebar › **Game Boost** scans the apps running in your Windows session and groups them per program:

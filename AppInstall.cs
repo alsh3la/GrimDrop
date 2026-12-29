@@ -76,7 +76,13 @@ public static class AppInstall
     {
         target ??= Exe;
         var old = Path.Combine(Path.GetDirectoryName(target)!, "Grim.old.exe");
-        if (File.Exists(old)) File.Delete(old);
+        if (File.Exists(old))
+            try { File.Delete(old); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A Grim from before the last update still runs from it. It can be renamed; CleanUpAfterUpdate removes it later.
+                File.Move(old, Path.Combine(Path.GetDirectoryName(target)!, $"Grim.old-{Guid.NewGuid():N}.exe"));
+            }
         var had = File.Exists(target);
         if (had) File.Move(target, old);
         try { File.Move(fresh, target); }
@@ -101,6 +107,22 @@ public static class AppInstall
                     if (!asked || !process.WaitForExit(10_000)) { process.Kill(); process.WaitForExit(5_000); }
                 }
                 catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }             // another user's, or already gone
+    }
+
+    /// After an update: the Grim that was replaced gets time to close, and is ended when it hangs. It can't be left to CloseOlder: its file
+    /// was renamed while it ran, so its path now leads to the new version. As long as it runs, every new Grim would only try to show its window.
+    public static void WaitForOld(int pid)
+    {
+        try
+        {
+            using var old = Process.GetProcessById(pid);
+            if (!old.ProcessName.StartsWith("Grim", StringComparison.OrdinalIgnoreCase) || old.WaitForExit(15_000)) return;
+            Log.Warn("install", "The old Grim didn't close by itself, so it was ended");
+            old.Kill();
+            old.WaitForExit(5_000);
+        }
+        catch (ArgumentException) { }                                              // already gone
+        catch (Exception ex) { Log.Warn("install", $"The old Grim couldn't be ended: {ex.Message}"); }
     }
 
     /// Calls `quit` when a newer Grim asks this one to close.

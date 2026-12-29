@@ -55,6 +55,31 @@ function Wait-Update($sha) { @{ Auto = $true; Ready = @{ Version = '90.0.3'; Pat
 Wait-Update ('0' * 64); Start-Process $exe '--tray'; Expect 'a changed update file is refused' '90.0.2'; Quit
 Wait-Update (Get-FileHash $ready).Hash.ToLower(); Start-Process $exe '--tray'; Expect 'the waiting update goes in at start' '90.0.3'; Quit
 
+# The old Grim hangs while it should close for an update: the new one ends it and opens
+Add-Type -Namespace Win -Name Nt -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);'
+Copy-Item "$work\90.0.2\Grim.exe" $exe -Force
+Start-Process $exe '--tray'; Expect 'the version before the update' '90.0.2'
+$old = (Running)[0]
+[void][Win.Nt]::NtSuspendProcess($old.Handle)
+Remove-Item "$home_\Grim.old*.exe" -Force -ErrorAction Ignore
+Move-Item $exe "$home_\Grim.old.exe"; Copy-Item "$work\90.0.3\Grim.exe" $exe
+Start-Process $exe "--after-update $($old.Id) --tray"; Expect 'an update ends an old Grim that hangs' '90.0.3'
+if (-not $old.HasExited) { throw 'FAILED  the old Grim still runs' }
+Quit
+
+# Something still runs from the Grim.old.exe of an earlier update
+Copy-Item "$work\90.0.2\Grim.exe" $exe -Force
+Remove-Item "$home_\Grim.old*.exe" -Force -ErrorAction Ignore
+Copy-Item "$env:WINDIR\System32\ping.exe" "$home_\Grim.old.exe"
+$busy = Start-Process "$home_\Grim.old.exe" '-n 600 127.0.0.1' -PassThru -WindowStyle Hidden
+Copy-Item "$work\90.0.3\Grim.exe" $ready -Force
+Wait-Update (Get-FileHash $ready).Hash.ToLower(); Start-Process $exe '--tray'
+foreach ($i in 1..40) { Start-Sleep 1; if ((Test-Path $exe) -and (Get-Item $exe).VersionInfo.ProductVersion.StartsWith('90.0.3')) { break } }
+$still = -not $busy.HasExited
+Stop-Process $busy -Force -ErrorAction Ignore
+if (-not $still) { throw 'FAILED  the program in Grim.old.exe ended before the update' }
+Expect 'an update goes in while the old file is in use' '90.0.3'; Quit
+
 # A chosen received-files folder survives restarts
 $chosen = Join-Path $work 'received'
 New-Item $chosen -ItemType Directory -Force | Out-Null
