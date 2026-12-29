@@ -27,6 +27,7 @@ function onMessage(msg) {
   else if (msg.type === "invite") { invites.push(msg); showNextInvite(); }
   else if (msg.type === "boost") renderBoost(msg);
   else if (msg.type === "games") renderLibrary(msg);
+  else if (msg.type === "gameError") toast(msg.text);
   else if (msg.type === "artFound") artFound(msg);
   else if (msg.type === "artPicked") artPicked(msg);
   else if (msg.type === "artKey") artKeySaved(msg);

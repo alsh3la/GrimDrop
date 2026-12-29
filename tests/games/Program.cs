@@ -146,6 +146,16 @@ Check("Ubisoft's games", Names(ubiGames) == "Anno 1800, Ubi", Names(ubiGames));
 Check("Battle.net's games", InstalledGames.FromBattleNet(apps) is [{ Id: "wow", Name: "World of Warcraft" }]);
 Check("Riot's games", InstalledGames.FromRiot(apps) is [{ Id: "valorant.live", Name: "VALORANT" }]);
 
+// MARK: Play
+string? Start(string source, string id, string? exe = null, string? picked = null, string folder = @"D:\G") =>
+    InstalledGames.Start(new($"{source}:{id}", source, id, "G", folder, exe, null, null, false), picked, p => !p.Contains("gone") && !p.Contains("helper") || p.Contains("Forza"))?.Target;
+Check("play with the launcher", Start("steam", "620", @"D:\G\a.exe") == "steam://rungameid/620" && Start("ubisoft", "4553") == "uplay://launch/4553/0"
+    && Start("epic", "Su gar&x") == "com.epicgames.launcher://apps/Su%20gar%26x?action=launch&silent=true");
+Check("play with the program", Start("gog", "1", @"D:\G\a.exe") == @"D:\G\a.exe" && Start("riot", "x") is null && Start("ea", "1", @"D:\gone.exe") is null);
+Check("Xbox's own starter", Start("xbox", "F", @"D:\G\a.exe", folder: "Forza")?.EndsWith("gamelaunchhelper.exe") == true && Start("xbox", "F", @"D:\G\a.exe") == @"D:\G\a.exe");
+Check("the picked .exe wins, while it's there", Start("steam", "620", picked: @"E:\p.exe") == @"E:\p.exe" && Start("steam", "620", picked: @"E:\gone.exe") == "steam://rungameid/620"
+    && Start("steam", "620", picked: @"E:\p.bat") == "steam://rungameid/620" && Start("steam", "6;0") is null);
+
 // MARK: The same game?
 string? Match(string name, params string[] results) => ArtworkSources.Match(name, results.Select((r, i) => (i.ToString(), r)).ToList());
 Check("the exact name wins", Match("Portal 2", "Portal", "Portal 2", "Portal 2 Deluxe Edition") == "1");

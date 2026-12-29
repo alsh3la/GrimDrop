@@ -114,6 +114,9 @@ document.querySelector('[data-page="games"]').addEventListener("click", () => {
 
 async function gameAction(g, act) {
   if (act === "boost") { goTo("boost"); openGameEditor(g.boost); }
+  else if (act === "play") send("gamesPlay", { key: g.key });
+  else if (act === "exe") send("gamesPickExe", { key: g.key });
+  else if (act === "exe-auto") send("gamesForgetExe", { key: g.key });
   else if (act === "art") openArt(g.key);
   else if (act === "folder") send("gamesOpen", { key: g.key });
   else if (act === "hide") send("gamesHide", { key: g.key, on: !g.hidden });
@@ -124,6 +127,8 @@ function openGameMenu(tile, x, y) {
   const g = library?.games.find((v) => v.key === tile.dataset.key);
   if (!g) return;
   menu.innerHTML = `<div class="menu-title">${esc(g.name)}</div>
+    ${g.start && !g.playing ? '<button data-act="play">Play</button>' : ""}
+    <button data-act="exe">Pick the .exe to play…</button>
     ${g.boost ? '<button data-act="boost">Choose apps to close</button>' : ""}
     <button data-act="art">Change artwork</button>
     <button data-act="folder">Open its folder</button>
@@ -183,12 +188,16 @@ function renderGamePage() {
       </div>
     </div>
     <div class="btn-row game-actions">
-      <button class="btn primary" data-act="art">Change artwork</button>
+      ${g.start ? `<button class="btn primary" data-act="play"${g.playing ? " disabled" : ""}>${g.playing ? "Playing" : "Play"}</button>` : ""}
+      <button class="btn${g.start ? "" : " primary"}" data-act="exe">Pick the .exe to play…</button>
+      <button class="btn" data-act="art">Change artwork</button>
       <button class="btn" data-act="folder">Open its folder</button>
       ${g.boost ? '<button class="btn" data-act="boost">Choose apps to close</button>' : ""}
       <button class="btn" data-act="hide">${g.hidden ? "Show in the library" : "Hide from the library"}</button>
       ${g.source === "added" ? '<button class="btn danger" data-act="remove">Remove from Grim</button>' : ""}
     </div>
+    <div class="row-sub game-start">${!g.start ? "Grim doesn't know how to start this game. Pick its .exe once, and Play appears here."
+      : `Play starts it with ${esc(g.start)}.`}${g.exePicked ? ' <button class="link" data-act="exe-auto">Forget the .exe I picked</button>' : ""}</div>
     ${artCredits(g)}`;
   if (renderGamePage.html === html) return;
   const active = document.activeElement, focused = $("game-page").contains(active) ? active.id || active.dataset.act : null;

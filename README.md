@@ -121,7 +121,9 @@ Sidebar › **Games** lists every installed game (`InstalledGames.cs`), and the 
   registry keys. EA: `__Installer\installerdata.xml`.
 - Click a game for its page: change its artwork, open its folder, hide it, choose the apps Game Boost closes for it (once it was
   played with Grim open), or remove one you added. Right click does the same from the library. **Add a game…** takes any .exe.
-- Hidden games and last-played times are in `%LOCALAPPDATA%\Grim\games.json`.
+- **Play** starts the game with its launcher (Steam, Epic, Ubisoft Connect, Xbox) or its own program. **Pick the .exe to play…** chooses
+  another program, or the one for a game Grim can't start by itself.
+- Hidden games, picked programs and last-played times are in `%LOCALAPPDATA%\Grim\games.json`.
 
 ### Artwork
 Covers, banners, backgrounds and logos are found by themselves (`Artwork.cs`, `ArtworkSources.cs`), in this order: what Steam saved on

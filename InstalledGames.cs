@@ -12,6 +12,9 @@ public sealed record InstalledGame(string Source, string Id, string Name, string
 public sealed record LibraryGame(string Key, string Source, string Id, string Name, string Folder, string? Exe,
                                  string? BoostPath, DateTimeOffset? Played, bool Hidden);
 
+/// What Play opens: a program or a launcher's link. Label says it on the page.
+public sealed record GameStart(string Target, string Label);
+
 /// Finds installed games from the files the launchers keep. Only those files are read, never a game's process.
 /// Everything here takes its folders as arguments, so tests/games runs it on made-up PCs.
 public static class InstalledGames
@@ -250,6 +253,24 @@ public static class InstalledGames
         return games.Where(g => g.Source == Added ? Normal(g.Id) == path : path.StartsWith(Normal(g.Folder) + "/", StringComparison.Ordinal))
                     .MaxBy(g => g.Source == Added ? int.MaxValue : g.Folder.Length);
     }
+
+    /// The .exe picked by hand; otherwise the launcher, so updates and saves in the cloud keep working; otherwise the game's program.
+    /// null: nothing is known, so one has to be picked.
+    public static GameStart? Start(LibraryGame game, string? picked, Func<string, bool> exists)
+    {
+        if (picked is not null && IsProgram(picked) && exists(picked)) return new(picked, FileName(picked));
+        if (game.Source == Steam && game.Id.Length > 0 && game.Id.All(char.IsAsciiDigit)) return new("steam://rungameid/" + game.Id, "Steam");
+        if (game.Source == Epic) return new($"com.epicgames.launcher://apps/{Uri.EscapeDataString(game.Id)}?action=launch&silent=true", "Epic");
+        if (game.Source == Ubisoft && game.Id.Length > 0 && game.Id.All(char.IsAsciiDigit)) return new($"uplay://launch/{game.Id}/0", "Ubisoft Connect");
+        // Xbox games come with a small program that starts them the way Windows wants.
+        if (game.Source == Xbox && Path.Combine(game.Folder, "Content", "gamelaunchhelper.exe") is var helper && exists(helper)) return new(helper, "Xbox");
+        return game.Exe is { } exe && IsProgram(exe) && exists(exe) ? new(exe, FileName(exe)) : null;
+    }
+
+    public static bool IsProgram(string path) =>
+        path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && (path.StartsWith(@"\\") || path.StartsWith('/') || (path.Length > 3 && path[1] == ':'));
+
+    private static string FileName(string path) => path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
 
     public static string KeyOf(string exe) => Added + ":" + exe.ToLowerInvariant();
 

@@ -461,6 +461,14 @@ with sync_playwright() as p:
     assert page.is_visible("#game-page") and page.is_hidden("#games-library") and page.inner_text("#game-page h1") == "Portal 2"
     assert page.locator('#game-page [data-act="boost"], #game-page [data-act="remove"]').count() == 0
     page.wait_for_timeout(200); shots and page.screenshot(path=os.path.join(shots, "game-page.png"))
+    page.click('#game-page [data-act="play"]'); expect("gamesPlay {key: steam:620}", "play")
+    page.click('#game-page [data-act="exe"]'); expect("gamesPickExe {key: steam:620}", "pick the .exe")
+    assert page.locator('#game-page [data-act="exe-auto"]').count() == 0 and "with Steam" in page.inner_text(".game-start")
+    page.evaluate("() => onMessage({ ...library, games: library.games.map((g) => g.key === 'steam:620' ? { ...g, start: 'portal2.exe', exePicked: true } : g) })")
+    assert "with portal2.exe" in page.inner_text(".game-start"); page.click('#game-page [data-act="exe-auto"]'); expect("gamesForgetExe {key: steam:620}", "back to Steam")
+    page.evaluate("() => onMessage({ ...library, games: library.games.map((g) => g.key === 'steam:620' ? { ...g, start: null, exePicked: false } : g) })")
+    assert page.locator('#game-page [data-act="play"]').count() == 0 and "Pick its .exe" in page.inner_text(".game-start")
+    page.evaluate("() => onMessage({ type: 'gameError', text: 'No start' })"); assert page.inner_text("#toast") == "No start"
     page.focus('#game-page [data-act="folder"]'); page.keyboard.press("Enter"); expect("gamesOpen {key: steam:620}", "open the folder from the keyboard")
 
     # artwork: search, choose, back to automatic
