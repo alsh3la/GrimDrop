@@ -213,10 +213,14 @@ try:
         wait("one can", "() => !fls.data.duplicates.some((g) => g.copies.some((c) => c.name === 'Grim test copy 1.bin'))")
         assert sum((home / "Documents" / f"Grim test copy {n}.bin").exists() for n in (1, 2)) == 1
         page.click('#fls-drives [data-scan="C:\\\\"]')
-        wait("what fills drive C", "() => fls.map?.here && fls.map.items.some((i) => i.name === 'Windows') && fls.map.items.some((i) => i.name === 'Users')", seconds=240)
+        wait("what fills drive C", "() => fls.map?.here && fls.map.items.some((i) => i.name === 'Windows') && fls.map.items.some((i) => i.name === 'Users')", seconds=600)
         print("        C: has", page.evaluate("() => `${fls.map.count} files, ${size2(fls.map.size)}, ${flsDrive().closed} folders closed`"))
         if shots:
             page.screenshot(path=str(shots / "storage.png"))
+        # Again, now that Windows has the folders in memory: what is left is Grim's own time.
+        first = page.evaluate("() => flsDrive().scanned")
+        page.click('#fls-drives [data-scan="C:\\\\"]')
+        wait("the same drive again", f"() => flsDrive().scanned > {first}", seconds=240)
         page.evaluate("() => flCloseView()")
         page.evaluate("() => send('flPlace', { id: 'pictures', on: false })")
         wait("a folder that is turned off", "() => fl.totals.find((t) => t.view === 'picture').count === 0 && fl.totals.find((t) => t.view === 'document').count >= 1")
