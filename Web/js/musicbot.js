@@ -22,8 +22,11 @@ function renderMusicBot(m) {
   $("mb-setup").classList.toggle("hidden", m.configured && m.cloud);
   $("mb-main").classList.toggle("hidden", !(m.configured && m.cloud));
   $("mb-tabs").classList.toggle("hidden", !(m.configured && m.cloud));
-  if (!m.configured) $("mb-setup-text").textContent = "In the Drop folder run MusicBot\\setup.bat, then MusicBot\\cloud\\deploy.bat.";
-  else if (!m.cloud) $("mb-setup-text").textContent = "Run MusicBot\\cloud\\deploy.bat to put the bot on Cloudflare.";
+  if (!m.configured) $("mb-setup-text").textContent = m.folder ? `Run setup.bat, then cloud\\deploy.bat, in ${m.folder}`
+    : "Fetch the bot's files from GitHub, then run setup.bat and cloud\\deploy.bat in their folder.";
+  else if (!m.cloud) $("mb-setup-text").textContent = "Run cloud\\deploy.bat in the bot's folder to put the bot on Cloudflare.";
+  $("mb-setup-folder").classList.toggle("hidden", !m.folder);
+  document.querySelectorAll("[data-mbfetch]").forEach((b) => { b.disabled = !!m.fetching; b.textContent = m.fetching ? "Fetching…" : "Fetch files"; });
   if (!m.configured || !m.cloud) return;
 
   const s = m.state || {};
@@ -153,6 +156,8 @@ function mbTab(tab) {
 }
 $("mb-awake").addEventListener("change", (e) => send("mbAwake", { on: e.target.checked }));
 $("mb-update").addEventListener("click", () => send("mbUpdate"));
+document.querySelectorAll("[data-mbfetch]").forEach((b) => b.addEventListener("click", () => send("mbFetch")));
+$("mb-setup-folder").addEventListener("click", () => send("mbFolder"));
 $("mb-new-link").addEventListener("click", async () => {
   if (await ask("Make a new owner link?", "Your current panel link stops working at once, on every device where you saved it. Friends' links and Telegram keep working.", "Make new link")) send("mbNewLink");
 });

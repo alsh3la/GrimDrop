@@ -105,6 +105,20 @@ with sync_playwright() as p:
     assert "mbNewLink" not in sent[-1], "Cancel must not make a new link"
     page.click("#mb-new-link"); page.click("#ask-yes"); expect("mbNewLink", "new owner link")
 
+    page.click("#mb-fetch"); expect("mbFetch", "fetch the files")
+    page.evaluate("() => onMessage({ ...mb, fetching: true })")
+    assert page.is_disabled("#mb-fetch") and page.inner_text("#mb-fetch") == "Fetching…"
+    # a PC without the bot: fetch first, then the folder to set up in
+    page.evaluate("() => { window.full = { ...mb, fetching: false }; onMessage({ ...full, configured: false, cloud: false, folder: null }); }")
+    assert page.is_hidden("#mb-main") and page.is_hidden("#mb-setup-folder")
+    page.click("#mb-setup [data-mbfetch]"); expect("mbFetch", "fetch on a new PC")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "music-setup.png"))
+    page.evaluate("() => onMessage({ ...full, configured: false, cloud: false, folder: 'C:\\\\Grim\\\\MusicBot' })")
+    assert "C:\\Grim\\MusicBot" in page.inner_text("#mb-setup-text")
+    page.click("#mb-setup-folder"); expect("mbFolder", "open the fetched folder")
+    page.evaluate("() => onMessage(full)")
+
     # an older bot on Cloudflare: offers the update, and its missing settings are off
     page.evaluate("() => { const s = { ...mb.state }; delete s.rules; delete s.lists; onMessage({ ...mb, outdated: true, state: s }); }")
     assert page.is_visible("#mb-update") and page.is_disabled('[data-rule="perUser"]')

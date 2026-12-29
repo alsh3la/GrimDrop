@@ -268,6 +268,7 @@ public sealed class WebBridge : IDisposable
                     break;
                 case "mbNewLink": Post(new { type = "mbReply", text = await _window.MusicBot.NewOwnerLinkAsync() }); break;
                 case "mbUpdate": Post(new { type = "mbReply", text = await _window.MusicBot.UpdateCloudAsync() }); break;
+                case "mbFetch": Post(new { type = "mbReply", text = await _window.MusicBot.FetchFilesAsync() }); break;
                 case "mbCmd": Post(new { type = "mbReply", text = await _window.MusicBot.CommandAsync(Str(msg, "text")) }); break;
                 case "mbProfiles": await _window.MusicBot.ProfilesAsync(Str(msg, "action"), Str(msg, "id"), Str(msg, "name")); break;
                 case "mbPanel": _window.MusicBot.OpenPanel(); break;
@@ -639,7 +640,7 @@ public sealed class WebBridge : IDisposable
         Post(new
         {
             type = "musicbot", configured = m.Configured, cloud = m.CloudReady, online = m.Online, running = m.Running,
-            busy = m.Busy, error = m.Error, auto = m.AutoStart, panel = m.PanelUrl, folder = m.Folder,
+            busy = m.Busy, error = m.Error, auto = m.AutoStart, panel = m.PanelUrl, folder = m.FilesFolder, fetching = m.Fetching,
             awake = m.KeepAwake, health = m.Health, outdated = m.CloudOutdated, updating = m.Updating,
             state = m.State, profiles = m.Profiles, log = m.LogLines.TakeLast(80),
             dev = new
