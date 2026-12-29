@@ -27,6 +27,6 @@ public static class Thumbnails
             var type = string.IsNullOrEmpty(thumb.ContentType) ? "image/png" : thumb.ContentType;
             return (memory.ToArray(), type);
         }
-        catch { return null; }
+        catch (Exception ex) { Log.Quiet(ex); return null; }
     }
 }

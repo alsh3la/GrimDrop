@@ -131,7 +131,7 @@ public sealed partial class WebBridge
                 return await Thumbnails.BytesAsync(path, 96);
             });
         }
-        catch { return null; }
+        catch (Exception ex) { Log.Quiet(ex); return null; }
         finally { _thumbTurns.Release(); }
     }
 }

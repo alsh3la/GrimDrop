@@ -77,6 +77,12 @@ try:
             except Exception:
                 if shots:
                     page.screenshot(path=str(shots / "failed.png"))
+                print(page.evaluate("""async () => {
+                    const pics = [...document.querySelectorAll('.fl-pic')].map((p) => p.className + ' ' + (p.querySelector('img')?.src || 'no picture'));
+                    const id = fl?.recent.find((f) => f.kind === 'picture')?.id, i = new Image();
+                    const again = await new Promise((r) => { i.onload = () => r(`${i.naturalWidth} x ${i.naturalHeight}`); i.onerror = () => r('error'); i.src = `https://thumbs.grim.invalid/${id}?again`; setTimeout(() => r('no answer'), 5000); });
+                    return JSON.stringify({ pics, id, again, thumbs: fl?.thumbs });
+                }"""))
                 raise SystemExit(f"FAILED  {what}: {page.inner_text('#page-files')[:1500]} {errors}")
 
         page.click('[data-page="files"]')
