@@ -54,4 +54,15 @@ Copy-Item "$work\90.0.3\Grim.exe" $ready -Force
 function Wait-Update($sha) { @{ Auto = $true; Ready = @{ Version = '90.0.3'; Path = $ready; Sha256 = $sha } } | ConvertTo-Json | Set-Content "$data\update.json" -Encoding utf8NoBOM }
 Wait-Update ('0' * 64); Start-Process $exe '--tray'; Expect 'a changed update file is refused' '90.0.2'; Quit
 Wait-Update (Get-FileHash $ready).Hash.ToLower(); Start-Process $exe '--tray'; Expect 'the waiting update goes in at start' '90.0.3'; Quit
+
+# A chosen received-files folder survives restarts
+$chosen = Join-Path $work 'received'
+New-Item $chosen -ItemType Directory -Force | Out-Null
+@{ ReceiveDirectory = $chosen } | ConvertTo-Json | Set-Content "$data\settings.json" -Encoding utf8NoBOM
+foreach ($n in 1, 2) {
+  Start-Process $exe '--tray'; Expect "start $n with a chosen received-files folder" '90.0.3'; Quit
+  $saved = (Get-Content "$data\settings.json" -Raw | ConvertFrom-Json).ReceiveDirectory
+  if ($saved -ne $chosen) { throw "FAILED  after start $n the received-files folder is '$saved', not '$chosen'" }
+}
+Write-Host 'ok      the received-files folder stays the chosen one'
 Show
