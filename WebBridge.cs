@@ -409,6 +409,22 @@ public sealed partial class WebBridge : IDisposable
                 case "gamesPlay":
                     if (Game(msg) is { } play && _window.Games.Play(play) is { } notStarted) Post(new { type = "gameError", text = notStarted });
                     break;
+                case "gamesMaxList":
+                    if (Game(msg) is { } wantsMax)
+                    {
+                        var background = await _boost.BackgroundAppsAsync(wantsMax);
+                        Post(new { type = "gameMax", key = wantsMax.Key, apps = background.Select(b => new { id = b.App.Id, name = b.App.Name, category = b.App.Category, icon = b.App.Icon, memory = b.App.Memory, keep = b.Keep }) });
+                    }
+                    break;
+                case "gamesMax":
+                    if (Game(msg) is { } max)
+                    {
+                        List<string> Ids(string name) => msg?[name]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? [];
+                        var (quit, maxError) = await _boost.PlayMaxAsync(_window.Games.Start(max)?.Target is { } opens && InstalledGames.IsProgram(opens) ? max with { Exe = opens } : max, Ids("close"), Ids("keep"), () => _window.Games.Play(max));
+                        if (quit) { _window.Quit(); return; }
+                        Post(new { type = "gameMaxEnded", text = maxError });
+                    }
+                    break;
                 case "gamesPickExe":
                     if (Game(msg) is { } mine && await _window.PickProgramAsync() is { } playExe) _window.Games.SetProgram(mine.Key, playExe);
                     break;

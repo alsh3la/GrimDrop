@@ -156,6 +156,13 @@ Check("Xbox's own starter", Start("xbox", "F", @"D:\G\a.exe", folder: "Forza")?.
 Check("the picked .exe wins, while it's there", Start("steam", "620", picked: @"E:\p.exe") == @"E:\p.exe" && Start("steam", "620", picked: @"E:\gone.exe") == "steam://rungameid/620"
     && Start("steam", "620", picked: @"E:\p.bat") == "steam://rungameid/620" && Start("steam", "6;0") is null);
 
+// MARK: What stays open for max performance
+Check("the game's launcher stays, others close", InstalledGames.IsLauncherOf("steam", @"C:\Steam\Steam.exe") && !InstalledGames.IsLauncherOf("steam", @"C:\Epic\EpicGamesLauncher.exe")
+    && InstalledGames.IsLauncherOf("battlenet", @"C:\B\Battle.net.exe") && !InstalledGames.IsLauncherOf("steam", @"C:\chrome.exe"));
+Check("a game added by hand keeps every launcher", InstalledGames.IsLauncherOf("added", @"C:\Steam\steam.exe") && InstalledGames.IsLauncherOf("added", @"C:\upc.exe") && !InstalledGames.IsLauncherOf("added", @"C:\chrome.exe"));
+Check("the game's own programs", InstalledGames.IsPartOf(@"D:\G", null, @"d:\g\bin\x.exe") && !InstalledGames.IsPartOf(@"D:\G", null, @"D:\G2\x.exe")
+    && InstalledGames.IsPartOf("", @"E:\a.exe", @"e:\A.exe") && !InstalledGames.IsPartOf("", null, @"E:\b.exe") && !InstalledGames.IsPartOf(@"E:\", null, @"E:\chrome.exe"));
+
 // MARK: The same game?
 string? Match(string name, params string[] results) => ArtworkSources.Match(name, results.Select((r, i) => (i.ToString(), r)).ToList());
 Check("the exact name wins", Match("Portal 2", "Portal", "Portal 2", "Portal 2 Deluxe Edition") == "1");

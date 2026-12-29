@@ -32,6 +32,9 @@ public sealed partial class GameBoost
         /// Core parking value to put back: (plan GUID, minimum cores %), null = nothing changed.
         public string? SavedCoresPlan { get; set; }
         public int SavedMinCores { get; set; }
+        /// Max performance: the apps to leave open, and what to bring back at the next start.
+        public List<string> MaxKeep { get; set; } = [];
+        public AfterMax? AfterMax { get; set; }
         public string? GamePreset { get; set; }          // display preset while playing ("game"), null = off
     }
 
@@ -120,6 +123,8 @@ public sealed partial class GameBoost
         _settingsFile = AppPaths.File("gameboost-settings.json");
         try { _settings = JsonSerializer.Deserialize<BoostSettings>(File.ReadAllText(_settingsFile)) ?? new(); }
         catch { _settings = new(); }
+        _settings.MaxKeep ??= [];
+        _after = _settings.AfterMax;
         _watch = new Timer(OnWatchTick, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(4));
     }
 
@@ -203,6 +208,7 @@ public sealed partial class GameBoost
         if (Interlocked.Exchange(ref _ticking, 1) == 1) return;
         try
         {
+            CheckAfterMax();
             if (_gamePid is int pid)
             {
                 if (!IsRunning(pid)) _ui.TryEnqueue(() => _ = GameEndedAsync());
@@ -231,6 +237,7 @@ public sealed partial class GameBoost
         Set(() => { ActiveGame = game.Name; ActiveGamePath = game.Path; });
         // Changing a protected game's priority means opening its process with write rights: never for anti-cheat titles.
         if (HighPriority && !GameGuard.IsProtected(path)) RaisePriority(pid, game.Name);
+        if (_leaving) return;
         if (GamePreset is { } preset) DisplayPresetRequested?.Invoke(preset);
         if (!AutoBoost) return;
         var result = await BoostNowAsync();

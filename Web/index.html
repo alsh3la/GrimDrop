@@ -486,7 +486,11 @@
           </div>
         </header>
         <div id="games-library">
-        <button class="games-top hidden" id="games-top"></button>
+        <div class="games-banner hidden" id="games-banner">
+          <button class="games-top" id="games-top"></button>
+          <button class="banner-turn" id="banner-prev" aria-label="Previous game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button class="banner-turn" id="banner-next" aria-label="Next game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
         <div class="banner hidden" id="games-waiting">A game is running. Grim looks for installed games when it closes.</div>
         <div class="games-bar hidden" id="games-bar">
           <div class="games-filter" id="games-filter"></div>
@@ -1660,6 +1664,20 @@
         <button class="btn danger" id="art-key-forget">Forget the key</button>
         <span class="spacer"></span>
         <button class="btn primary" id="art-set-close">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrim hidden" id="max">
+    <div class="welcome game-edit" role="dialog" aria-modal="true" aria-labelledby="max-title">
+      <h2 id="max-title">Max performance</h2>
+      <p id="max-text">Closes the ticked apps, starts the game, then closes Grim too. Untick what you want to keep, such as a VPN or voice chat. While Grim is closed, your phone can't connect and Grim's bots stop.</p>
+      <div class="card list ge-list" id="max-list"></div>
+      <div class="row-sub" id="max-note" role="status"></div>
+      <div class="dialog-actions">
+        <button class="btn" id="max-cancel">Cancel</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="max-go">Close and play</button>
       </div>
     </div>
   </div>

@@ -123,6 +123,11 @@ Sidebar › **Games** lists every installed game (`InstalledGames.cs`), and the 
   played with Grim open), or remove one you added. Right click does the same from the library. **Add a game…** takes any .exe.
 - **Play** starts the game with its launcher (Steam, Epic, Ubisoft Connect, Xbox) or its own program. **Pick the .exe to play…** chooses
   another program, or the one for a game Grim can't start by itself.
+- **Max performance…** lists the background apps, closes the ticked ones, starts the game and quits Grim once the game runs
+  (`GameBoostMax.cs`). What Game Boost always keeps and the game's own launcher stay. If the game doesn't start within 3 minutes, Grim stays open.
+  Open Grim after playing: the power plan and, with *Reopen apps when the game closes*, the apps come back.
+- The banner at the top goes through the games of the list below that have a background, from the last played one, every 8 seconds.
+  It stands still under the mouse, in the tray and while a game runs.
 - Hidden games, picked programs and last-played times are in `%LOCALAPPDATA%\Grim\games.json`.
 
 ### Artwork

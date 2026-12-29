@@ -472,10 +472,18 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .game-cover .game-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .game-cover.has-art b { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .game-tile:hover .game-art { filter: brightness(1.1); }
-.games-top { position: relative; display: flex; align-items: flex-end; width: 100%; height: 210px; margin-bottom: 18px; padding: 20px 22px; border: 0; border-radius: var(--r-card); overflow: hidden; background: #111; color: #fff; text-align: left; cursor: pointer; }
+.games-banner { position: relative; margin-bottom: 18px; }
+.banner-turn { position: absolute; right: 16px; bottom: 16px; z-index: 2; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--r-control); background: rgb(0 0 0 / .55); color: #fff; cursor: pointer; }
+.banner-turn:hover { background: rgb(0 0 0 / .8); }
+.banner-turn svg { width: 18px; height: 18px; }
+#banner-prev { right: 56px; }
+.games-top > * { animation: banner-in .6s ease-out; }
+@keyframes banner-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .games-top > * { animation: none; } }
+.games-top { position: relative; display: flex; align-items: flex-end; width: 100%; height: 210px; padding: 20px 22px; border: 0; border-radius: var(--r-card); overflow: hidden; background: #111; color: #fff; text-align: left; cursor: pointer; }
 .games-top-bg, .game-hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
 .games-top::after, .game-hero:not(.plain)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(0 0 0 / .8), rgb(0 0 0 / .1) 75%); }
-.games-top-text { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 14px; }
+.games-top-text { position: relative; z-index: 1; padding-right: 90px; display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 14px; }
 .games-top-text b, .game-hero h1 { margin: 0; font: 700 32px/1.1 var(--display); overflow-wrap: anywhere; }
 .game-logo img { display: block; max-width: min(300px, 100%); max-height: 96px; object-fit: contain; object-position: left bottom; }
 #game-back { margin-bottom: 14px; }
@@ -487,6 +495,7 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .game-hero-name { margin-top: 10px; font-weight: 600; }
 .game-hero-facts { margin-top: 6px; font-size: 14px; }
 .game-actions { margin: 16px 0 14px; }
+#max-note { min-height: 20px; margin-top: 10px; }
 
 .welcome.art { width: min(860px, calc(100vw - 40px)); display: flex; flex-direction: column; max-height: calc(100vh - 40px); }
 .art .seg { margin: 14px 0 10px; }

@@ -28,23 +28,46 @@ function renderLibrary(msg) {
   const art = msg.artwork || {};
   $("games-status").textContent = art.busy ? "Finding artwork…" : art.problem || "";
   $("games-status").classList.toggle("hidden", !$("games-status").textContent);
-  renderGamesTop(shown);
   renderGameGrid();
   renderGamePage();
   if (!$("art").classList.contains("hidden")) renderArtDialog();
   renderArtSettings();
 }
 
-/** The last played game, over its background. */
-function renderGamesTop(shown) {
-  const g = shown.filter((v) => v.art?.background && (v.playing || v.played)).sort((a, b) => b.playing - a.playing || b.played - a.played)[0];
-  const top = $("games-top");
-  top.classList.toggle("hidden", !g);
-  top.dataset.key = g?.key || "";
-  const html = g ? `<img class="games-top-bg" alt="" src="${esc(g.art.background.url)}">
-    <span class="games-top-text">${gameTitle(g, "b")}<span>${g.playing ? "Playing now" : `Played ${gamePlayed(g.played)}`}</span></span>` : "";
-  if (top.dataset.html !== html) { top.innerHTML = html; top.dataset.html = html; }
+/** The banner: the games of the list below that have a background, one after the other, from the last played one. */
+const banner = { games: [], key: null, timer: 0 };
+const BANNER_SECONDS = 8;
+function renderBanner(list) {
+  banner.games = list.filter((g) => g.art?.background).sort((a, b) => b.playing - a.playing || (b.played || 0) - (a.played || 0) || a.name.localeCompare(b.name));
+  const g = banner.games.find((v) => v.playing) || banner.games.find((v) => v.key === banner.key) || banner.games[0];
+  $("games-banner").classList.toggle("hidden", !g);
+  $("banner-prev").classList.toggle("hidden", banner.games.length < 2);
+  $("banner-next").classList.toggle("hidden", banner.games.length < 2);
+  if (g) showBanner(g); else banner.key = null;
 }
+function showBanner(g) {
+  const top = $("games-top");
+  banner.key = top.dataset.key = g.key;
+  const html = `<img class="games-top-bg" alt="" src="${esc(g.art.background.url)}">
+    <span class="games-top-text">${gameTitle(g, "b")}<span>${g.playing ? "Playing now" : g.played ? `Played ${gamePlayed(g.played)}` : GAME_SOURCES[g.source] || ""}</span></span>`;
+  if (showBanner.html !== html) top.innerHTML = showBanner.html = html;
+}
+function turnBanner(by) {
+  const at = banner.games.findIndex((g) => g.key === banner.key);
+  if (banner.games.length > 1) showBanner(banner.games[(at + by + banner.games.length) % banner.games.length]);
+}
+/** Moves only while someone can see it: not in the tray, on another page, under the mouse, or while a game runs. */
+function bannerMayMove() {
+  return !document.hidden && $("games-top").offsetParent && !$("games-banner").matches(":hover, :focus-within")
+    && !document.querySelector(".scrim:not(.hidden)") && !library?.games.some((g) => g.playing) && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+function restartBanner() {
+  clearInterval(banner.timer);
+  banner.timer = setInterval(() => { if (bannerMayMove()) turnBanner(1); }, BANNER_SECONDS * 1000);
+}
+restartBanner();
+$("banner-prev").onclick = () => { turnBanner(-1); restartBanner(); };
+$("banner-next").onclick = () => { turnBanner(1); restartBanner(); };
 
 /** The logo when there is one; the name otherwise. */
 const gameTitle = (g, tag) => (g.art?.logo ? `<${tag} class="game-logo"><img alt="${esc(g.name)}" src="${esc(g.art.logo.url)}"></${tag}>` : `<${tag} dir="auto">${esc(g.name)}</${tag}>`);
@@ -56,6 +79,7 @@ function renderGameGrid() {
     .filter((g) => !text || g.name.toLowerCase().includes(text))
     .sort((a, b) => (gamesView.sort === "played" ? b.playing - a.playing || (b.played || 0) - (a.played || 0) : 0) || a.name.localeCompare(b.name, undefined, { numeric: true }));
 
+  renderBanner(list);
   const focused = $("games-grid").contains(document.activeElement) ? document.activeElement.dataset.key : null;
   const look = gamesView.look;
   $("games-look").value = look;
@@ -115,6 +139,7 @@ document.querySelector('[data-page="games"]').addEventListener("click", () => {
 async function gameAction(g, act) {
   if (act === "boost") { goTo("boost"); openGameEditor(g.boost); }
   else if (act === "play") send("gamesPlay", { key: g.key });
+  else if (act === "max") openMax(g);
   else if (act === "exe") send("gamesPickExe", { key: g.key });
   else if (act === "exe-auto") send("gamesForgetExe", { key: g.key });
   else if (act === "art") openArt(g.key);
@@ -127,7 +152,7 @@ function openGameMenu(tile, x, y) {
   const g = library?.games.find((v) => v.key === tile.dataset.key);
   if (!g) return;
   menu.innerHTML = `<div class="menu-title">${esc(g.name)}</div>
-    ${g.start && !g.playing ? '<button data-act="play">Play</button>' : ""}
+    ${g.start && !g.playing ? '<button data-act="play">Play</button><button data-act="max">Max performance…</button>' : ""}
     <button data-act="exe">Pick the .exe to play…</button>
     ${g.boost ? '<button data-act="boost">Choose apps to close</button>' : ""}
     <button data-act="art">Change artwork</button>
@@ -188,7 +213,8 @@ function renderGamePage() {
       </div>
     </div>
     <div class="btn-row game-actions">
-      ${g.start ? `<button class="btn primary" data-act="play"${g.playing ? " disabled" : ""}>${g.playing ? "Playing" : "Play"}</button>` : ""}
+      ${g.start ? `<button class="btn primary" data-act="play"${g.playing ? " disabled" : ""}>${g.playing ? "Playing" : "Play"}</button>
+      <button class="btn" data-act="max"${g.playing ? " disabled" : ""}>Max performance…</button>` : ""}
       <button class="btn${g.start ? "" : " primary"}" data-act="exe">Pick the .exe to play…</button>
       <button class="btn" data-act="art">Change artwork</button>
       <button class="btn" data-act="folder">Open its folder</button>
@@ -217,6 +243,59 @@ $("game-page").addEventListener("click", (e) => {
   const act = e.target.closest("[data-act]")?.dataset.act, g = library.games.find((v) => v.key === gameOpen);
   if (act && g) gameAction(g, act);
 });
+
+// MARK: Max performance
+
+let max = null;                                              // { key, apps, going, back }
+function openMax(g) {
+  max = { key: g.key, apps: null, going: false, back: document.activeElement };
+  $("max-title").textContent = `Max performance: ${g.name}`;
+  $("max-note").textContent = "";
+  renderMax();
+  $("max").classList.remove("hidden");
+  $("max-cancel").focus({ focusVisible: false });
+  send("gamesMaxList", { key: g.key });
+}
+function closeMax() {
+  if (!max || max.going) return;
+  const back = max.back;
+  max = null;
+  $("max").classList.add("hidden");
+  back?.focus?.({ focusVisible: false });
+}
+function maxListed(m) {
+  if (!max || m.key !== max.key || max.going) return;
+  max.apps = m.apps;
+  renderMax();
+}
+function maxEnded(m) {
+  if (max) { max.going = false; closeMax(); }
+  if (m.text) toast(m.text);
+}
+function renderMax() {
+  const apps = max.apps;
+  $("max-list").innerHTML = !apps ? '<div class="p-empty">Looking for running apps…</div>'
+    : !apps.length ? '<div class="p-empty">No background apps to close. Only Grim closes.</div>'
+    : apps.map((a) => `<label class="app-row"><input type="checkbox" data-id="${esc(a.id)}"${a.keep ? "" : " checked"}>
+        <span class="app-icon">${a.icon ? `<img alt="" src="${esc(a.icon)}">` : esc(a.name.charAt(0).toUpperCase())}</span>
+        <span class="app-body"><div class="app-name">${esc(a.name)}</div><div class="app-sub">${esc(a.category)}</div></span>
+        <span class="app-mem">${a.memory ? size(a.memory) : ""}</span></label>`).join("");
+  $("max-list").classList.toggle("off", max.going);
+  $("max-go").disabled = !apps || max.going;
+  $("max-cancel").disabled = max.going;
+}
+$("max-list").addEventListener("change", (e) => {
+  const app = max?.apps?.find((a) => a.id === e.target.dataset.id);
+  if (app) app.keep = !e.target.checked;
+});
+$("max-cancel").onclick = closeMax;
+$("max-go").onclick = () => {
+  max.going = true;
+  renderMax();
+  $("max-note").textContent = "Closing apps and starting the game. Grim closes when the game runs. An app that asks to save stays open.";
+  send("gamesMax", { key: max.key, close: max.apps.filter((a) => !a.keep).map((a) => a.id), keep: max.apps.filter((a) => a.keep).map((a) => a.id) });
+};
+$("max").addEventListener("mousedown", (e) => { if (e.target.id === "max") closeMax(); });
 
 // MARK: Choosing artwork
 
@@ -325,7 +404,8 @@ $("art-set").addEventListener("mousedown", (e) => { if (e.target.id === "art-set
 
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !menu.classList.contains("hidden")) return;
-  if (art) closeArt();
+  if (max) closeMax();
+  else if (art) closeArt();
   else if (!$("art-set").classList.contains("hidden")) closeArtSettings();
   else if (gameOpen && !document.querySelector(".scrim:not(.hidden)") && !$("page-games").classList.contains("hidden")) closeGamePage();
 });

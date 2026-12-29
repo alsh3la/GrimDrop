@@ -267,6 +267,33 @@ public static class InstalledGames
         return game.Exe is { } exe && IsProgram(exe) && exists(exe) ? new(exe, FileName(exe)) : null;
     }
 
+    /// The programs of each launcher. They stay open for its games.
+    private static readonly Dictionary<string, string[]> Launchers = new()
+    {
+        [Steam] = ["steam", "steamwebhelper"],
+        [Epic] = ["epicgameslauncher", "epicwebhelper"],
+        [Gog] = ["galaxyclient", "galaxyclient helper"],
+        [Xbox] = ["xboxapp", "xboxpcapp"],
+        [Ea] = ["eadesktop", "ealauncher", "eabackgroundservice"],
+        [Ubisoft] = ["upc", "ubisoftconnect", "uplaywebcore"],
+        [BattleNet] = ["battle.net", "agent"],
+        [Riot] = ["riotclientservices", "riotclientux", "riotclientuxrender", "riotclientcrashhandler"],
+    };
+
+    /// A game added by hand could need any launcher, so all of them stay.
+    public static bool IsLauncherOf(string source, string program)
+    {
+        var name = FileName(program).ToLowerInvariant();
+        if (name.EndsWith(".exe")) name = name[..^4];
+        return Launchers.Any(l => (l.Key == source || !Launchers.ContainsKey(source)) && l.Value.Contains(name));
+    }
+
+    public static bool IsPartOf(LibraryGame game, string program) => IsPartOf(game.Folder, game.Exe, program);
+
+    /// A program in the game's folder, or the game's own .exe.
+    public static bool IsPartOf(string folder, string? exe, string program) =>
+        Normal(program) == Normal(exe ?? "") || (Normal(folder).Length > 3 && Normal(program).StartsWith(Normal(folder) + "/", StringComparison.Ordinal));
+
     public static bool IsProgram(string path) =>
         path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && (path.StartsWith(@"\\") || path.StartsWith('/') || (path.Length > 3 && path[1] == ':'));
 
