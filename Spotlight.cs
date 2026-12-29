@@ -170,7 +170,7 @@ public sealed class Spotlight : IDisposable
         SetForegroundWindow(hwnd);
         _visible = true;
         _web!.Focus(FocusState.Programmatic);
-        Post(new { type = "show", theme = _main.Session.Theme, hotkey = Hotkey });
+        Post(new { type = "show", theme = _main.Session.Theme, accent = _main.Session.Accent, hotkey = Hotkey });
         _ = _search.RefreshAppsAsync();
     }
 

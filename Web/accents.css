@@ -1,0 +1,16 @@
+/* The accent colours (Settings › Appearance), for Grim's page and Spotlight. Violet is Grim's own and the default.
+   The names --violet and --lilac are the accent's roles, whatever its colour:
+     --violet    fills, always with white text (4.5:1 or more)
+     --violet-2  the lighter fill: hover, bars, sliders
+     --lilac     the accent as text, icons and lines on dark cards
+   A new accent also goes in Web/js/core.js (ACCENTS) and Accents.cs. No red or amber: they mean danger and warning. */
+:root, [data-accent] {
+  --violet: #7752f2; --violet-2: #8866fa; --lilac: #b9a5ff;
+  --violet-soft: color-mix(in srgb, var(--violet-2) 17%, transparent);
+}
+[data-accent="blue"]     { --violet: #2b6be0; --violet-2: #4180f0; --lilac: #93bbff; }
+[data-accent="teal"]     { --violet: #0d7c80; --violet-2: #148d91; --lilac: #6fd6d6; }
+[data-accent="green"]    { --violet: #24803f; --violet-2: #2f934c; --lilac: #8bd99c; }
+[data-accent="orange"]   { --violet: #b4530f; --violet-2: #c9641e; --lilac: #ffb088; }
+[data-accent="pink"]     { --violet: #c7367f; --violet-2: #d94f94; --lilac: #ff9fcb; }
+[data-accent="graphite"] { --violet: #676477; --violet-2: #7b788c; --lilac: #cfcbdc; }

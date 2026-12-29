@@ -59,8 +59,19 @@ public sealed class Shelf : IDisposable
         catch { _config = new(); }
         foreach (var path in _config.Items.Where(p => File.Exists(p) || Directory.Exists(p))) _items.Add(new ShelfItem { Path = path });
         _items.CollectionChanged += (_, _) => { Save(); Changed?.Invoke(); };
-        _edge = new EdgeDropZone(ui, paths => { Add(paths); Show(); });
+        _edge = new EdgeDropZone(ui, paths => { Add(paths); Show(); }, () => Accents.Fill(_main.Session.Accent));
         _edge.Enabled = _config.EdgeZone;
+        _main.Session.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(DropSession.Accent) && _dragAll is not null) _dragAll.Background = AccentBrush();
+        };
+    }
+
+    /// The accent colour, see-through, for "Drag all".
+    private SolidColorBrush AccentBrush()
+    {
+        var fill = Accents.Fill(_main.Session.Accent);
+        return new SolidColorBrush(ColorHelper.FromArgb(0x55, fill.R, fill.G, fill.B));
     }
 
     public event Action? Changed;
@@ -287,7 +298,7 @@ public sealed class Shelf : IDisposable
         _dragAll = new Border
         {
             CanDrag = true, CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4, 10, 4),
-            Background = new SolidColorBrush(ColorHelper.FromArgb(0x55, 0x8a, 0x5c, 0xff)),
+            Background = AccentBrush(),
             Child = new TextBlock { Text = "⠿ Drag all", FontSize = 12 },
         };
         ToolTipService.SetToolTip(_dragAll, "Drag everything on the Shelf into a folder or app");
@@ -508,6 +519,7 @@ internal sealed class EdgeDropZone : IDisposable
     private static readonly Dictionary<IntPtr, EdgeDropZone> Instances = new();
     private readonly DispatcherQueue _ui;
     private readonly Action<List<string>> _dropped;
+    private readonly Func<Windows.UI.Color> _accent;
     private readonly Timer _timer;
     private IntPtr _hwnd;
     private volatile bool _shown, _showing;
@@ -516,10 +528,11 @@ internal sealed class EdgeDropZone : IDisposable
     private int _fontPx = 14;
 
     /// The window lives on the UI thread (it needs its message loop); the timer only reads the pointer.
-    public EdgeDropZone(DispatcherQueue ui, Action<List<string>> dropped)
+    public EdgeDropZone(DispatcherQueue ui, Action<List<string>> dropped, Func<Windows.UI.Color> accent)
     {
         _ui = ui;
         _dropped = dropped;
+        _accent = accent;
         _timer = new Timer(_ => Tick(), null, Timeout.Infinite, Timeout.Infinite);
     }
 
@@ -655,7 +668,8 @@ internal sealed class EdgeDropZone : IDisposable
     {
         var dc = BeginPaint(hwnd, out var ps);
         GetClientRect(hwnd, out var rc);
-        var brush = CreateSolidBrush(0x00FF5C8Au);                      // #8a5cff as 0x00BBGGRR
+        var accent = _accent();
+        var brush = CreateSolidBrush((uint)(accent.B << 16 | accent.G << 8 | accent.R));      // 0x00BBGGRR
         FillRect(dc, ref rc, brush);
         DeleteObject(brush);
         var font = CreateFont(-_fontPx, 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI");

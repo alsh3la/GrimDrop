@@ -175,6 +175,7 @@ $("results").addEventListener("click", (e) => {
 function onMessage(m) {
   if (m.type === "show") {
     document.body.classList.toggle("black", m.theme === "black");
+    document.documentElement.dataset.accent = m.accent || "violet";
     q.select();
     q.focus();
     send("query", { q: q.value, seq: ++seq });
