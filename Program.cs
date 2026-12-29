@@ -11,6 +11,8 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // The part that measures the internet per app runs as administrator and has no window (NetMeter.cs).
+        if (args is [NetMeter.Argument, var pipe]) return NetMeter.Run(pipe);
         try
         {
             WinRT.ComWrappersSupport.InitializeComWrappers();

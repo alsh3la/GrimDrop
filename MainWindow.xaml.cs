@@ -24,6 +24,10 @@ public sealed partial class MainWindow : Window
     public DropSession Session { get; }
     public Maintenance Maintenance { get; }
     public NetBlock NetBlock { get; }
+    public NetUsage NetUsage { get; }
+    public AppManager Apps { get; }
+    public TextShortcuts TextShortcuts { get; }
+    private readonly TextShortcutKeys _shortcutKeys;
     public GitDashboard Git { get; }
     public FileLibrary Files { get; }
     private readonly FileReader _fileReader;
@@ -115,7 +119,12 @@ public sealed partial class MainWindow : Window
         // A countdown's alert shows even with the window in front.
         Session.Countdowns.Notice += (title, text) => { if (Session.Notifications) _tray.Notify(title, text, () => { ShowWindow(); _bridge?.Navigate("countdowns"); }); };
         Session.Mic.Notice += (title, text) => DispatcherQueue.TryEnqueue(() => Notify(title, text, ShowWindow));
-        NetBlock = new NetBlock(run => { if (DispatcherQueue.HasThreadAccess) run(); else DispatcherQueue.TryEnqueue(() => run()); });
+        Action<Action> ui = run => { if (DispatcherQueue.HasThreadAccess) run(); else DispatcherQueue.TryEnqueue(() => run()); };
+        NetBlock = new NetBlock(ui);
+        NetUsage = new NetUsage(ui);
+        Apps = new AppManager(ui);
+        TextShortcuts = new TextShortcuts(AppPaths.File("shortcuts.json"));
+        _shortcutKeys = new TextShortcutKeys(TextShortcuts);
         Maintenance = new Maintenance(DispatcherQueue, () => Session.Boost.ActiveGame is not null);
         Maintenance.Notice += (title, text) => Notify(title, text, ShowWindow);
         Files = new FileLibrary(() => Session.ReceiveDirectory);
@@ -155,6 +164,8 @@ public sealed partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            _shortcutKeys.Dispose();
+            NetUsage.Dispose();
             Mic.Dispose();
             MusicBot.Dispose();
             DiscordMusic.Dispose();
@@ -291,6 +302,8 @@ public sealed partial class MainWindow : Window
         if (Awake.IsOn) return "Grim keeps the PC awake";
         if (Maintenance.Busy is not null || Git.Busy is not null) return "Grim is working";
         if (Files.Ops.Progress is not null) return "files are being moved or copied";
+        if (Apps.Updates.Busy == "updating" || Apps.Busy is not null) return "apps are being updated or uninstalled";
+        if (NetUsage.Live is not null) return "Grim measures the internet use";
         // A window someone may be using: only after 10 minutes without mouse or keyboard.
         if (AppWindow.IsVisible && AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized } && IdleMinutes() < 10)
             return "the window is open";

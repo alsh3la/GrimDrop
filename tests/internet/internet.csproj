@@ -1,0 +1,16 @@
+<!-- Which apps use the internet: what is counted, and the live meter around a real download. On Windows, as administrator:
+     dotnet run in this folder. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>Drop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\NetUsage.cs;..\..\NetMeter.cs;..\..\GameGuard.cs;..\..\Thumbnails.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
+  </ItemGroup>
+</Project>

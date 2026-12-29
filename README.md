@@ -147,6 +147,31 @@ Grim is closed. **Block a folder…** does it for every .exe in a folder, e.g. a
 script blocked completely are listed too, and **Allow** removes the block. Windows' own programs can't be blocked. Needs permission
 from Windows each time; the script that runs is `Scripts\BlockInternet.ps1`.
 
+The page **Internet** has the same button on each app:
+- **Today, 7 days, 30 days**: what each app received and sent, from Windows' own record (the one behind its Data usage page) for the network
+  the PC is on. It can run an hour behind. A green dot is an app with an open connection to the internet (`NetUsage.cs`).
+- **Live**: each app's speed, every second. Only an administrator can measure other programs, so Windows asks, and a second Grim.exe without
+  a window does it (`NetMeter.cs`) until you press Stop or Grim closes. It counts sizes from Windows' own event log of the network, for
+  addresses on the internet only; what is in the traffic, and with whom, is neither read nor kept.
+- Windows' own programs and Store apps have no Block button: Windows needs the first, and the second change their path with every update.
+
+## Apps
+Sidebar › **Apps** (`AppManager.cs`, `AppUpdates.cs`) lists what Windows' Settings and the Store list as installed.
+- **Update all** and **Update** use winget, Microsoft's own installer (App Installer, part of Windows 11): it downloads from the app's maker,
+  checks the download and runs the installer silently, one app after the other. Open apps may close, so Grim asks first. Updates are looked
+  for when the page is opened and the last look was over 6 hours ago. Apps whose installed version winget can't tell are left out.
+- **Uninstall** asks, then runs the app's own uninstaller (or removes the Store app). Grim never deletes an app's files itself;
+  Maintenance › Leftovers finds what stays behind.
+
+## Text shortcuts
+Sidebar › **Text shortcuts**: type `;mail` in any app and it becomes your text (`TextShortcuts.cs`, `TextShortcutKeys.cs`). `{date}`, `{time}`
+and `{cursor}` (where the cursor ends up) are filled in.
+- A shortcut starts with a symbol, so ordinary words never set it off, and works the moment its last letter is typed.
+- Grim looks at the keyboard only while there are shortcuts and they're on, and never while a game runs. It keeps the last few letters in
+  memory and forgets them at a click, Enter or another window; nothing typed is saved, logged or sent.
+- Windows doesn't show Grim the keys typed in apps that run as administrator, so shortcuts don't work there.
+- They are in `%LOCALAPPDATA%\Grim\shortcuts.json` as plain text: no place for passwords.
+
 ## Maintenance
 Sidebar › **Maintenance** scans and cleans, with the size of each item:
 - **Temporary files**: `%TEMP%` and `C:\Windows\Temp` (where allowed); files from the last 24 h stay.
@@ -220,8 +245,9 @@ doesn't lock the index (`GIT_OPTIONAL_LOCKS=0`). Settings in `%LOCALAPPDATA%\Gri
 Shortcuts are recorded in the page (press the keys); one already used by another app is refused with a message.
 
 ### What runs as administrator
-Only two actions, and only after Windows asks: **Create restore point** runs `Scripts\CreateRestorePoint.ps1`
-(a plain file next to Grim.exe, readable by anyone), and **Add Arabic** runs Windows' `dism.exe` to add the
+Only these, and only after Windows asks: **Create restore point** runs `Scripts\CreateRestorePoint.ps1`
+(a plain file next to Grim.exe, readable by anyone), blocking and allowing a program runs `Scripts\BlockInternet.ps1`, Internet › **Live** runs
+`Grim.exe --net-meter`, moving some leftovers to the Recycle Bin, installers and uninstallers of other apps that ask for it, and **Add Arabic** runs Windows' `dism.exe` to add the
 Arabic OCR feature. Grim never runs encoded or hidden commands.
 
 ## Logs and diagnostics
@@ -314,7 +340,7 @@ yt-dlp) into `%LOCALAPPDATA%\Grim\DiscordMusic`; nothing is installed on the PC.
 ## Backup
 **Settings › Backup** saves the setup in one `.grimbackup` file (plain JSON) and restores it, on this PC or another one (`SetupBackup.cs`).
 - In it: settings, theme, accent and sidebar, shortcuts, Spotlight pins, games and boost options, display presets, repository folders,
-  maintenance choices, countdowns and the account picture. A new settings file has to be added to the list in `SetupBackup.cs`.
+  text shortcuts, maintenance choices, countdowns and the account picture. A new settings file has to be added to the list in `SetupBackup.cs`.
 - Not in it: this PC's key and paired devices, the bots' tokens and links, blocked programs, Spotlight history and the Shelf's files.
   Restoring leaves the ones on the PC as they are.
 - Restoring restarts Grim: the backup is put in place at start, before anything reads its settings. The setup from before is kept
@@ -333,6 +359,10 @@ python tests/files/app.py Grim.exe     # the Files page in the real app (Windows
 dotnet run --project tests/games       # finding installed games and their artwork
 dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)
 dotnet run --project tests/netblock    # blocking a program's internet (Windows, as administrator)
+dotnet run --project tests/shortcuts   # text shortcuts: what is allowed, date, time and cursor
+dotnet run --project tests/shortcutkeys # typing them into a real text box (Windows)
+dotnet run --project tests/apps        # installed apps, uninstalling one, updates (Windows, a build machine: it updates an app)
+dotnet run --project tests/internet    # measuring a download per app (Windows, as administrator)
 python tests/test_ui.py                # clicks through every page (pip install playwright)
 ```
 

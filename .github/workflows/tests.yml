@@ -63,6 +63,8 @@ jobs:
         run: dotnet run --project tests/backup
       - name: Finding installed games
         run: dotnet run --project tests/games
+      - name: Text shortcuts (rules, date and cursor)
+        run: dotnet run --project tests/shortcuts
 
   # The Discord bot the way Grim runs it: one-click setup, on, off, quitting; then the bot's own tests with the Python it got.
   discord:
@@ -127,6 +129,21 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Block and allow
         run: dotnet run --project tests/netblock
+
+  # Text shortcuts typed into a real text box; the list of apps with a real uninstall and update; a download measured by the live meter.
+  tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [shortcutkeys, apps, internet]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project tests/${{ matrix.part }}
 
   # Grim.exe installs itself in one place, a newer one takes over, an older one never does, and a waiting update goes in at start.
   install:
