@@ -11,7 +11,7 @@
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\Wire.cs;..\..\DropCrypto.cs;..\..\SystemMonitor.cs;..\..\PcFiles.cs" LinkBase="App" />
+    <Compile Include="..\..\Wire.cs;..\..\DropCrypto.cs;..\..\SystemMonitor.cs;..\..\PcFiles.cs;..\..\AppPaths.cs" LinkBase="App" />
     <Content Include="protocol-vectors.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.*" />
   </ItemGroup>
