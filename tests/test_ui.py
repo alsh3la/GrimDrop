@@ -316,15 +316,47 @@ with sync_playwright() as p:
     page.fill("#games-search", "zzz"); assert page.inner_text("#games-empty") == "No game matches."
     page.fill("#games-search", ""); page.click('#games-filter [data-source="hidden"]')
     assert tiles() == ["Some <b>Tool</b>"]
-    page.click("#games-grid .game-tile"); page.click('#device-menu [data-act="hide"]'); expect("on: false", "show it again")
+    page.click("#games-grid .game-tile", button="right"); page.click('#device-menu [data-act="hide"]'); expect("on: false", "show it again")
     page.evaluate("() => onMessage({ ...library, games: library.games.map((g) => ({ ...g, hidden: false })) })")
     assert len(tiles()) == 8 and page.locator('#games-filter [data-source="hidden"]').count() == 0, "an empty filter goes back to All"
-    page.focus('[data-key="steam:620"]'); page.keyboard.press("Enter")
-    assert page.is_hidden('#device-menu [data-act="boost"]') and page.is_hidden('#device-menu [data-act="remove"]')
-    page.keyboard.press("Enter"); expect("gamesOpen {key: steam:620}", "open the folder from the keyboard")
-    page.click('.game-tile:has-text("Call of Duty")'); page.click('#device-menu [data-act="remove"]')
+    page.focus('#games-grid [data-key="steam:620"]'); page.keyboard.press("Enter")
+    assert page.is_visible("#game-page") and page.is_hidden("#games-library") and page.inner_text("#game-page h1") == "Portal 2"
+    assert page.locator('#game-page [data-act="boost"], #game-page [data-act="remove"]').count() == 0
+    page.wait_for_timeout(200); shots and page.screenshot(path=os.path.join(shots, "game-page.png"))
+    page.focus('#game-page [data-act="folder"]'); page.keyboard.press("Enter"); expect("gamesOpen {key: steam:620}", "open the folder from the keyboard")
+
+    # artwork: search, choose, back to automatic
+    page.click('#game-page [data-act="art"]'); expect("artFind {key: steam:620, kind: cover, text: Portal 2}", "search on opening")
+    assert page.inner_text("#art-note") == "Searching…" and page.is_disabled("#art-auto") and "automatic" in page.inner_text("#art-list .now")
+    page.evaluate("""() => { const url = library.games.find((g) => g.key === "epic:Sugar").art.cover.url;
+      onMessage({ type: "artFound", key: "steam:620", kind: "cover", busy: false, note: null, items: [{ id: 7, url, title: "Portal <i>2</i>", source: "steamgriddb", author: "Me" }, { id: 8, url, title: "Portal", source: "steam" }] });
+      onMessage({ type: "artFound", key: "steam:620", kind: "logo", busy: false, note: "late", items: [] }); }""")
+    assert page.locator("#art-list button").count() == 2 and page.inner_text('#art-list [data-id="7"] span') == "Portal <i>2</i> · SteamGridDB, by Me"
+    shots and page.screenshot(path=os.path.join(shots, "art-picker.png"))
+    page.click('#art-list [data-id="7"]'); expect("artPick {key: steam:620, id: 7}", "choose a picture")
+    page.evaluate("() => { library.games.find((g) => g.key === 'steam:620').art.cover.picked = true; onMessage(library); }")
+    page.click("#art-auto"); expect("artAuto {key: steam:620, kind: cover}", "back to automatic")
+    page.click('#art-kind [data-kind="logo"]'); page.fill("#art-text", "Portal"); page.keyboard.press("Enter")
+    expect("artFind {key: steam:620, kind: logo, text: Portal}", "search under another name")
+    page.click("#art-file"); expect("artFile {key: steam:620, kind: logo}", "a picture from the PC")
+    page.evaluate("() => onMessage({ type: 'artPicked', key: 'steam:620', error: 'Too big' })"); assert page.inner_text("#art-note") == "Too big"
+    page.keyboard.press("Escape"); assert page.is_hidden("#art") and page.is_visible("#game-page"); expect("artStop", "stop searching")
+    page.keyboard.press("Escape"); assert page.is_hidden("#game-page") and page.is_visible("#games-library")
+    page.select_option("#games-look", "banner"); assert page.locator("#games-grid.banners .game-art").count() == 3
+    page.select_option("#games-look", "cover")
+    page.click("#games-top"); assert page.inner_text("#game-page h1") == "Hollow Knight"
+    page.click("#game-back")
+
+    # artwork settings
+    page.click("#games-art"); page.fill("#art-key", "abc123"); page.click("#art-key-save"); expect("artKey {value: abc123}", "save a key")
+    page.evaluate("() => onMessage({ type: 'artKey', error: 'No good' })"); assert page.inner_text("#art-key-note") == "No good" and page.is_enabled("#art-key-save")
+    shots and page.screenshot(path=os.path.join(shots, "art-settings.png"))
+    page.click("#art-online"); expect("artOnline {on: false}", "turn online artwork off")
+    page.click("#art-set-close"); assert page.is_hidden("#art-set") and page.input_value("#art-key") == ""
+
+    page.click('.game-tile:has-text("Call of Duty")', button="right"); page.click('#device-menu [data-act="remove"]')
     page.click("#ask-yes"); expect("gbRemoveGame", "remove an added game")
-    page.click('.game-tile:has-text("Call of Duty")'); page.click('#device-menu [data-act="boost"]')
+    page.click('.game-tile:has-text("Call of Duty")', button="right"); page.click('#device-menu [data-act="boost"]')
     assert page.is_visible("#page-boost") and page.inner_text("#ge-title") == "Call of Duty"
     page.click("#ge-cancel"); page.click('[data-page="games"]')
     page.click("#games-add"); expect("gamesAdd", "add a game")

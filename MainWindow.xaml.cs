@@ -384,6 +384,15 @@ public sealed partial class MainWindow : Window
         return true;
     }
 
+    /// A picture for a game's artwork, or null.
+    public async Task<string?> PickArtworkAsync()
+    {
+        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.PicturesLibrary, ViewMode = PickerViewMode.Thumbnail };
+        foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".webp" }) picker.FileTypeFilter.Add(ext);
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return (await picker.PickSingleFileAsync())?.Path;
+    }
+
     /// A program (.exe) chosen by the user, or null.
     public async Task<string?> PickProgramAsync()
     {

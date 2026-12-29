@@ -16,7 +16,8 @@ public sealed record LibraryGame(string Key, string Source, string Id, string Na
 /// Everything here takes its folders as arguments, so tests/games runs it on made-up PCs.
 public static class InstalledGames
 {
-    public const string Steam = "steam", Epic = "epic", Gog = "gog", Xbox = "xbox", Added = "added";
+    public const string Steam = "steam", Epic = "epic", Gog = "gog", Xbox = "xbox", Ea = "ea", Ubisoft = "ubisoft", BattleNet = "battlenet", Riot = "riot",
+                        Added = "added";
 
     // MARK: Steam
 
@@ -139,6 +140,72 @@ public static class InstalledGames
         return Encoding.Unicode.GetString(bytes, 8, (bytes.Length - 8) / 2 * 2).Split('\0', StringSplitOptions.RemoveEmptyEntries)
                        .Where(n => !n.Contains("..") && !n.Contains(':')).ToList();
     }
+
+    // MARK: EA, Ubisoft, Battle.net and Riot
+
+    /// One program from Windows' list of installed apps (the Uninstall keys in the registry), as text.
+    public sealed record AppEntry(string Key, string? Name, string? Folder, string? Uninstall, string? Icon = null);
+
+    /// EA's installer leaves __Installer\installerdata.xml in every game, with its id and name.
+    public static List<InstalledGame> FromEa(IEnumerable<AppEntry> apps)
+    {
+        var games = new List<InstalledGame>();
+        foreach (var app in apps)
+        {
+            if (app.Key.StartsWith("Steam App ", StringComparison.OrdinalIgnoreCase) || !HasFolder(app.Folder)) continue;
+            var data = Path.Combine(app.Folder!, "__Installer", "installerdata.xml");
+            var known = File.Exists(data);
+            if (!known && app.Uninstall?.Contains("EAInstaller", StringComparison.OrdinalIgnoreCase) != true) continue;
+            var xml = known ? Try(() => ReadXml(data)) : null;
+            string? Value(string element) => xml?.Descendants().FirstOrDefault(e => e.Name.LocalName.Equals(element, StringComparison.OrdinalIgnoreCase))?.Value.Trim() is { Length: > 0 } v ? v : null;
+            var name = string.IsNullOrWhiteSpace(app.Name) ? Value("gameTitle") : app.Name;
+            if (name is not null) games.Add(new(Ea, Value("contentID") ?? app.Key, Clean(name), app.Folder!, IconProgram(app)));
+        }
+        return games;
+    }
+
+    /// `installs` is id and folder, from HKLM\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs. The names are in Windows' list.
+    public static List<InstalledGame> FromUbisoft(IEnumerable<(string Id, string? Folder)> installs, IReadOnlyCollection<AppEntry> apps)
+    {
+        var games = new List<InstalledGame>();
+        foreach (var (id, folder) in installs)
+        {
+            if (!HasFolder(folder)) continue;
+            var app = apps.FirstOrDefault(a => a.Key.Equals("Uplay Install " + id, StringComparison.OrdinalIgnoreCase));
+            var name = string.IsNullOrWhiteSpace(app?.Name) ? Path.GetFileName(folder!.TrimEnd('/', '\\')) : app.Name;
+            if (name.Length > 0) games.Add(new(Ubisoft, id, Clean(name), folder!, app is null ? null : IconProgram(app with { Folder = folder })));
+        }
+        return games;
+    }
+
+    /// Blizzard's uninstaller is called with the game's id: … Blizzard Uninstaller.exe" --lang=enUS --uid=wow --displayname="…"
+    public static List<InstalledGame> FromBattleNet(IEnumerable<AppEntry> apps) =>
+        apps.Where(a => a.Uninstall?.Contains("Blizzard Uninstaller.exe", StringComparison.OrdinalIgnoreCase) == true && HasFolder(a.Folder) && !string.IsNullOrWhiteSpace(a.Name))
+            .Select(a => (App: a, Id: Option(a.Uninstall!, "--uid=")))
+            .Where(a => a.Id is not (null or "battle.net" or "agent"))
+            .Select(a => new InstalledGame(BattleNet, a.Id!, Clean(a.App.Name!), a.App.Folder!, IconProgram(a.App)))
+            .ToList();
+
+    /// Riot's keys are named "Riot Game valorant.live". Its client and Vanguard aren't games.
+    public static List<InstalledGame> FromRiot(IEnumerable<AppEntry> apps)
+    {
+        const string prefix = "Riot Game ";
+        return apps.Where(a => a.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && HasFolder(a.Folder) && !string.IsNullOrWhiteSpace(a.Name)
+                               && !a.Key.Contains("client", StringComparison.OrdinalIgnoreCase))
+                   .Select(a => new InstalledGame(Riot, a.Key[prefix.Length..].ToLowerInvariant(), Clean(a.Name!), a.Folder!, IconProgram(a)))
+                   .ToList();
+    }
+
+    private static bool HasFolder(string? folder) => !string.IsNullOrWhiteSpace(folder) && Path.IsPathRooted(folder) && Directory.Exists(folder);
+
+    private static string? Option(string command, string name)
+    {
+        var at = command.IndexOf(name, StringComparison.OrdinalIgnoreCase);
+        return at < 0 ? null : command[(at + name.Length)..].TrimStart('"').Split(' ', '"')[0].ToLowerInvariant() is { Length: > 0 } value ? value : null;
+    }
+
+    /// The entry's icon is often the game's own program: "D:\Game\game.exe",0
+    private static string? IconProgram(AppEntry app) => Program(app.Folder!, app.Icon?.Split(',')[0].Trim().Trim('"'));
 
     private static XDocument ReadXml(string file)
     {

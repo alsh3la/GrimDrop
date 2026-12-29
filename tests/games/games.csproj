@@ -1,4 +1,4 @@
-<!-- Runs InstalledGames.cs on made-up PCs: Steam, Epic, GOG and Xbox files, broken ones, and one list with Game Boost. On any system: dotnet run in this folder. -->
+<!-- Runs InstalledGames.cs on made-up PCs with every launcher, and Artwork.cs against a stand-in for Steam and SteamGridDB. On any system: dotnet run in this folder. -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -9,6 +9,6 @@
     <LangVersion>preview</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\InstalledGames.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
+    <Compile Include="..\..\InstalledGames.cs;..\..\Artwork.cs;..\..\ArtworkSources.cs;..\..\SetupBackup.cs;..\..\CountdownMerge.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
   </ItemGroup>
 </Project>

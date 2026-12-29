@@ -17,6 +17,8 @@ namespace Drop;
 public sealed class WebBridge : IDisposable
 {
     public const string Host = "drop.app";
+    /// Where the page finds game pictures: %LOCALAPPDATA%\Grim\Artwork. A name that can never be a real site.
+    private const string ArtHost = "grim-art.example";
 
     private readonly MainWindow _window;
     private readonly WebView2 _web;
@@ -95,6 +97,8 @@ public sealed class WebBridge : IDisposable
 
         core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppContext.BaseDirectory, "Web"),
                                                CoreWebView2HostResourceAccessKind.DenyCors);
+        // Game pictures, straight from their folder: they'd be too big to send as text.
+        core.SetVirtualHostNameToFolderMapping(ArtHost, _window.Games.Art.Folder, CoreWebView2HostResourceAccessKind.DenyCors);
         core.WebMessageReceived += OnMessage;
         // Never leave the app page (links open in the default browser).
         core.NavigationStarting += (_, e) =>
@@ -391,12 +395,34 @@ public sealed class WebBridge : IDisposable
                     await _window.Maintenance.RecycleLeftoversAsync(lfPaths);
                     break;
                 case "lfOpen": MainWindow.ShowInFolder(Str(msg, "path")); break;
-                case "gamesScan": await _window.Games.ScanAsync(); break;
+                case "gamesScan": await _window.Games.ScanAsync(msg?["again"]?.GetValue<bool>() ?? false); break;
                 case "gamesAdd":
                     if (await _window.PickProgramAsync() is { } gameExe) _boost.AddGame(gameExe);
                     break;
                 case "gamesHide": _window.Games.Hide(Str(msg, "key"), msg?["on"]?.GetValue<bool>() ?? false); break;
                 case "gamesOpen": _window.Games.OpenFolder(Str(msg, "key")); break;
+                case "artFind":
+                    if (Game(msg) is { } wanted) _ = FindArtAsync(wanted, Str(msg, "kind"), Str(msg, "text"));
+                    break;
+                case "artStop": _window.Games.Art.StopFinding(); break;
+                case "artPick":
+                    if (Game(msg) is { } picked)
+                        Post(new { type = "artPicked", key = picked.Key, error = await _window.Games.Art.PickAsync(picked.Key, msg?["id"]?.GetValue<int>() ?? -1) });
+                    break;
+                case "artFile":
+                    if (Game(msg) is { } own && await _window.PickArtworkAsync() is { } ownFile)
+                        Post(new { type = "artPicked", key = own.Key, error = await _window.Games.Art.UseFileAsync(own.Key, Str(msg, "kind"), ownFile) });
+                    break;
+                case "artAuto":
+                    if (Game(msg) is { } auto)
+                    {
+                        _window.Games.Art.Unpick(auto.Key, Str(msg, "kind"));
+                        _ = _window.Games.ScanAsync();
+                    }
+                    break;
+                case "artOnline": await _window.Games.SetArtOnlineAsync(msg?["on"]?.GetValue<bool>() ?? true); break;
+                case "artKey": Post(new { type = "artKey", error = await _window.Games.SetKeyAsync(Str(msg, "value")) }); break;
+                case "artKeyPage": Process.Start(new ProcessStartInfo("https://www.steamgriddb.com/profile/preferences") { UseShellExecute = true }); break;
                 case "gbScan": await _boost.ScanAsync(); break;
                 case "gbClose":
                     var ids = msg?["ids"]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? [];
@@ -914,6 +940,17 @@ public sealed class WebBridge : IDisposable
         });
     }
 
+    private LibraryGame? Game(JsonNode? msg) => _window.Games.Games.FirstOrDefault(g => g.Key == Str(msg, "key"));
+
+    private static string ArtUrl(string file) => $"https://{ArtHost}/{file}";
+
+    private Task FindArtAsync(LibraryGame game, string kind, string text) => !ArtKind.All.Contains(kind) ? Task.CompletedTask
+        : _window.Games.Art.FindAsync(game, kind, text, (items, busy, note) => Post(new
+        {
+            type = "artFound", key = game.Key, kind, busy, note,
+            items = items.Select(c => new { id = c.Id, url = ArtUrl(c.File), title = c.Image.Title, source = c.Image.Source, author = c.Image.Author }),
+        }));
+
     private void PushGames()
     {
         if (!_ready) return;
@@ -924,9 +961,12 @@ public sealed class WebBridge : IDisposable
             busy = games.Busy,
             waiting = games.Waiting,
             scanned = games.ScannedAt is not null,
+            artwork = new { busy = games.Art.Busy, problem = games.Art.Problem, online = games.Art.Online, key = games.HasKey },
             games = games.Games.Select(g => new
             {
                 key = g.Key, source = g.Source, name = g.Name, icon = games.Icon(g), boost = g.BoostPath,
+                art = ArtKind.All.Select(kind => (kind, art: games.Art.Get(g.Key, kind))).Where(a => a.art is not null)
+                             .ToDictionary(a => a.kind, a => new { url = ArtUrl(a.art!.File), source = a.art.Source, author = a.art.Author, picked = games.Art.IsPicked(g.Key, a.kind) }),
                 played = g.Played?.ToUnixTimeMilliseconds(), playing = games.IsPlaying(g), hidden = g.Hidden,
             }),
         });

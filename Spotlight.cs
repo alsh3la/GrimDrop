@@ -636,7 +636,7 @@ public sealed class Spotlight : IDisposable
             new("grim.day", "Display preset: Day", "Bright screens", "brightness day monitor display", "display", () => _ = _main.Displays.ApplyPresetAsync("day")),
             new("grim.game", "Display preset: Game", "Screens for gaming", "brightness game monitor display", "display", () => _ = _main.Displays.ApplyPresetAsync("game")),
             new("grim.boost", "Game Boost", "Close background apps for a game", "game boost fps performance", "boost", () => Page("boost")),
-            new("grim.games", "Games", "Grim › Games", "games library steam epic gog xbox installed", "boost", () => Page("games")),
+            new("grim.games", "Games", "Grim › Games", "games library steam epic gog xbox ea ubisoft battle.net riot installed artwork covers", "boost", () => Page("games")),
             new("grim.clean", "Clean up the PC", "Grim › Maintenance", "maintenance clean temp cache junk leftovers", "clean", () => Page("maint")),
             new("grim.git", "Git projects", "Grim › Git", "git repos repositories pull push code", "git", () => Page("git")),
             new("grim.clipboard", "Clipboard history", "Grim › Clipboard", "clipboard history copied text", "clip", () => Page("clipboard")),

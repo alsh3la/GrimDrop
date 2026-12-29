@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://grim-art.example; script-src 'self'">
   <title>Grim</title>
   <link rel="stylesheet" href="accents.css">
   <link rel="stylesheet" href="app.css">
@@ -369,13 +369,16 @@
         <header class="page-head head-row">
           <div>
             <h1>Games</h1>
-            <p>Installed games from Steam, Epic, GOG and Xbox, and the ones Game Boost knows.</p>
+            <p>Every game installed on this PC, with its artwork.</p>
           </div>
           <div class="btn-row">
             <button class="btn" id="games-scan">Look again</button>
             <button class="btn" id="games-add">Add a game…</button>
+            <button class="btn" id="games-art">Artwork settings</button>
           </div>
         </header>
+        <div id="games-library">
+        <button class="games-top hidden" id="games-top"></button>
         <div class="banner hidden" id="games-waiting">A game is running. Grim looks for installed games when it closes.</div>
         <div class="games-bar hidden" id="games-bar">
           <div class="games-filter" id="games-filter"></div>
@@ -384,9 +387,16 @@
             <option value="played">Last played first</option>
             <option value="name">By name</option>
           </select>
+          <select class="select" id="games-look" aria-label="Pictures">
+            <option value="cover">Covers</option>
+            <option value="banner">Banners</option>
+          </select>
         </div>
+        <div class="row-sub games-status hidden" id="games-status" role="status"></div>
         <div class="games-grid" id="games-grid"></div>
         <div class="card clip-empty" id="games-empty">Looking for your games…</div>
+        </div>
+        <div class="hidden" id="game-page"></div>
       </section>
 
       <!-- Game Boost -->
@@ -1489,6 +1499,63 @@
   </div>
 
   <!-- Game Boost: which apps close for one game -->
+  <div class="scrim hidden" id="art">
+    <div class="welcome art" role="dialog" aria-modal="true" aria-labelledby="art-title">
+      <h2 id="art-title">Artwork</h2>
+      <div class="seg" id="art-kind">
+        <button class="seg-btn" data-kind="cover">Cover</button>
+        <button class="seg-btn" data-kind="banner">Banner</button>
+        <button class="seg-btn" data-kind="background">Background</button>
+        <button class="seg-btn" data-kind="logo">Logo</button>
+      </div>
+      <form class="art-find" id="art-find">
+        <input class="search grow" id="art-text" type="search" aria-label="Name to search for" maxlength="100">
+        <button class="btn">Search</button>
+      </form>
+      <div class="art-list" id="art-list"></div>
+      <div class="row-sub" id="art-note" role="status"></div>
+      <div class="dialog-actions">
+        <button class="btn" id="art-file">Use a picture from this PC…</button>
+        <button class="btn" id="art-auto">Back to automatic</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="art-close">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrim hidden" id="art-set">
+    <div class="welcome" role="dialog" aria-modal="true" aria-labelledby="art-set-title">
+      <h2 id="art-set-title">Artwork settings</h2>
+      <p>Grim uses the pictures Steam has on this PC first, then Steam's store. Nothing is fetched while you play.</p>
+      <div class="card">
+        <label class="row switch-row">
+          <div>
+            <div class="row-title">Find artwork online</div>
+            <div class="row-sub">Sends the names and Steam numbers of your games to Steam, and to SteamGridDB if you add a key.</div>
+          </div>
+          <input type="checkbox" class="switch" id="art-online">
+        </label>
+        <div class="row art-key">
+          <div>
+            <div class="row-title">SteamGridDB</div>
+            <div class="row-sub">Optional. Covers made by fans, also for games Steam doesn't sell. It needs your own free key: sign in, open Preferences, then API.</div>
+            <form class="art-find" id="art-key-form">
+              <input class="search grow" type="password" id="art-key" placeholder="Your key" autocomplete="off" spellcheck="false" aria-label="SteamGridDB key">
+              <button class="btn" id="art-key-save">Save</button>
+            </form>
+            <div class="row-sub" id="art-key-note" role="status"></div>
+          </div>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn" id="art-key-page">Get a key</button>
+        <button class="btn danger" id="art-key-forget">Forget the key</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="art-set-close">Done</button>
+      </div>
+    </div>
+  </div>
+
   <div class="scrim hidden" id="game-edit">
     <div class="welcome game-edit">
       <h2 id="ge-title">Game</h2>

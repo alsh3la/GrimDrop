@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
 
@@ -23,10 +25,17 @@ public sealed class GameLibrary
     private string _seen = "";
     private string? _playing;
     private bool _loadingIcons;
+    private readonly string _keyFile = AppPaths.File("steamgriddb.bin");
+    private readonly ArtworkSources _sources;
+    private string? _key;
 
     public GameLibrary(GameBoost boost)
     {
         _boost = boost;
+        _key = ReadKey();
+        _sources = new(ArtworkSources.NewClient(), () => _key);
+        Art = new(AppPaths.Data, _sources, SteamFolder, () => _boost.ActiveGame is null);
+        Art.Changed += Combine;
         try { _saved = JsonSerializer.Deserialize<Saved>(File.ReadAllText(_file)) ?? new(); }
         catch { _saved = new(); }
         _saved.Hidden ??= [];
@@ -38,6 +47,9 @@ public sealed class GameLibrary
     /// Raised on the UI thread.
     public event Action? Changed;
 
+    /// Covers, banners, backgrounds and logos.
+    public Artwork Art { get; }
+
     public IReadOnlyList<LibraryGame> Games { get; private set; } = [];
     public bool Busy { get; private set; }
     public DateTime? ScannedAt { get; private set; }
@@ -48,7 +60,8 @@ public sealed class GameLibrary
     public bool IsPlaying(LibraryGame game) =>
         _boost.ActiveGamePath is { } path && InstalledGames.Owner(Games, path)?.Key == game.Key;
 
-    public async Task ScanAsync()
+    /// `again`: also look again for artwork that wasn't found lately.
+    public async Task ScanAsync(bool again = false)
     {
         if (Busy) return;
         if (_boost.ActiveGame is not null) { Waiting = true; Changed?.Invoke(); return; }
@@ -64,6 +77,59 @@ public sealed class GameLibrary
         finally { Busy = false; }
         Combine();
         await LoadIconsAsync();
+        await UpdateArtAsync(again);
+    }
+
+    /// Only once the Games page was opened, and never while a game runs.
+    private Task UpdateArtAsync(bool force = false) =>
+        ScannedAt is null || _boost.ActiveGame is not null ? Task.CompletedTask : Art.UpdateAsync(Games, force);
+
+    public async Task SetArtOnlineAsync(bool on)
+    {
+        Art.SetOnline(on);
+        if (on) await UpdateArtAsync(true);
+    }
+
+    // MARK: SteamGridDB key
+
+    /// Each person's own. Encrypted for this Windows account, and never in a backup.
+    public bool HasKey => _key is not null;
+
+    private string? ReadKey()
+    {
+        try { return File.Exists(_keyFile) ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(_keyFile), null, DataProtectionScope.CurrentUser)) : null; }
+        catch (Exception ex) { Log.Quiet(ex); return null; }
+    }
+
+    /// Tries the key before keeping it. Empty: forget it. Returns what went wrong, or null.
+    public async Task<string?> SetKeyAsync(string key)
+    {
+        key = key.Trim();
+        var before = _key;
+        try
+        {
+            if (key == "")
+            {
+                File.Delete(_keyFile);
+                _key = null;
+                Changed?.Invoke();
+                return null;
+            }
+            if (key.Length > 200 || !key.All(char.IsAsciiLetterOrDigit)) return "That isn't a SteamGridDB key. Copy it again from the API tab of your SteamGridDB preferences.";
+            _key = key;
+            await _sources.CheckKeyAsync();
+            File.WriteAllBytes(_keyFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(key), null, DataProtectionScope.CurrentUser));
+        }
+        catch (ArtKeyException ex) { _key = before; return ex.Message; }
+        catch (Exception ex)
+        {
+            _key = before;
+            Log.Warn("games", $"SteamGridDB key not saved: {ex.Message}");
+            return "The key couldn't be checked or saved. Check the connection and try again.";
+        }
+        Changed?.Invoke();
+        _ = UpdateArtAsync(true);
+        return null;
     }
 
     public void Hide(string key, bool hidden)
@@ -88,6 +154,11 @@ public sealed class GameLibrary
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Manifests")));
         games.AddRange(InstalledGames.FromGog(GogEntries()));
         games.AddRange(InstalledGames.FromXbox(DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.RootDirectory.FullName)));
+        var apps = Apps();
+        games.AddRange(InstalledGames.FromEa(apps));
+        games.AddRange(InstalledGames.FromUbisoft(UbisoftInstalls(), apps));
+        games.AddRange(InstalledGames.FromBattleNet(apps));
+        games.AddRange(InstalledGames.FromRiot(apps));
         Log.Info("games", "Installed: " + string.Join(", ", games.GroupBy(g => g.Source).Select(g => $"{g.Key} {g.Count()}")));
         return games;
     }
@@ -103,6 +174,42 @@ public sealed class GameLibrary
         }
         catch (Exception ex) { Log.Quiet(ex); }
         return null;
+    }
+
+    /// Windows' list of installed apps: for everyone (64 and 32 bit) and for this account.
+    private static List<InstalledGames.AppEntry> Apps()
+    {
+        var apps = new List<InstalledGames.AppEntry>();
+        foreach (var (hive, view) in new[] { (RegistryHive.LocalMachine, RegistryView.Registry64), (RegistryHive.LocalMachine, RegistryView.Registry32), (RegistryHive.CurrentUser, RegistryView.Default) })
+            try
+            {
+                using var root = RegistryKey.OpenBaseKey(hive, view);
+                using var list = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+                foreach (var name in list?.GetSubKeyNames() ?? [])
+                {
+                    using var app = list!.OpenSubKey(name);
+                    string? Text(string value) => app?.GetValue(value) as string;
+                    apps.Add(new(name, Text("DisplayName"), Text("InstallLocation")?.Trim().Trim('"'), Text("UninstallString"), Text("DisplayIcon")));
+                }
+            }
+            catch (Exception ex) { Log.Quiet(ex); }
+        return apps;
+    }
+
+    private static List<(string, string?)> UbisoftInstalls()
+    {
+        var installs = new List<(string, string?)>();
+        try
+        {
+            using var list = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs");
+            foreach (var id in list?.GetSubKeyNames() ?? [])
+            {
+                using var game = list!.OpenSubKey(id);
+                installs.Add((id, game?.GetValue("InstallDir") as string));
+            }
+        }
+        catch (Exception ex) { Log.Quiet(ex); }
+        return installs;
     }
 
     private static List<InstalledGames.GogEntry> GogEntries()
@@ -144,12 +251,17 @@ public sealed class GameLibrary
             _playing = playing;
         }
         if (playing is null && Waiting) _ = ScanAsync();
-        else _ = LoadIconsAsync();
+        else
+        {
+            _ = LoadIconsAsync();
+            _ = UpdateArtAsync();
+        }
     }
 
     private void Combine()
     {
-        Games = InstalledGames.Combine(_installed, _boost.Games.Select(g => (g.Path, g.Name)), _saved.Hidden, _saved.Played, File.Exists);
+        Games = InstalledGames.Combine(_installed, _boost.Games.Select(g => (g.Path, g.Name)), _saved.Hidden, _saved.Played, File.Exists)
+                              .Where(g => g.BoostPath is not null || !Art.IsSoftware(g)).ToList();      // Steam sells programs too
         Changed?.Invoke();
     }
 
