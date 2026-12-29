@@ -51,17 +51,22 @@ Console.WriteLine($"     {usage.Live ?? usage.LiveProblem}");
 Check(usage.Live == "on", "the meter runs");
 var copy = Path.Combine(Path.GetTempPath(), "grim meter it's.exe");
 File.Copy(curl, copy, true);
-using (var p = Process.Start(new ProcessStartInfo(copy, ["-sL", "-o", "NUL", "-m", "25", "-w", "%{size_download}", "https://codeload.github.com/alsh3la/grimdrop/zip/refs/heads/main"]) { RedirectStandardOutput = true })!)
+// Three times, each over in a second or less: Windows tells about packets when such a program is already gone.
+long size = 0;
+for (var i = 0; i < 3; i++)
 {
-    var size = long.Parse(await p.StandardOutput.ReadToEndAsync());
-    await Task.Delay(3000);
-    var app = usage.LiveApps.SingleOrDefault(a => a.Path?.EndsWith("grim meter it's.exe") == true);
-    Console.WriteLine($"     downloaded {size:N0}, counted {app?.Received:N0} received and {app?.Sent:N0} sent, fastest {top:N0} a second");
-    Check(size > 100_000 && app is not null && app.Received >= size && app.Received < size * 1.3 + 100_000, "a download is counted, for the right program");
-    Check(app!.Sent > 0 && app.Sent < app.Received, "what it sent too");
-    Check(app.NowReceived == 0 && app.NowSent == 0, $"quiet afterwards ({app.NowReceived}, {app.NowSent})");
-    Check(top > 0, "the speed of the PC");
+    using var p = Process.Start(new ProcessStartInfo(copy, ["-sL", "-o", "NUL", "-m", "25", "-w", "%{size_download}", "https://codeload.github.com/alsh3la/grimdrop/zip/refs/heads/main"]) { RedirectStandardOutput = true })!;
+    size += long.Parse(await p.StandardOutput.ReadToEndAsync());
+    await Task.Delay(1200);
 }
+await Task.Delay(2500);
+var app = usage.LiveApps.SingleOrDefault(a => a.Path?.EndsWith("grim meter it's.exe") == true);
+Console.WriteLine($"     downloaded {size:N0}, counted {app?.Received:N0} received and {app?.Sent:N0} sent, fastest {top:N0} a second");
+Console.WriteLine($"     all: {string.Join(", ", usage.LiveApps.Select(a => $"{a.Name} {a.Received:N0}/{a.Sent:N0}"))}");
+Check(size > 300_000 && app is not null && app.Received >= size && app.Received < size * 1.3 + 300_000, "downloads are counted, for the right program");
+Check(app!.Sent > 0 && app.Sent < app.Received, "what it sent too");
+Check(app.NowReceived == 0 && app.NowSent == 0, $"quiet afterwards ({app.NowReceived}, {app.NowSent})");
+Check(top > 0, "the speed of the PC");
 var meters = () => Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Environment.ProcessPath)).Length;
 Check(meters() == 2, "one meter");
 usage.StopLive();

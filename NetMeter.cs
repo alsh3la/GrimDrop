@@ -19,6 +19,7 @@ internal static class NetMeter
     private static readonly object Gate = new();
     private static readonly Dictionary<int, (long Received, long Sent)> Counted = [];
     private static readonly Dictionary<int, string> Paths = [];
+    private static HashSet<int> _running = [];
 
     /// The whole life of the second Grim.exe.
     public static int Run(string pipe)
@@ -29,12 +30,13 @@ internal static class NetMeter
             using var to = new NamedPipeClientStream(".", pipe, PipeDirection.Out, PipeOptions.None, TokenImpersonationLevel.Anonymous);
             to.Connect(5000);
             using var lines = new StreamWriter(to, new UTF8Encoding(false)) { AutoFlush = false };
+            LookAtPrograms();
             using var trace = new Trace();
             lines.WriteLine("ready");
             lines.Flush();
             while (true)
             {
-                Thread.Sleep(1000);
+                for (var i = 0; i < 5; i++) { Thread.Sleep(200); LookAtPrograms(); }
                 foreach (var (pid, received, sent) in Take()) lines.WriteLine($"{received}\t{sent}\t{pid}\t{PathOf(pid)}");
                 lines.WriteLine(".");                      // the second is over; also how a gone Grim is noticed
                 lines.Flush();
@@ -53,6 +55,23 @@ internal static class NetMeter
             return now;
         }
     }
+
+    /// Which program each process number belongs to. Windows tells about packets up to a second late, and by then a short-lived
+    /// program is gone; and it gives the numbers of closed programs to new ones. So new processes are noted as they come.
+    private static void LookAtPrograms()
+    {
+        var all = new int[8192];
+        if (!K32EnumProcesses(all, all.Length * sizeof(int), out var bytes)) return;
+        var now = all.Take(bytes / sizeof(int)).ToHashSet();
+        lock (Gate)
+        {
+            if (Paths.Count > 4000) foreach (var pid in Paths.Keys.Where(p => !now.Contains(p)).ToList()) Paths.Remove(pid);
+            foreach (var pid in now) if (!_running.Contains(pid)) { Paths.Remove(pid); PathOf(pid); }
+            _running = now;
+        }
+    }
+
+    [DllImport("kernel32.dll")] private static extern bool K32EnumProcesses([Out] int[] pids, int size, out int used);
 
     private static string PathOf(int pid)
     {
@@ -127,8 +146,6 @@ internal static class NetMeter
                 var (r, s) = Counted.GetValueOrDefault(pid);
                 Counted[pid] = sent ? (r, s + size) : (r + size, s);
             }
-            // Asked at once: a short-lived program is gone when the second is over.
-            PathOf(pid);
         }
 
         /// EVENT_TRACE_PROPERTIES (120 bytes) with room for the name behind it.
