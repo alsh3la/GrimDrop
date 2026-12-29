@@ -153,7 +153,7 @@ internal static class ProcessPaths
     // \Device\HarddiskVolume3\Games\x.exe → C:\Games\x.exe
     private static Dictionary<string, string>? _devices;
 
-    private static string? ToDosPath(string nt)
+    internal static string? ToDosPath(string nt)
     {
         for (var pass = 0; pass < 2; pass++)
         {
