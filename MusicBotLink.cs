@@ -176,7 +176,7 @@ public sealed class MusicBotLink : IDisposable
     /// BlueStacks + PlayStation App + agent (MusicBot\launcher.py), hidden; its output goes to the page's log.
     public void Start()
     {
-        if (Load() is not { } link || Running) return;
+        if (Load() is not { } link || Running || Fetching) return;
         _startedAt = DateTime.Now;
         lock (_logLock) { _log.Clear(); _health = []; }
         var pyFile = Path.Combine(link.Folder, "python_path.txt");
@@ -385,7 +385,7 @@ public sealed class MusicBotLink : IDisposable
     public async Task<string> UpdateCloudAsync()
     {
         if (Updating) return "";
-        if (Folder is not { } f || !File.Exists(Path.Combine(f, "cloud", "update.bat"))) return "cloud\\update.bat not found: pull the newest GrimDrop first.";
+        if (Folder is not { } f || !File.Exists(Path.Combine(f, "cloud", "update.bat"))) return "cloud\\update.bat not found: fetch the bot files first (Music Bot › Setup).";
         Updating = true;
         Changed?.Invoke();
         try
@@ -401,6 +401,48 @@ public sealed class MusicBotLink : IDisposable
         }
         catch (Exception ex) { return $"⚠ {ex.Message}"; }
         finally { Updating = false; Changed?.Invoke(); }
+    }
+
+    // ---- the bot's files from GitHub (BotFiles.cs) -----------------------------------------------------------
+
+    public bool Fetching { get; private set; }
+    /// Pulls a GrimDrop clone (folder, branch); null when it worked. Set by the window.
+    public Func<string, string, Task<string?>>? PullClone { get; init; }
+    /// The bot's folder, also before setup.bat has run in a fetched one.
+    public string? FilesFolder => Folder ?? (BotFiles.Has(BotFiles.DefaultFolder) ? BotFiles.DefaultFolder : null);
+
+    /// Gets the newest MusicBot folder: into the one in use, or %LOCALAPPDATA%\Grim\MusicBot on a PC without the bot.
+    public async Task<string> FetchFilesAsync()
+    {
+        if (Fetching) return "";
+        if (Running || Online || Busy) return "Turn the music bot off first, then fetch its files.";
+        if (Updating) return "Wait until the Cloudflare update is done.";
+        Fetching = true;
+        Changed?.Invoke();
+        try
+        {
+            var folder = Folder ?? BotFiles.DefaultFolder;
+            if (BotFiles.CloneRoot(folder) is { } clone && PullClone is not null)
+            {
+                if (await PullClone(clone, "main") is { } problem) return $"⚠ {problem}";
+                Log.Info("musicbot", "files pulled with Git");
+                return Then("The bot's files are up to date (pulled with Git).");
+            }
+            var r = await Task.Run(() => BotFiles.FetchAsync(Http, folder, _stop.Token));
+            Log.Info("musicbot", $"files fetched: {r.Added} new, {r.Replaced} replaced");
+            return Then(r is { Added: 0, Replaced: 0 } ? "The bot's files are already the newest."
+                : r.Replaced == 0 ? $"Fetched {Count(r.Added)}."
+                : $"Fetched {Count(r.Added + r.Replaced)}. The old ones are in the folder “previous”.");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("musicbot", $"fetching the files failed: {ex.Message}");
+            return $"⚠ Couldn't fetch the bot's files: {BotFiles.Friendly(ex)}";
+        }
+        finally { Fetching = false; Changed?.Invoke(); }
+
+        static string Count(int n) => n == 1 ? "1 file" : $"{n} files";
+        string Then(string text) => !Configured ? $"{text} Now run setup.bat in the folder." : CloudOutdated ? $"{text} Now press Update for Cloudflare." : text;
     }
 
     // ---- device switcher (config.json in the MusicBot folder; launcher.py reads it on the next start) --------
@@ -490,7 +532,7 @@ public sealed class MusicBotLink : IDisposable
 
     public void OpenFolder()
     {
-        if (Folder is { } f) Process.Start(new ProcessStartInfo("explorer.exe", $"\"{f}\"") { UseShellExecute = true })?.Dispose();
+        if (FilesFolder is { } f) Process.Start(new ProcessStartInfo("explorer.exe", $"\"{f}\"") { UseShellExecute = true })?.Dispose();
     }
 
     public void Dispose()

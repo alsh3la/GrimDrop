@@ -91,4 +91,7 @@ Members can't `/stop` or `/clear`. The owner has no limits.
 - The owner gets a private Telegram message for each of these (send `/owner <token>` to the bot once).
 - Grim keeps the PC awake while the bot is on (Music Bot › Setup).
 - **Updating the bot on Cloudflare**: Grim shows "Update" when it's needed, or run `cloud\update.bat`.
+- **Newest bot files**: Music Bot › Setup › *Fetch files* gets this folder from GitHub's `main` (a Git clone is pulled
+  instead). `config.json` stays; replaced files are kept in `previous`. On a PC without the bot, Fetch files puts it in
+  `%LOCALAPPDATA%\Grim\MusicBot`; run `setup.bat` and `cloud\deploy.bat` there.
 - **New owner link** (Music Bot › Setup) replaces the owner token; the old link stops working.
