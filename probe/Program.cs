@@ -6,9 +6,18 @@ static void Try(string n, Action a) { try { a(); } catch (Exception e) { Console
 [DllImport("ole32.dll")] static extern int CoCreateInstance(in Guid c, IntPtr o, uint x, in Guid i, out IntPtr p);
 static T Make<T>(string id) where T : class
 {
-    Marshal.ThrowExceptionForHR(CoCreateInstance(new Guid(id), 0, 4, new Guid("00000000-0000-0000-C000-000000000046"), out var p));
-    try { return WinRT.MarshalInspectable<T>.FromAbi(p); } finally { Marshal.Release(p); }
+    var iid = new Guid(typeof(T).Name switch { "PackageManager" => "b375e3b9-f2e0-5c93-87a7-b67497f7e593", "FindPackagesOptions" => "a5270edd-7da7-57a3-bace-f2593553561f",
+        "CreateCompositePackageCatalogOptions" => "21abaa76-089d-51c5-a745-c85eefe70116", "InstallOptions" => "6ee9db69-ab48-5e72-a474-33a924cd23b3", _ => "" });
+    foreach (var flags in new uint[] { 4, 4 | 0x04000000 })
+    {
+        var hr = CoCreateInstance(new Guid(id), 0, flags, iid, out var p);
+        Console.WriteLine($"create {typeof(T).Name} {flags:X} 0x{hr:X8}");
+        if (hr != 0) continue;
+        try { return WinRT.MarshalInspectable<T>.FromAbi(p); } catch (Exception e) { Console.WriteLine("  wrap: " + e.Message); } finally { Marshal.Release(p); }
+    }
+    throw new Exception("none");
 }
+Try("plain usage", () => { var p = NetworkInformation.GetInternetConnectionProfile(); Console.WriteLine("total " + p.GetNetworkUsageAsync(DateTimeOffset.Now.AddHours(-2), DateTimeOffset.Now, DataUsageGranularity.Total, new NetworkUsageStates()).AsTask().Result.Sum(u => (long)u.BytesReceived)); });
 Try("usage", () =>
 {
     foreach (var pr in NetworkInformation.GetConnectionProfiles()) Console.WriteLine("profile " + pr.ProfileName + " " + pr.GetNetworkConnectivityLevel());

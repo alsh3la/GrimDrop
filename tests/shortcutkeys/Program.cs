@@ -10,7 +10,7 @@ if (args is ["box", var shown])
         var box = new TextBox { Multiline = true, Dock = DockStyle.Fill, AcceptsReturn = true };
         var form = new Form { Text = "grim box", Width = 600, Height = 300, TopMost = true, StartPosition = FormStartPosition.CenterScreen };
         form.Controls.Add(box);
-        box.TextChanged += (_, _) => { try { File.WriteAllText(shown, box.Text); } catch (IOException) { } };
+        box.TextChanged += (_, _) => { try { File.WriteAllText(shown, box.Text, System.Text.Encoding.UTF8); } catch (IOException) { } };
         form.Shown += (_, _) => { form.Activate(); box.Focus(); File.WriteAllText(shown, ""); };
         Application.Run(form);
     });
