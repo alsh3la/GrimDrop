@@ -4,10 +4,23 @@
 if (!wv) {
   onMessage({ type: "speaker", supported: true, busy: false, connected: "bt1", auto: true, last: "bt1", status: "Playing RS iPhone's audio on this PC.",
     devices: [{ id: "bt1", name: "RS iPhone" }] });
+  {
+    const at = (days, h = 9, m = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return cdSeconds(d); };
+    const ev = (n, title, emoji, targetDate, more = {}) => ({ id: `AAAAAAAA-0000-0000-0000-00000000000${n}`, title, emoji, targetDate, accentHex: "theme", createdAt: at(-40), modifiedAt: 1, ...more });
+    const year = cdHijri(new Date()).y, ramadan = [year, year + 1].map((y) => cdFromHijri(y, 9, 1)).find((d) => d > new Date());
+    ramadan.setHours(0, 0, 0, 0);
+    onMessage({ type: "countdowns", alerts: true, peers: [{ name: "RS iPhone", at: Date.now() - 3600e3 }], events: [
+      ev(1, "Flight to Istanbul", "sf:airplane", at(12, 6, 45), { accentHex: "#38BDF8", category: "Travel", reminderOffsets: [1440, 60] }),
+      ev(2, "عيد ميلاد سارة", "num:30", at(12, 20), { accentHex: "#FBBF24", repeatDays: 365 }),
+      ev(3, "Ramadan", "🌙", cdSeconds(ramadan), { hijri: true, hijriYearly: true, milestoneAlerts: true }),
+      ev(4, "Car registration", "🚗", at(46, 8), { accentHex: "#4ADE80", category: "Errands" }),
+      ev(5, "CIPS exam", "📚", at(-6, 10), { category: "Study" }),
+    ] });
+  }
   onMessage({ type: "spot", hotkey: "Alt + Space", files: true, filesAvailable: true, shelfEdge: true, shelfCount: 3,
     pins: [{ id: "app:a", title: "Visual Studio 2026", kind: "App", exists: true }, { id: "cmd:grim.grab", title: "Grab text from the screen", kind: "Action", exists: true },
            { id: "file:x", title: "Old Project.sln", kind: "File or folder", exists: false }] });
-  onMessage({ type: "update", current: "2.1.0", auto: true, selfUpdate: true, progress: 0, checkedAt: "7:14 PM",
+  onMessage({ type: "update", current: "2.1.0", auto: true, selfUpdate: true, autoInstall: true, installed: "C:\\Users\\rs\\AppData\\Local\\Programs\\Grim", progress: 0, checkedAt: "7:14 PM",
     available: { version: "2.2.0", title: "Grim 2.2.0", notes: "- Browse files on Grim for iPhone\n- Updates from GitHub", page: "" } });
   onMessage({
     type: "state", device: "RS-GAMING-PC", receiveDir: "C:\\Users\\rs\\Downloads\\Grim", ready: true, error: null,

@@ -72,6 +72,8 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         FilesEverywhere = settings.FilesEverywhere;
         if (settings.ReceiveDirectory is { Length: > 0 } dir && Directory.Exists(dir)) ReceiveDirectory = dir;
         Boost = new GameBoost(ui);
+        Countdowns = new Countdowns(run => ui.TryEnqueue(() => run()));
+        SetUpCountdowns();
         _alertTimer = new Timer(OnAlertTick, null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(10));
 
         Devices.CollectionChanged += (_, _) => Refresh();
@@ -130,6 +132,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
 
     /// The iPhone as this PC's microphone (PhoneMic.cs).
     public PhoneMic Mic { get; } = new();
+    public Countdowns Countdowns { get; }
     public ObservableCollection<DropPeer> Devices { get; } = new();
     public ObservableCollection<DropTransfer> Transfers { get; } = new();
 
@@ -258,6 +261,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     {
         Clipboard.ContentChanged -= OnClipboardChanged;
         _alertTimer.Dispose();
+        Countdowns.Dispose();
         try { _watcher?.Stop(); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         _service = null;
         _listener?.Dispose();

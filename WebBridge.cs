@@ -64,6 +64,7 @@ public sealed class WebBridge : IDisposable
         _window.Grab.Changed += PushGrab;
         _window.Awake.Changed += PushAwake;
         _window.Displays.Changed += PushDisplays;
+        _session.Countdowns.Changed += PushCountdowns;
         _session.PropertyChanged += OnChanged;
         _session.StatusChanged += Schedule;
         _session.Devices.CollectionChanged += OnCollectionChanged;
@@ -100,6 +101,17 @@ public sealed class WebBridge : IDisposable
             if (!e.Uri.StartsWith($"https://{Host}/", StringComparison.OrdinalIgnoreCase)) e.Cancel = true;
         };
         core.NewWindowRequested += (_, e) => e.Handled = true;
+        // The page of the version before could still be in the web cache after an update.
+        var seen = AppPaths.File("page-version.txt");
+        try
+        {
+            if (!File.Exists(seen) || File.ReadAllText(seen) != Log.Version)
+            {
+                await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache | CoreWebView2BrowsingDataKinds.CacheStorage);
+                File.WriteAllText(seen, Log.Version);
+            }
+        }
+        catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
         core.Navigate($"https://{Host}/index.html");
     }
 
@@ -138,6 +150,7 @@ public sealed class WebBridge : IDisposable
                     PushNetBlock();
                     PushGit();
                     PushUpdate();
+                    PushCountdowns();
                     PushSpotlight();
                     PushSpeaker();
                     PushMusicBot();
@@ -384,6 +397,9 @@ public sealed class WebBridge : IDisposable
                 case "deviceForget": _session.ForgetDevice(Str(msg, "name")); _session.ForgetStatus(Str(msg, "name")); break;
                 case "statusForget": _session.ForgetStatus(Str(msg, "name")); break;
                 case "deviceDisconnect": _session.Disconnect(Str(msg, "name")); break;
+                case "cdSave": if (msg?["event"] is JsonObject countdown) _session.Countdowns.Put(countdown); break;
+                case "cdDelete": _session.Countdowns.Delete((msg?["ids"] as JsonArray ?? []).Select(i => i?.GetValue<string>() ?? "")); break;
+                case "cdAlerts": _session.Countdowns.SetAlerts(msg?["on"]?.GetValue<bool>() ?? true); break;
                 case "upCheck": await _window.Updater.CheckAsync(); break;
                 case "upInstall": await _window.Updater.UpdateAsync(_window.RestartInto); break;
                 case "upSkip": _window.Updater.Skip(); break;
@@ -691,6 +707,19 @@ public sealed class WebBridge : IDisposable
         });
     }
 
+    private void PushCountdowns()
+    {
+        if (!_ready) return;
+        var c = _session.Countdowns;
+        Post(new
+        {
+            type = "countdowns",
+            events = c.Events,
+            alerts = c.Alerts,
+            peers = c.Peers.Values.OrderByDescending(p => p.At).Select(p => new { name = p.Name, at = new DateTimeOffset(p.At).ToUnixTimeMilliseconds() }),
+        });
+    }
+
     private void PushUpdate()
     {
         if (!_ready) return;
@@ -705,6 +734,10 @@ public sealed class WebBridge : IDisposable
             progress = u.Progress,
             checkedAt = u.CheckedAt?.ToString("t"),
             selfUpdate = Updater.CanSelfUpdate,
+            autoInstall = Updater.CanAutoInstall,
+            ready = u.Ready,
+            waiting = u.Waiting,
+            installed = AppInstall.IsInstalled ? AppInstall.Folder : null,
             available = u.Available is { } r ? new { version = r.Version, title = r.Title, notes = r.Notes, page = r.Page } : null,
         });
     }
@@ -846,6 +879,7 @@ public sealed class WebBridge : IDisposable
         _window.Grab.Changed -= PushGrab;
         _window.Awake.Changed -= PushAwake;
         _window.Displays.Changed -= PushDisplays;
+        _session.Countdowns.Changed -= PushCountdowns;
         _session.PropertyChanged -= OnChanged;
         _session.StatusChanged -= Schedule;
         _session.Devices.CollectionChanged -= OnCollectionChanged;

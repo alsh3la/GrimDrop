@@ -81,7 +81,7 @@ document.addEventListener("keydown", (e) => {
   if (recording) return;                                    // a shortcut is being recorded
   const ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
   if (ctrl && (e.key === "k" || e.key === "K")) { e.preventDefault(); togglePalette(); return; }
-  if (asking || !$("palette").classList.contains("hidden") || !$("welcome").classList.contains("hidden")) return;
+  if (asking || !$("palette").classList.contains("hidden") || !$("welcome").classList.contains("hidden") || !$("cd-editor").classList.contains("hidden")) return;
   if (ctrl && /^[1-9]$/.test(e.key)) {
     e.preventDefault();
     document.querySelectorAll(".nav-item")[Number(e.key) - 1]?.click();

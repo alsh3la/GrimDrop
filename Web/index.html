@@ -50,6 +50,10 @@
           <svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4.5" height="7" rx="2"/><rect x="16.5" y="13" width="4.5" height="7" rx="2"/></svg>
           <span>Discord Bot</span><i class="nav-dot hidden" id="nav-discord" title="The bot is on"></i>
         </button>
+        <button class="nav-item" data-page="countdowns">
+          <svg viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M7 3v3.5a5 5 0 0 0 10 0V3M7 21v-3.5a5 5 0 0 1 10 0V21"/></svg>
+          <span>Countdowns</span>
+        </button>
         <button class="nav-item" data-page="settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
           <span>Settings</span>
@@ -949,6 +953,62 @@
         </div>
       </section>
 
+      <!-- Countdowns (js/countdowns.js) -->
+      <section class="page hidden" id="page-countdowns">
+        <header class="page-head head-row">
+          <div>
+            <h1>Countdowns</h1>
+            <p>What’s coming up, on this PC and on your iPhone.</p>
+          </div>
+          <button class="btn primary" id="cd-new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New countdown</span></button>
+        </header>
+
+        <button class="card cd-hero hidden" id="cd-hero">
+          <span class="cd-hero-top">
+            <span class="cd-icon" id="cd-hero-icon"></span>
+            <span class="cd-hero-text"><span class="cd-hero-title" id="cd-hero-title" dir="auto"></span><span class="row-sub cd-sub" id="cd-hero-sub"></span></span>
+          </span>
+          <span class="cd-clock">
+            <span><b id="cd-d">0</b><small id="cd-d-label">days</small></span>
+            <span><b id="cd-h">00</b><small>hours</small></span>
+            <span><b id="cd-m">00</b><small>min</small></span>
+            <span><b id="cd-s">00</b><small>sec</small></span>
+          </span>
+          <span class="bar big" id="cd-progress"><i id="cd-progress-fill"></i></span>
+        </button>
+
+        <div class="split">
+          <div>
+            <div class="tabs" id="cd-filter">
+              <button class="tab active" data-filter="upcoming">Upcoming <span class="n" id="cd-n-upcoming"></span></button>
+              <button class="tab" data-filter="past">Past <span class="n" id="cd-n-past"></span></button>
+              <button class="tab" data-filter="all">All</button>
+            </div>
+            <div class="section-row hidden" id="cd-day"><div class="section-label" id="cd-day-text"></div><button class="link" id="cd-day-clear">Show all days</button></div>
+            <div id="cd-list"></div>
+            <div class="card clip-empty" id="cd-empty"><span id="cd-empty-text"></span></div>
+          </div>
+          <div class="side">
+            <div class="card cd-calendar">
+              <div class="cd-cal-head">
+                <button class="icon-btn" id="cd-prev" title="Previous month"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+                <button class="cd-month" title="Back to this month"><span id="cd-month"></span><small id="cd-month-hijri"></small></button>
+                <button class="icon-btn" id="cd-next" title="Next month"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+              </div>
+              <div class="cd-cal" id="cd-cal"></div>
+            </div>
+            <div class="section-label">iPhone</div>
+            <div class="card">
+              <div class="row"><div><div class="row-title" id="cd-sync-title"></div><div class="row-sub" id="cd-sync-sub"></div></div></div>
+              <label class="row switch-row">
+                <div><div class="row-title">Alerts on this PC</div><div class="row-sub">Reminders, milestones and the end, as Windows notifications.</div></div>
+                <input type="checkbox" class="switch" id="cd-alerts">
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Settings -->
       <section class="page narrow hidden" id="page-settings">
         <header class="page-head">
@@ -1011,8 +1071,8 @@
         <div class="card">
           <label class="row switch-row">
             <div>
-              <div class="row-title">Check for updates automatically</div>
-              <div class="row-sub">Looks for a new Grim on GitHub when Grim starts and every 6 hours. Nothing installs without you.</div>
+              <div class="row-title">Update automatically</div>
+              <div class="row-sub"><span id="up-auto-sub"></span></div>
             </div>
             <input type="checkbox" class="switch" id="up-auto">
           </label>
@@ -1020,6 +1080,7 @@
             <div>
               <div class="row-title">Grim <span id="up-current"></span></div>
               <div class="row-sub" id="up-status">Not checked yet.</div>
+              <div class="row-sub hidden" id="up-place"></div>
             </div>
             <button class="btn small" id="up-check">Check now</button>
           </div>
@@ -1360,6 +1421,44 @@
     </div>
   </div>
 
+  <!-- Countdown editor (js/countdowns.js) -->
+  <div class="scrim hidden" id="cd-editor">
+    <div class="dialog cd-dialog" role="dialog" aria-labelledby="cde-head">
+      <h2 id="cde-head"></h2>
+      <div class="cde-name">
+        <button class="cde-icon" id="cde-icon" title="Change the icon"></button>
+        <input type="text" class="search grow" id="cde-title" placeholder="Name" maxlength="200" dir="auto">
+      </div>
+      <div class="cde-icons hidden" id="cde-icons">
+        <div class="cde-grid" id="cde-icon-grid"></div>
+        <input type="text" class="search grow" id="cde-icon-own" placeholder="Any emoji (Win + .) or a number, then Enter">
+      </div>
+      <div class="cde-line">
+        <div class="seg" id="cde-cal"><button class="seg-btn" data-cal="greg">Gregorian</button><button class="seg-btn" data-cal="hijri">Hijri</button></div>
+        <input type="date" class="search" id="cde-date" aria-label="Date">
+        <span class="cde-hijri hidden" id="cde-hijri">
+          <input type="number" class="search" id="cde-hd" min="1" max="30" aria-label="Day">
+          <select class="select" id="cde-hm" aria-label="Month"></select>
+          <input type="number" class="search" id="cde-hy" min="1320" max="1500" aria-label="Year">
+        </span>
+        <input type="time" class="search" id="cde-time" aria-label="Time">
+      </div>
+      <div class="cde-chips" id="cde-quick"></div>
+      <div class="row-sub" id="cde-other"></div>
+      <div class="cde-field"><span>Repeat</span><select class="select" id="cde-repeat"></select></div>
+      <div class="cde-field"><span>Remind before</span><div class="cde-chips" id="cde-reminders"></div></div>
+      <label class="cde-field"><span>Milestone alerts</span><input type="checkbox" class="switch" id="cde-milestones"></label>
+      <div class="cde-field"><span>Category</span><input type="text" class="search" id="cde-category" list="cde-categories" placeholder="Optional" maxlength="60" dir="auto"><datalist id="cde-categories"></datalist></div>
+      <div class="cde-field"><span>Colour</span><div class="cde-chips" id="cde-colors"></div></div>
+      <div class="dialog-actions">
+        <button class="btn danger" id="cde-delete">Delete</button>
+        <span class="spacer cde-error" id="cde-error" role="alert"></span>
+        <button class="btn" id="cde-cancel">Cancel</button>
+        <button class="btn primary" id="cde-save">Save</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Yes/no questions (ask() in js/core.js) -->
   <div class="scrim hidden" id="ask">
     <div class="dialog" role="alertdialog" aria-labelledby="ask-title" aria-describedby="ask-text">
@@ -1392,6 +1491,7 @@
   <script src="js/input.js"></script>
   <script src="js/git.js"></script>
   <script src="js/maintenance.js"></script>
+  <script src="js/countdowns.js"></script>
   <script src="js/main.js"></script>
   <script src="js/preview.js"></script>
 </body>

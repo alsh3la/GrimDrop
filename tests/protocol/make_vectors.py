@@ -102,6 +102,8 @@ def messages():
                            "lowPower": True, "thermal": "nominal", "storageFree": 50_000_000_000,
                            "storageTotal": 256_000_000_000, "library": 7_000_000_000, "uptime": 1234.5, "call": "ringing"}),
         m("mic", id="6", name="start", rate=48_000),
+        m("countdowns", id="7", name="pull", size=1),
+        m("countdowns", id="8", name="push", text='{"v":1,"events":[],"deleted":{}}'),
     ]
 
 
@@ -117,7 +119,7 @@ def build():
         "limits": {"chunk": 262_144, "maxHeader": 65_536, "maxRecord": 327_680},
         "kinds": {name: n for n, name in enumerate(
             "hello accept decline offer data end ready reject done failed ping clip power info stats shot alert boost "
-            "list fetch status search mic audio".split(), 1)},
+            "list fetch status search mic audio countdowns".split(), 1)},
         "handshakes": [first, padded],
         "records": records(),
         "messages": messages(),

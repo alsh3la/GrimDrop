@@ -11,7 +11,7 @@ import threading
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "clipboard", "boost", "maint", "git", "music", "discord", "settings"]
+PAGES = ["home", "send", "clipboard", "boost", "maint", "git", "music", "discord", "countdowns", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -119,6 +119,39 @@ with sync_playwright() as p:
     assert "secret" not in "".join(sent) and page.input_value("#dm-token") == "", "the token must not stay on the page"
     if shots:
         page.screenshot(path=os.path.join(shots, "discord-setup.png"))
+
+    # countdowns
+    page.keyboard.press("Control+9"); page.click('#cd-filter [data-filter="upcoming"]')
+    assert page.inner_text("#cd-hero-title") == "Flight to Istanbul" and page.locator("#cd-list .cd-row").count() == 4
+    assert page.inner_text("#cd-d") in ("11", "12") and "RS iPhone" in page.inner_text("#cd-sync-title")
+    page.click('#cd-filter [data-filter="past"]')
+    assert page.inner_text("#cd-list .cd-left") == "Done"
+    page.click("#cd-new"); page.click("#cde-save")
+    assert page.is_visible("#cd-editor") and "name" in page.inner_text("#cde-error"), "a countdown needs a name"
+    page.keyboard.press("Control+1"); assert page.is_visible("#cd-editor"), "shortcuts must not leave the editor"
+    page.fill("#cde-title", "Test"); page.fill("#cde-date", "2031-05-06"); page.fill("#cde-time", "07:30"); page.click('[data-remind="60"]')
+    page.click("#cde-icon"); page.fill("#cde-icon-own", "42"); page.keyboard.press("Tab"); page.click("#cde-save")
+    page.wait_for_timeout(80)
+    assert page.evaluate("() => cdSeconds(new Date(2031, 4, 6, 7, 30))") == 957511800 + page.evaluate("() => new Date(2031, 4, 6, 7, 30).getTimezoneOffset() * 60")
+    assert "cdSave" in sent[-1] and not page.is_visible("#cd-editor"), sent[-1]
+    # what goes to the PC, field by field
+    page.evaluate("() => { window.lastSave = null; const old = send; send = (c, x) => { if (c === 'cdSave') window.lastSave = x.event; old(c, x); }; }")
+    page.click('#cd-filter [data-filter="all"]')
+    page.click('#cd-list [data-id$="1"] .row-title'); page.click("#cde-save")
+    same = page.evaluate("() => { const e = cd.events[0], s = window.lastSave; return s.id === e.id && s.targetDate === e.targetDate && s.emoji === 'sf:airplane' && s.accentHex === e.accentHex && s.category === 'Travel' && String(s.reminderOffsets) === '1440,60'; }")
+    assert same, "saving without a change must keep every field"
+    page.click("#cd-new"); page.click('[data-cal="hijri"]'); page.click("text=Eid al-Adha"); page.click("#cde-save")
+    eid = page.evaluate("() => ({ ...window.lastSave, h: cdHijri(new Date(CD_EPOCH + window.lastSave.targetDate * 1000)) })")
+    assert (eid["title"], eid["hijriYearly"], eid["h"]["m"], eid["h"]["d"]) == ("Eid al-Adha", True, 12, 10), eid
+    # 1 Ramadan 1448 is 8 February 2027; every day of 30 years survives there and back
+    assert page.evaluate("() => cdFromHijri(1448, 9, 1).toDateString()") == "Mon Feb 08 2027"
+    assert page.evaluate("() => { for (let i = 0; i < 10950; i += 7) { const d = new Date(2020, 0, 1 + i, 12), h = cdHijri(d); if (cdFromHijri(h.y, h.m, h.d).toDateString() !== d.toDateString()) return d.toDateString(); } return ''; }") == ""
+    page.hover('#cd-list [data-id$="4"]'); page.click('#cd-list [data-id$="4"] [data-cd="delete"]'); page.click("#ask-yes"); expect("cdDelete", "delete")
+    page.click("label:has(#cd-alerts)"); expect("cdAlerts {on: false}", "alerts")
+    page.click("#cd-cal .cd-cell.today"); assert "Nothing on this day" in page.inner_text("#cd-empty")
+    page.click("#cd-day-clear")
+    page.evaluate("() => onMessage({ type: 'countdowns', events: [], peers: [], alerts: true })")
+    assert page.is_visible("#cd-empty") and page.is_hidden("#cd-hero") and "Transfer my Countdown list" in page.inner_text("#cd-sync-sub")
 
     # search, menus, pairing
     page.keyboard.press("Control+k"); page.keyboard.type("maint"); page.keyboard.press("Enter")

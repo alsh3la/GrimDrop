@@ -110,6 +110,8 @@ public sealed partial class MainWindow : Window
             Notify($"Text from {peer}", text.ReplaceLineEndings(" "), ShowWindow);
 
         Session.Boost.Notice += (title, text) => Notify(title, text, ShowWindow);
+        // A countdown's alert shows even with the window in front.
+        Session.Countdowns.Notice += (title, text) => { if (Session.Notifications) _tray.Notify(title, text, () => { ShowWindow(); _bridge?.Navigate("countdowns"); }); };
         Session.Mic.Notice += (title, text) => DispatcherQueue.TryEnqueue(() => Notify(title, text, ShowWindow));
         NetBlock = new NetBlock(run => { if (DispatcherQueue.HasThreadAccess) run(); else DispatcherQueue.TryEnqueue(() => run()); });
         Maintenance = new Maintenance(DispatcherQueue, () => Session.Boost.ActiveGame is not null);
@@ -118,6 +120,8 @@ public sealed partial class MainWindow : Window
         Git.Notice += (title, text) => Notify(title, text, ShowWindow);
         Updater = new Updater(DispatcherQueue);
         Updater.Notice += (title, text) => Notify(title, text, ShowWindow);
+        Updater.WhyNotNow = WhyNotRestart;
+        Updater.Restart = RestartInto;
         MusicBot = new MusicBotLink(DispatcherQueue);
         // A friend's request shows even with the window in front: clicking it starts the bot.
         MusicBot.Notice += (title, text, onClick) => _tray.Notify(title, text, onClick);
@@ -259,8 +263,38 @@ public sealed partial class MainWindow : Window
     /// After an update: start the new Grim.exe (it waits for this one to close) and quit.
     public void RestartInto(string exe)
     {
-        Process.Start(new ProcessStartInfo(exe, $"--after-update {Environment.ProcessId}") { UseShellExecute = false });
+        var tray = AppWindow.IsVisible ? "" : " --tray";          // hidden in the tray stays hidden
+        Process.Start(new ProcessStartInfo(exe, $"--after-update {Environment.ProcessId}{tray}") { UseShellExecute = false });
         Quit();
+    }
+
+    /// Why an update shouldn't restart Grim right now, or null. Asked every minute while one is ready.
+    private string? WhyNotRestart()
+    {
+        if (Session.Boost.ActiveGame is { } game) return $"{game} is running";
+        if (Session.Transfers.Any(t => t.IsActive)) return "files are being sent";
+        if (Session.Mic.ActivePeer is not null) return "the iPhone is this PC's microphone";
+        if (Speaker.ConnectedId is not null) return "iPhone audio plays here";
+        if (MusicBot.Running || MusicBot.Busy) return "the music bot is on";
+        if (DiscordMusic.Playing) return "music plays in Discord";
+        if (Awake.IsOn) return "Grim keeps the PC awake";
+        if (Maintenance.Busy is not null || Git.Busy is not null) return "Grim is working";
+        // A window someone may be using: only after 10 minutes without mouse or keyboard.
+        if (AppWindow.IsVisible && AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized } && IdleMinutes() < 10)
+            return "the window is open";
+        return null;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo { public uint Size; public uint Time; }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
+
+    private static double IdleMinutes()
+    {
+        var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        return GetLastInputInfo(ref info) ? unchecked((uint)Environment.TickCount - info.Time) / 60_000.0 : 0;
     }
 
     /// The bots need the PC awake: the PlayStation one while it's on, the Discord one while music plays (or always, if chosen).
@@ -269,7 +303,7 @@ public sealed partial class MainWindow : Window
         : DiscordMusic.Playing ? "music plays in Discord"
         : DiscordMusic is { KeepAwake: true, IsOn: true } ? "the Discord bot is on" : null);
 
-    private void Quit()
+    public void Quit()
     {
         _quitting = true;
         Close();

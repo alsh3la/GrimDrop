@@ -63,7 +63,7 @@ jobs:
           dotnet publish Drop.csproj -c Release
           -p:Platform=x64 -p:PublishProfile=Grim-Single-x64
           -p:PublishDir=${{ github.workspace }}\publish\
-          -p:Version=${{ env.VERSION }}
+          -p:Version=${{ env.VERSION }} -p:GrimRelease=${{ env.RELEASE == '1' || github.ref_type == 'tag' }}
 
       - name: Check Grim.exe
         id: exe
