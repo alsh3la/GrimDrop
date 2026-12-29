@@ -8,16 +8,10 @@
     <!-- The whole UI is a web page (Web\index.html) in WebView2, styled like Reims-Go.
          This window only hosts it, plus a thin draggable title strip. -->
     <!-- The web page fills the whole window, title area included, so there is no seam between XAML and WebView2.
-         AppTitleBar is a transparent overlay: Windows uses it for dragging, the page paints the colours under it. -->
+         AppTitleBar is a transparent overlay: Windows uses it for dragging, the page paints what is under it (the banner on top of the sidebar). -->
     <Grid x:Name="Root" Background="#16151C">
         <WebView2 x:Name="Web" DefaultBackgroundColor="#16151C" />
 
-        <Grid x:Name="AppTitleBar" Height="36" VerticalAlignment="Top" Background="Transparent">
-            <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center" Margin="12,0,140,0">
-                <Image Source="ms-appx:///Assets/Grim.png" Width="22" Height="22" />
-                <TextBlock Text="Grim" Foreground="#F5F5F7" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <TextBlock x:Name="TitleDevice" Foreground="#92929C" FontSize="12" VerticalAlignment="Center" Margin="2,1,0,0" />
-            </StackPanel>
-        </Grid>
+        <Grid x:Name="AppTitleBar" Height="36" VerticalAlignment="Top" Background="Transparent" />
     </Grid>
 </Window>

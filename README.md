@@ -1,3 +1,5 @@
+![Grim](Assets/Source/grim-banner.svg)
+
 # Drop for Windows
 
 > **Renamed to Grim.** The app is now `Grim.exe` (window, tray and notifications say Grim). On first start it moves
