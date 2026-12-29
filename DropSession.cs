@@ -59,8 +59,8 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         _identityPublic = DropCrypto.PublicBytes(_identity);
         _pairedFile = Path.Combine(appData, "paired.json");
         _paired = LoadPaired();
-        _settingsFile = Path.Combine(appData, "settings.json");
-        var settings = LoadSettings();
+        var settingsFile = Path.Combine(appData, "settings.json");
+        var settings = LoadSettings(settingsFile);
         ClipboardSync = settings.ClipboardSync;
         AllowPowerControl = settings.AllowPowerControl;
         AllowScreenshots = settings.AllowScreenshots;
@@ -71,6 +71,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         Onboarded = settings.Onboarded;
         FilesEverywhere = settings.FilesEverywhere;
         if (settings.ReceiveDirectory is { Length: > 0 } dir && Directory.Exists(dir)) ReceiveDirectory = dir;
+        _settingsFile = settingsFile;   // only now: setting the values above calls SaveSettings, which would save a half-loaded state
         Boost = new GameBoost(ui);
         Countdowns = new Countdowns(run => ui.TryEnqueue(() => run()));
         SetUpCountdowns();
@@ -615,15 +616,15 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         public string? ReceiveDirectory { get; set; }
     }
 
-    private Settings LoadSettings()
+    private static Settings LoadSettings(string file)
     {
-        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(_settingsFile)) ?? new(); }
+        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(file)) ?? new(); }
         catch { return new(); }
     }
 
     private void SaveSettings()
     {
-        if (_settingsFile is null) return;              // still inside the constructor
+        if (_settingsFile is null) return;              // still loading, in the constructor
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_settingsFile)!);
