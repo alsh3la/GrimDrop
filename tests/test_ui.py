@@ -461,6 +461,26 @@ with sync_playwright() as p:
     assert page.is_visible("#game-page") and page.is_hidden("#games-library") and page.inner_text("#game-page h1") == "Portal 2"
     assert page.locator('#game-page [data-act="boost"], #game-page [data-act="remove"]').count() == 0
     page.wait_for_timeout(200); shots and page.screenshot(path=os.path.join(shots, "game-page.png"))
+    page.click('#game-page [data-act="play"]'); expect("gamesPlay {key: steam:620}", "play")
+    page.click('#game-page [data-act="max"]'); expect("gamesMaxList {key: steam:620}", "list the background apps")
+    assert page.is_disabled("#max-go")
+    page.evaluate("""() => onMessage({ type: "gameMax", key: "steam:620", apps: [
+      { id: "c:\\\\chrome.exe", name: "Chrome <b>", category: "Browser", icon: null, memory: 9e8, keep: false },
+      { id: "c:\\\\vpn.exe", name: "VPN", category: "App", icon: null, memory: 9e7, keep: true }, { id: "c:\\\\discord.exe", name: "Discord", category: "Chat", icon: null, memory: 4e8, keep: false }] })""")
+    assert page.locator("#max-list input:checked").count() == 2 and page.locator("#max-list .app-name").first.inner_text() == "Chrome <b>"
+    page.click('#max-list .app-row:has-text("Discord")')
+    shots and page.screenshot(path=os.path.join(shots, "max-performance.png"))
+    page.click("#max-go"); expect("gamesMax {key: steam:620, close: Array(1), keep: Array(2)}", "close and play")
+    page.keyboard.press("Escape"); assert page.is_visible("#max") and page.is_disabled("#max-cancel"), "it can't be left halfway"
+    page.evaluate("() => onMessage({ type: 'gameMaxEnded', text: 'Not started' })"); assert page.is_hidden("#max") and page.inner_text("#toast") == "Not started"
+    page.click('#game-page [data-act="max"]'); page.keyboard.press("Escape"); assert page.is_hidden("#max") and page.is_visible("#game-page")
+    page.click('#game-page [data-act="exe"]'); expect("gamesPickExe {key: steam:620}", "pick the .exe")
+    assert page.locator('#game-page [data-act="exe-auto"]').count() == 0 and "with Steam" in page.inner_text(".game-start")
+    page.evaluate("() => onMessage({ ...library, games: library.games.map((g) => g.key === 'steam:620' ? { ...g, start: 'portal2.exe', exePicked: true } : g) })")
+    assert "with portal2.exe" in page.inner_text(".game-start"); page.click('#game-page [data-act="exe-auto"]'); expect("gamesForgetExe {key: steam:620}", "back to Steam")
+    page.evaluate("() => onMessage({ ...library, games: library.games.map((g) => g.key === 'steam:620' ? { ...g, start: null, exePicked: false } : g) })")
+    assert page.locator('#game-page [data-act="play"]').count() == 0 and "Pick its .exe" in page.inner_text(".game-start")
+    page.evaluate("() => onMessage({ type: 'gameError', text: 'No start' })"); assert page.inner_text("#toast") == "No start"
     page.focus('#game-page [data-act="folder"]'); page.keyboard.press("Enter"); expect("gamesOpen {key: steam:620}", "open the folder from the keyboard")
 
     # artwork: search, choose, back to automatic
@@ -484,6 +504,17 @@ with sync_playwright() as p:
     page.select_option("#games-look", "cover")
     page.click("#games-top"); assert page.inner_text("#game-page h1") == "Hollow Knight"
     page.click("#game-back")
+
+    # the banner moves through the games of the list that have a background
+    shown = lambda: page.inner_text("#games-top b")
+    page.click("#banner-next"); assert shown() == "Portal 2"
+    page.click("#banner-next"); page.click("#banner-next"); assert shown() == "Hollow Knight", "around again"
+    page.click("#banner-prev"); assert shown() == "Rocket League"
+    page.click('#games-filter [data-source="steam"]'); assert shown() == "Hollow Knight", "only games in the list"
+    page.click('#games-filter [data-source="all"]')
+    page.evaluate("() => { const quiet = library.games.map((g) => ({ ...g, playing: false })); onMessage({ ...library, games: quiet }); }")
+    page.mouse.move(5, 5); page.evaluate("() => document.activeElement.blur()"); assert page.evaluate("() => !!bannerMayMove()")
+    page.hover("#games-top"); assert not page.evaluate("() => !!bannerMayMove()"), "it waits under the mouse"
 
     # artwork settings
     page.click("#games-art"); page.fill("#art-key", "abc123"); page.click("#art-key-save"); expect("artKey {value: abc123}", "save a key")

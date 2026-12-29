@@ -80,7 +80,7 @@ if (!wv) {
     { key: "xbox:Microsoft.ForzaHorizon5", source: "xbox", name: "Forza Horizon 5" },
     { key: "added:c:\\cod.exe", source: "added", name: "Call of Duty", boost: "c:\\cod.exe" },
     { key: "steam:1", source: "steam", name: "Some <b>Tool</b>", hidden: true },
-  ].map((g) => ({ art: {}, icon: null, boost: null, played: null, playing: false, hidden: false, ...g })) });
+  ].map((g) => ({ start: { steam: "Steam", epic: "Epic", added: "cod.exe" }[g.source] || null, exePicked: false, art: {}, icon: null, boost: null, played: null, playing: false, hidden: false, ...g })) });
   for (let i = 0; i < 60; i++)
     onMessage({ type: "stats", stats: { cpu: 18 + 14 * Math.sin(i / 6) + (i % 7), ram: (12 + i / 30) * 2 ** 30, ramTotal: 31.9 * 2 ** 30,
       gpuName: "NVIDIA GeForce RTX 3060", gpu: i > 30 ? 92 + (i % 5) : 12 + (i % 9), gpuTemp: i > 30 ? 60 + i / 10 : 44, gpuPower: 158,

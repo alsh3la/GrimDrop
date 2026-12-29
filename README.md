@@ -86,6 +86,7 @@ The same list as Grim › Countdowns on the iPhone. **Transfer my Countdown list
 ## Install and updates
 - A published `Grim.exe` keeps itself in `%LOCALAPPDATA%\Programs\Grim`. Opening another copy installs it if it's newer, otherwise opens the installed one (`AppInstall.cs`). *Start with Windows* and shortcuts are pointed there. Builds made on this PC don't take part.
 - **Update automatically**: downloads in the background, checks SHA-256 and restarts when nothing is going on (`MainWindow.WhyNotRestart`), or at the next start. Test: `tests/install.ps1`.
+- **Update and restart** (Home) does it right away. If the old Grim hangs while closing, it ends itself after 12 seconds, and the new one ends it after 15.
 
 ## Game Boost
 Sidebar › **Game Boost** scans the apps running in your Windows session and groups them per program:
@@ -121,7 +122,14 @@ Sidebar › **Games** lists every installed game (`InstalledGames.cs`), and the 
   registry keys. EA: `__Installer\installerdata.xml`.
 - Click a game for its page: change its artwork, open its folder, hide it, choose the apps Game Boost closes for it (once it was
   played with Grim open), or remove one you added. Right click does the same from the library. **Add a game…** takes any .exe.
-- Hidden games and last-played times are in `%LOCALAPPDATA%\Grim\games.json`.
+- **Play** starts the game with its launcher (Steam, Epic, Ubisoft Connect, Xbox) or its own program. **Pick the .exe to play…** chooses
+  another program, or the one for a game Grim can't start by itself.
+- **Max performance…** lists the background apps, closes the ticked ones, starts the game and quits Grim once the game runs
+  (`GameBoostMax.cs`). What Game Boost always keeps and the game's own launcher stay. If the game doesn't start within 3 minutes, Grim stays open.
+  Open Grim after playing: the power plan and, with *Reopen apps when the game closes*, the apps come back.
+- The banner at the top goes through the games of the list below that have a background, from the last played one, every 8 seconds.
+  It stands still under the mouse, in the tray and while a game runs.
+- Hidden games, picked programs and last-played times are in `%LOCALAPPDATA%\Grim\games.json`.
 
 ### Artwork
 Covers, banners, backgrounds and logos are found by themselves (`Artwork.cs`, `ArtworkSources.cs`), in this order: what Steam saved on

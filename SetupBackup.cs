@@ -27,7 +27,7 @@ public static partial class SetupBackup
         ["countdowns.json"] = ["peers", "checked"],
         ["displays.json"] = ["Software"],
         ["files.json"] = ["ReadIn"],
-        ["gameboost-settings.json"] = ["SavedPowerPlan", "SavedCoresPlan", "SavedMinCores"],
+        ["gameboost-settings.json"] = ["SavedPowerPlan", "SavedCoresPlan", "SavedMinCores", "AfterMax"],
         ["games.json"] = ["Played"],
         ["git.json"] = [],
         ["maintenance.json"] = ["LastRun", "LastRestorePoint", "FreedTotal"],

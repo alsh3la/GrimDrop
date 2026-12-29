@@ -23,8 +23,8 @@ function renderUpdate(u) {
   $("update-title").textContent = `Grim ${a.version} is available`;
   $("update-sub").textContent = u.busy || u.status || (u.ready ? readyText(u) : "")
     || (u.selfUpdate ? `You have ${u.current}. Grim will download it, restart and keep your settings.`
-                     : `You have ${u.current}. This copy isn't the one-file Grim.exe, so Update opens the download page.`);
-  $("update-go").textContent = u.ready ? "Restart now" : u.selfUpdate ? "Update" : "Download";
+                     : `You have ${u.current}. This copy isn't the one-file Grim.exe, so Download opens the release page.`);
+  $("update-go").textContent = u.ready ? "Restart now" : u.selfUpdate ? "Update and restart" : "Download";
   $("update-go").disabled = !!u.busy;
   $("update-skip").disabled = !!u.busy;
   $("update-notes").classList.toggle("hidden", !a.notes);

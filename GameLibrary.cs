@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -15,6 +17,8 @@ public sealed class GameLibrary
         public HashSet<string> Hidden { get; set; } = [];
         /// When Game Boost last saw each game running, by key.
         public Dictionary<string, DateTimeOffset> Played { get; set; } = [];
+        /// The .exe picked for Play, by key.
+        public Dictionary<string, string> Programs { get; set; } = [];
     }
 
     private readonly GameBoost _boost;
@@ -40,6 +44,7 @@ public sealed class GameLibrary
         catch { _saved = new(); }
         _saved.Hidden ??= [];
         _saved.Played ??= [];
+        _saved.Programs ??= [];
         _boost.Changed += OnBoostChanged;
         OnBoostChanged();
     }
@@ -137,6 +142,41 @@ public sealed class GameLibrary
         if (Games.All(g => g.Key != key)) return;
         if (hidden ? _saved.Hidden.Add(key) : _saved.Hidden.Remove(key)) Save();
         Combine();
+    }
+
+    // MARK: Play
+
+    public bool HasProgram(string key) => _saved.Programs.ContainsKey(key);
+    public GameStart? Start(LibraryGame game) => InstalledGames.Start(game, _saved.Programs.GetValueOrDefault(game.Key), File.Exists);
+
+    /// The .exe that Play starts from now on. null: back to what Grim would start.
+    public void SetProgram(string key, string? exe)
+    {
+        if (Games.All(g => g.Key != key)) return;
+        if (exe is null) _saved.Programs.Remove(key);
+        else if (InstalledGames.IsProgram(exe)) _saved.Programs[key] = exe;
+        else return;
+        Save();
+        Changed?.Invoke();
+    }
+
+    /// Starts the game. Returns what went wrong, or null.
+    public string? Play(LibraryGame game)
+    {
+        if (Start(game) is not { } start) return $"Pick the .exe that starts {game.Name}.";
+        try
+        {
+            var info = new ProcessStartInfo(start.Target) { UseShellExecute = true };
+            if (InstalledGames.IsProgram(start.Target)) info.WorkingDirectory = Path.GetDirectoryName(start.Target)!;       // many games look for their files there
+            Process.Start(info)?.Dispose();
+            return null;
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { return null; }                  // "No" to Windows' permission question
+        catch (Exception ex)
+        {
+            Log.Warn("games", $"Couldn't start a game with {start.Label}: {ex.Message}");
+            return $"{game.Name} couldn't be started with {start.Label}. Pick another .exe for it.";
+        }
     }
 
     public void OpenFolder(string key)

@@ -406,6 +406,29 @@ public sealed partial class WebBridge : IDisposable
                     break;
                 case "gamesHide": _window.Games.Hide(Str(msg, "key"), msg?["on"]?.GetValue<bool>() ?? false); break;
                 case "gamesOpen": _window.Games.OpenFolder(Str(msg, "key")); break;
+                case "gamesPlay":
+                    if (Game(msg) is { } play && _window.Games.Play(play) is { } notStarted) Post(new { type = "gameError", text = notStarted });
+                    break;
+                case "gamesMaxList":
+                    if (Game(msg) is { } wantsMax)
+                    {
+                        var background = await _boost.BackgroundAppsAsync(wantsMax);
+                        Post(new { type = "gameMax", key = wantsMax.Key, apps = background.Select(b => new { id = b.App.Id, name = b.App.Name, category = b.App.Category, icon = b.App.Icon, memory = b.App.Memory, keep = b.Keep }) });
+                    }
+                    break;
+                case "gamesMax":
+                    if (Game(msg) is { } max)
+                    {
+                        List<string> Ids(string name) => msg?[name]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? [];
+                        var (quit, maxError) = await _boost.PlayMaxAsync(_window.Games.Start(max)?.Target is { } opens && InstalledGames.IsProgram(opens) ? max with { Exe = opens } : max, Ids("close"), Ids("keep"), () => _window.Games.Play(max));
+                        if (quit) { _window.Quit(); return; }
+                        Post(new { type = "gameMaxEnded", text = maxError });
+                    }
+                    break;
+                case "gamesPickExe":
+                    if (Game(msg) is { } mine && await _window.PickProgramAsync() is { } playExe) _window.Games.SetProgram(mine.Key, playExe);
+                    break;
+                case "gamesForgetExe": _window.Games.SetProgram(Str(msg, "key"), null); break;
                 case "artFind":
                     if (Game(msg) is { } wanted) _ = FindArtAsync(wanted, Str(msg, "kind"), Str(msg, "text"));
                     break;
@@ -973,6 +996,7 @@ public sealed partial class WebBridge : IDisposable
                 art = ArtKind.All.Select(kind => (kind, art: games.Art.Get(g.Key, kind))).Where(a => a.art is not null)
                              .ToDictionary(a => a.kind, a => new { url = ArtUrl(a.art!.File), source = a.art.Source, author = a.art.Author, picked = games.Art.IsPicked(g.Key, a.kind) }),
                 played = g.Played?.ToUnixTimeMilliseconds(), playing = games.IsPlaying(g), hidden = g.Hidden,
+                start = games.Start(g)?.Label, exePicked = games.HasProgram(g.Key),
             }),
         });
     }

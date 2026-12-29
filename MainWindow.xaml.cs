@@ -317,7 +317,15 @@ public sealed partial class MainWindow : Window
 
     public void Quit()
     {
+        if (_quitting) return;
         _quitting = true;
+        // Something that hangs while closing must not leave a Grim without a window: no new one could open.
+        new Thread(() =>
+        {
+            Thread.Sleep(12_000);         // the parts that save on closing take up to 11 s together
+            Log.Warn("app", "Grim took too long to close, so it was ended");
+            Process.GetCurrentProcess().Kill();
+        }) { IsBackground = true, Name = "Quit" }.Start();
         Close();
         Application.Current.Exit();
     }

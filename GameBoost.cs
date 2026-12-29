@@ -248,9 +248,10 @@ public sealed partial class GameBoost
         {
             await Task.Run(async () =>
             {
-                foreach (var app in chosen)
+                // All at once: each may take up to 6 s to close.
+                var outcomes = await Task.WhenAll(chosen.Select(app => Task.Run(() => CloseOneAsync(app, force))));
+                foreach (var (app, outcome) in chosen.Zip(outcomes))
                 {
-                    var outcome = await CloseOneAsync(app, force);
                     if (outcome == CloseOutcome.Closed)
                     {
                         if (!Closed.Any(c => string.Equals(c.Path, app.Path, StringComparison.OrdinalIgnoreCase))
