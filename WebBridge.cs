@@ -410,7 +410,7 @@ public sealed partial class WebBridge : IDisposable
                     if (Game(msg) is { } play && _window.Games.Play(play) is { } notStarted) Post(new { type = "gameError", text = notStarted });
                     break;
                 case "gamesPickExe":
-                    if (Game(msg) is { } mine && await _window.PickProgramAsync() is { } program) _window.Games.SetProgram(mine.Key, program);
+                    if (Game(msg) is { } mine && await _window.PickProgramAsync() is { } playExe) _window.Games.SetProgram(mine.Key, playExe);
                     break;
                 case "gamesForgetExe": _window.Games.SetProgram(Str(msg, "key"), null); break;
                 case "artFind":
