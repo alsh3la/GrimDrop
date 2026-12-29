@@ -1,0 +1,23 @@
+name: Probe
+on: { push: { branches: ['claude/project-thread-xf113i'] } }
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - shell: pwsh
+        run: |
+          dotnet build probe -o C:\probe -v q --nologo
+          winget --version
+          "--- elevated"; C:\probe\probe.exe
+          "--- limited"
+          schtasks /create /tn probe /sc once /st 23:59 /rl LIMITED /f /tr "cmd /c C:\probe\probe.exe > C:\probe\out.txt 2>&1"
+          schtasks /run /tn probe
+          Start-Sleep 60; Get-Content C:\probe\out.txt
+          "--- basic user"
+          runas /trustlevel:0x20000 "cmd /c C:\probe\probe.exe > C:\probe\out2.txt 2>&1"
+          Start-Sleep 45; Get-Content C:\probe\out2.txt
+          "--- cli"; winget upgrade --accept-source-agreements | Select-Object -First 15
+          exit 0
