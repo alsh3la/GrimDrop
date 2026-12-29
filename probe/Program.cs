@@ -32,16 +32,34 @@ Try("usage", () =>
 Try("winget", () =>
 {
     var pm = Make<PackageManager>("C53A4F16-787E-42A4-B304-29EFFB4BF597");
-    foreach (var c in pm.GetPackageCatalogs()) Console.WriteLine("catalog " + c.Info.Name);
+    Console.WriteLine("A");
+    var c = pm.GetPredefinedPackageCatalog(PredefinedPackageCatalog.OpenWindowsCatalog);
+    Console.WriteLine("catalog " + c.Info.Name);
+    Try("agree", () => c.AcceptSourceAgreements = true);
     var o = Make<CreateCompositePackageCatalogOptions>("526534B8-7E46-47C8-8416-B1685C327D37");
-    foreach (var c in pm.GetPackageCatalogs()) { if (c.Info.Name != "winget") continue; c.AcceptSourceAgreements = true; o.Catalogs.Add(c); }
+    o.Catalogs.Add(c);
     o.CompositeSearchBehavior = CompositeSearchBehavior.LocalCatalogs;
     var con = pm.CreateCompositePackageCatalog(o).Connect();
-    Console.WriteLine("connect " + con.Status);
+    Console.WriteLine("catalog connect " + con.Status);
     var f = Make<FindPackagesOptions>("572DED96-9C60-4526-8F92-EE7D91D38C1A");
     var found = con.PackageCatalog.FindPackages(f);
     Console.WriteLine($"find {found.Status} {found.Matches.Count}");
-    foreach (var m in found.Matches) { var g = m.CatalogPackage; if (g.IsUpdateAvailable) Console.WriteLine($"  {g.Id} | {g.Name} | {g.InstalledVersion?.Version} -> {g.DefaultInstallVersion?.Version} | local {g.InstalledVersion?.Id} | {string.Join(",", g.InstalledVersion?.ProductCodes ?? [])}"); }
-    Make<InstallOptions>("1095F097-EB96-453B-B4E6-1613637F3B14");
-    Console.WriteLine("install options ok");
+    var left = 0;
+    CatalogPackage? small = null;
+    for (var i = 0; i < found.Matches.Count; i++)
+    {
+        var g = found.Matches[i].CatalogPackage;
+        if (!g.IsUpdateAvailable) continue;
+        if (left++ < 25) { Console.WriteLine($"  {g.Id} | {g.Name} | {g.InstalledVersion?.Version} -> {g.DefaultInstallVersion?.Version} | local {g.InstalledVersion?.Id} | codes {g.InstalledVersion?.ProductCodes.Count} {(g.InstalledVersion?.ProductCodes.Count > 0 ? g.InstalledVersion.ProductCodes[0] : "")} | {g.InstalledVersion?.PackageFamilyNames.Count}"); }
+        if (g.Id is "Git.Git" or "7zip.7zip" or "GitHub.cli" or "Kitware.CMake") small = g;
+    }
+    Console.WriteLine("find updates " + left);
+    var io = Make<InstallOptions>("1095F097-EB96-453B-B4E6-1613637F3B14");
+    io.AcceptPackageAgreements = true; io.PackageInstallMode = PackageInstallMode.Silent;
+    if (small is null) return;
+    Console.WriteLine("find upgrading " + small.Id);
+    var op = pm.UpgradePackageAsync(small, io);
+    op.Progress = (_, p) => Console.WriteLine($"find progress {p.State} {p.BytesDownloaded}/{p.BytesRequired} {p.InstallationProgress}");
+    var r = op.AsTask().Result;
+    Console.WriteLine($"find result {r.Status} {r.InstallerErrorCode} {r.RebootRequired} {r.ExtendedErrorCode?.HResult:X8}");
 });

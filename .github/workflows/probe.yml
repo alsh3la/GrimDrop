@@ -2,14 +2,6 @@ name: Probe
 on: { push: { branches: ['claude/project-thread-xf113i'] } }
 concurrency: { group: probe, cancel-in-progress: true }
 jobs:
-  keys:
-    runs-on: windows-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: '10.0.x' }
-      - run: dotnet run --project tests/shortcutkeys
   probe:
     runs-on: windows-latest
     timeout-minutes: 14
@@ -18,30 +10,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: '10.0.x' }
       - run: dotnet build probe -o C:\probe -v q --nologo
-      - name: cli
-        timeout-minutes: 2
-        continue-on-error: true
-        run: |
-          winget --version
-          winget upgrade --accept-source-agreements --disable-interactivity | Select-Object -First 15
       - name: elevated
-        timeout-minutes: 2
-        continue-on-error: true
         run: C:\probe\probe.exe
-      - name: limited
-        timeout-minutes: 3
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $a = New-ScheduledTaskAction -Execute cmd -Argument '/c C:\probe\probe.exe > C:\probe\out.txt 2>&1'
-          $p = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-          Register-ScheduledTask -TaskName probe -Action $a -Principal $p -Force | Out-Null
-          Start-ScheduledTask probe
-          Start-Sleep 75; Get-Content C:\probe\out.txt
-      - name: basic user
-        timeout-minutes: 3
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          Start-Process runas -ArgumentList '/trustlevel:0x20000','"cmd /c C:\probe\probe.exe > C:\probe\out2.txt 2>&1"'
-          Start-Sleep 60; Get-Content C:\probe\out2.txt
+      - name: again
+        run: C:\probe\probe.exe
