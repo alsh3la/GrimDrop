@@ -126,7 +126,8 @@ try:
         (home / "Pictures" / "Grim test new.png").unlink()
         wait("a deleted one leaves", "() => flList.count === 2")
         page.click(".fl-row >> nth=0")
-        page.click('[data-do="flCopy"]')
+        page.focus("#fl-scroll")
+        page.keyboard.press("Control+Shift+C")
         wait("the path is copied", "() => document.getElementById('toast').textContent === 'Path copied'")
         copied = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard"], capture_output=True, text=True).stdout
         assert "Grim test" in copied and str(home) in copied, copied

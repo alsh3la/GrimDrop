@@ -105,6 +105,16 @@ jobs:
           path: shots
           if-no-files-found: ignore
 
+  # Moving, copying, deleting and undoing files, with Windows' real Recycle Bin.
+  changes:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project tests/changes
+
   # Maintenance › Internet access against the real Windows Firewall: a program goes offline and comes back.
   netblock:
     runs-on: windows-latest
