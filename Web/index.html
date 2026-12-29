@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://thumbs.grim.invalid; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://thumbs.grim.invalid https://files.grim.invalid; media-src https://files.grim.invalid; script-src 'self'">
   <title>Grim</title>
   <link rel="stylesheet" href="accents.css">
   <link rel="stylesheet" href="app.css">
@@ -304,6 +304,14 @@
 
       <!-- Files (js/filelib.js) -->
       <section class="page hidden" id="page-files">
+        <div class="tabs fl-tabs" id="fl-tabs" role="tablist" aria-label="Files">
+          <button class="tab active" data-tab="overview" role="tab">Overview</button>
+          <button class="tab" data-tab="dir" role="tab">Folders</button>
+          <button class="tab" data-tab="shots" role="tab">Screenshots</button>
+          <button class="tab" data-tab="audio" role="tab">Music</button>
+          <button class="tab" data-tab="video" role="tab">Videos</button>
+        </div>
+
         <div id="fl-overview">
           <header class="page-head head-row">
             <div>
@@ -318,6 +326,10 @@
           <div class="fl-tiles" id="fl-tiles"></div>
           <div class="foot-note fl-other" id="fl-other"></div>
           <div class="fl-drives" id="fl-drives"></div>
+          <div class="section-label fl-label"><span>Collections</span><button class="link" id="fl-coll-new">New collection</button></div>
+          <div class="fl-colls" id="fl-colls"></div>
+          <div class="section-label fl-label"><span>Tags</span><button class="link" id="fl-tag-new">New tag</button></div>
+          <div class="fl-tags" id="fl-tags"></div>
           <div class="section-label hidden" id="fl-recent-head">Recent</div>
           <div class="card list" id="fl-recent"></div>
           <div class="card clip-empty" id="fl-none">Your files show up here as Grim finds them.</div>
@@ -326,28 +338,38 @@
         <div id="fl-list" class="fl-list hidden">
           <header class="page-head head-row">
             <div class="fl-head">
-              <button class="icon-btn" id="fl-back" title="Back to the overview" aria-label="Back to the overview"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
-              <div><h1 id="fl-title"></h1><p id="fl-list-sub"></p></div>
+              <button class="icon-btn" id="fl-back" title="Back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+              <button class="icon-btn" id="fl-fwd" title="Forward (Alt+Right)" aria-label="Forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>
+              <button class="icon-btn" id="fl-up" title="Up (Alt+Up)" aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m0 0-5 5m5-5 5 5"/></svg></button>
+              <div class="fl-heading"><h1 id="fl-title"></h1><nav class="fl-path hidden" id="fl-path" aria-label="Folder path"></nav><p id="fl-list-sub"></p></div>
             </div>
             <div class="btn-row">
+              <select class="select" id="fl-group" aria-label="Group by"></select>
               <select class="select" id="fl-folder" aria-label="Folder"></select>
+              <select class="select" id="fl-tag" aria-label="Tag"></select>
               <input type="text" class="search" id="fl-q" placeholder="Search by name" aria-label="Search by name" autocomplete="off" spellcheck="false" dir="auto">
+              <button class="icon-btn" id="fl-grid" title="Pictures instead of rows" aria-label="Pictures instead of rows" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
+              <button class="icon-btn" id="fl-prev-on" title="Preview" aria-label="Preview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M14.5 5v14"/></svg></button>
+              <button class="icon-btn" id="fl-view-more" title="More" aria-label="More"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
             </div>
           </header>
-          <div class="card fl-card">
-            <div class="fl-cols" id="fl-cols"><span></span><button data-sort="name">Name</button><button data-sort="date">Date</button><button data-sort="size">Size</button></div>
-            <div class="fl-scroll" id="fl-scroll" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="Files">
-              <div class="fl-rows" id="fl-rows"></div>
-              <div class="clip-empty hidden" id="fl-empty"></div>
+          <div class="fl-body" id="fl-body">
+            <aside class="card fl-side hidden" id="fl-side" aria-label="Folders"></aside>
+            <div class="card fl-card">
+              <div class="fl-cols" id="fl-cols"><span></span><button data-sort="name">Name</button><button data-sort="date">Date</button><button data-sort="size">Size</button></div>
+              <div class="fl-scroll" id="fl-scroll" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="Files">
+                <div class="fl-rows" id="fl-rows"></div>
+                <div class="clip-empty hidden" id="fl-empty"></div>
+              </div>
+              <div class="fl-actions" id="fl-actions">
+                <span id="fl-chosen"></span>
+                <button class="btn small" data-do="flOpen" data-one>Open</button>
+                <button class="btn small" data-do="flSend">Send</button>
+                <button class="btn small" data-do="flShelf">Put on Shelf</button>
+                <button class="btn small" data-do="more" id="fl-more" aria-haspopup="menu">More</button>
+              </div>
             </div>
-            <div class="fl-actions" id="fl-actions">
-              <span id="fl-chosen"></span>
-              <button class="btn small" data-do="flOpen" data-one>Open</button>
-              <button class="btn small" data-do="flShow" data-one>Show in folder</button>
-              <button class="btn small" data-do="flSend">Send</button>
-              <button class="btn small" data-do="flShelf">Put on Shelf</button>
-              <button class="btn small" data-do="flCopy" title="Ctrl+Shift+C">Copy path</button>
-            </div>
+            <aside class="card fl-prev hidden" id="fl-prev" aria-label="Preview"><div class="fl-grip" id="fl-grip"></div><div class="fl-prev-in" id="fl-prev-in"></div></aside>
           </div>
         </div>
       </section>
@@ -1622,6 +1644,54 @@
   </div>
   <div class="drop-line hidden" id="drop-line"></div>
 
+  <!-- Files: menu, large view, player, a name, a collection (js/file*.js) -->
+  <div class="fl-menu hidden" id="fl-menu" role="menu"></div>
+  <div class="fl-view hidden" id="fl-view" role="dialog" aria-label="Large view">
+    <div class="fl-view-top"><div class="fl-text"><div class="row-title" id="fv-name" dir="auto"></div><div class="row-sub" id="fv-sub"></div></div>
+      <button class="btn small" id="fv-open">Open</button><button class="icon-btn" id="fv-close" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <button class="icon-btn fv-side" id="fv-prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+    <div class="fv-stage" id="fv-stage"></div>
+    <button class="icon-btn fv-side" id="fv-next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>
+  </div>
+  <div class="fl-player hidden" id="fl-player" role="region" aria-label="Player">
+    <span class="fl-pic" id="fp-art"></span>
+    <div class="fl-text"><div class="row-title" id="fp-title" dir="auto"></div><div class="row-sub" id="fp-sub" dir="auto"></div></div>
+    <button class="icon-btn" id="fp-shuffle" title="Shuffle" aria-label="Shuffle" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.5l9 10H20M4 17h3.5l2.5-2.8M14 9.8 16.5 7H20M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/></svg></button>
+    <button class="icon-btn" id="fp-prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6v12l-9-6zM6 6v12"/></svg></button>
+    <button class="icon-btn fp-play" id="fp-play" title="Play or pause" aria-label="Play or pause"></button>
+    <button class="icon-btn" id="fp-next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6v12l9-6zM18 6v12"/></svg></button>
+    <span class="fp-time" id="fp-time">0:00</span>
+    <input type="range" id="fp-seek" min="0" max="1000" value="0" aria-label="Position">
+    <span class="fp-time" id="fp-length">0:00</span>
+    <input type="range" id="fp-volume" min="0" max="100" value="80" aria-label="Volume">
+    <button class="icon-btn" id="fp-queue" title="Queue" aria-label="Queue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h10M17 13v6l4-3z"/></svg></button>
+    <button class="icon-btn" id="fp-close" title="Stop and close" aria-label="Stop and close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <audio id="fp-audio" preload="auto"></audio>
+  </div>
+  <div class="scrim hidden" id="fl-name">
+    <form class="dialog" role="dialog" aria-labelledby="fln-title">
+      <h2 id="fln-title"></h2>
+      <p id="fln-text"></p>
+      <input class="search fln-input" id="fln-input" autocomplete="off" spellcheck="false" dir="auto" aria-labelledby="fln-title">
+      <div class="cd-swatches fln-colors" id="fln-colors" role="group" aria-label="Color"></div>
+      <p class="cde-error" id="fln-error"></p>
+      <div class="dialog-actions"><button class="btn danger hidden" type="button" id="fln-delete">Delete</button><button class="btn" type="button" id="fln-no">Cancel</button><button class="btn primary" id="fln-yes"></button></div>
+    </form>
+  </div>
+  <div class="scrim hidden" id="fl-coll">
+    <div class="dialog fl-dialog" role="dialog" aria-labelledby="flc-title">
+      <h2 id="flc-title">New collection</h2>
+      <p>Files show up in it by themselves. Nothing is moved or copied, and only the <button class="link" id="flc-places">folders in Files</button> are searched.</p>
+      <input class="search fln-input" id="flc-name" maxlength="60" placeholder="Name" aria-label="Name" autocomplete="off" dir="auto">
+      <div class="ge-icons" id="flc-icons" role="group" aria-label="Icon"></div>
+      <select class="select" id="flc-any" aria-label="How conditions count"><option value="">Files that match all of these</option><option value="1">Files that match any of these</option></select>
+      <div class="flc-tests" id="flc-tests"></div>
+      <div class="btn-row"><button class="btn small" id="flc-add">Add a condition</button><span class="row-sub" id="flc-count"></span></div>
+      <label class="row switch-row compact"><div>Show on the overview</div><input type="checkbox" class="switch" id="flc-pinned"></label>
+      <div class="dialog-actions"><button class="btn danger hidden" id="flc-delete">Delete</button><button class="btn" id="flc-no">Cancel</button><button class="btn primary" id="flc-yes">Save</button></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status"></div>
 
   <div class="drag-overlay hidden" id="drag-overlay">
@@ -1639,6 +1709,9 @@
   <script src="js/discordmusic.js"></script>
   <script src="js/files.js"></script>
   <script src="js/filelib.js"></script>
+  <script src="js/filelist.js"></script>
+  <script src="js/fileview.js"></script>
+  <script src="js/filetags.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/boost.js"></script>
   <script src="js/input.js"></script>

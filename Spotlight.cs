@@ -279,6 +279,19 @@ public sealed class Spotlight : IDisposable
             return;
         }
 
+        // "tag:bills invoice": files with a tag from the Files page, by the start of its name; "tag:" alone, the favorites.
+        if (q.StartsWith("tag:", StringComparison.OrdinalIgnoreCase))
+        {
+            var words = q[4..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var marks = _main.Files.Marks;
+            var tagged = (words.Length == 0 ? marks.With("") : _main.Files.Tags().Where(t => t.Name.StartsWith(words[0], StringComparison.CurrentCultureIgnoreCase)).SelectMany(t => marks.With(t.Name)))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Where(p => words.Skip(1).All(w => Path.GetFileName(p).Contains(w, StringComparison.CurrentCultureIgnoreCase)))
+                .Take(20).Select(p => Rebuild("file:" + p)).OfType<SpotItem>().ToList();
+            Publish(seq, query, tagged, done: true);
+            if (await _search.FillIconsAsync(tagged) && _seq == seq) Publish(seq, query, tagged, done: true);
+            return;
+        }
+
         var quick = new List<SpotItem>();
         if (SpotlightSearch.RunCommand(query) is { } run) quick.Add(run);
         if (SpotlightSearch.Calculate(q) is { } calc) quick.Add(calc);
@@ -525,6 +538,14 @@ public sealed class Spotlight : IDisposable
             {
                 Hide();
                 MainWindow.ShowInFolder(item.Path);
+                Remember(id);
+                return;
+            }
+            if (mode == "admin" && item.Kind == "folder" && item.Path is not null)
+            {
+                Hide();
+                _main.ShowWindow();
+                _main.Bridge.OpenFolder(item.Path);
                 Remember(id);
                 return;
             }

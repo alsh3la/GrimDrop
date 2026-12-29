@@ -17,6 +17,11 @@ function commands() {
     .forEach(([id, name]) => add("Pages", `Settings › ${name}`, () => { goTo("settings"); openTab(id); }));
 
   Object.entries(FL_VIEWS).forEach(([id, [name]]) => add("Files", `Files › ${name}`, () => { goTo("files"); flOpenView(id); }));
+  (fl?.collections || []).forEach((c) => add("Files", `Files › ${c.name}`, () => { goTo("files"); flOpenView("c:" + c.id); }, "Collection"));
+  add("Files", "Files › Favorites", () => { goTo("files"); flOpenView("tag:"); });
+  (fl?.tags || []).forEach((t) => add("Files", `Files › ${t.name}`, () => { goTo("files"); flOpenView("tag:" + t.name); }, "Tag"));
+  add("Files", "Files › Folders", () => { goTo("files"); flOpenView("dir"); });
+  [...(fl?.pins || []), ...(fl?.places || []).filter((p) => p.here)].forEach((p) => add("Files", `Open in Grim Files: ${p.name}`, () => { goTo("files"); flGo(p.path); }));
   add("Files", "Choose the folders in Files", () => { goTo("files"); flPlaces(true); });
   add("Actions", "Send files…", () => send("pickFiles"), "Ctrl O");
   add("Actions", "Send a folder…", () => send("pickFolder"));

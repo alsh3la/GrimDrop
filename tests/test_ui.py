@@ -28,9 +28,13 @@ URL = f"http://127.0.0.1:{server.server_port}/index.html"
 with sync_playwright() as p:
     page = p.chromium.launch(args=["--no-sandbox"]).new_page(viewport={"width": 1240, "height": 800})
     sent, errors = [], []
-    page.on("console", lambda m: (errors if m.type == "error" else sent).append(m.text))
+    # The preview follows the selection a moment later, so it could come after what a test looks for.
+    page.on("console", lambda m: None if "flPreview" in m.text or "status of 404" in m.text else (errors if m.type == "error" else sent).append(m.text))
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("dialog", lambda d: (errors.append("browser dialog: " + d.message), d.dismiss()))
+    # Only Grim itself answers for these addresses.
+    page.route("https://*.grim.invalid/**", lambda r: r.fulfill(status=200, body=""))
+    page.on("response", lambda r: r.status >= 400 and not r.url.endswith("/favicon.ico") and errors.append(f"{r.status} {r.url}"))
     page.goto(URL)
     page.wait_for_timeout(300)
 
@@ -164,6 +168,7 @@ with sync_playwright() as p:
     assert names()[-1] == "Photo 1237.jpg" and chosen() == [1336], chosen()
     page.keyboard.press("ArrowUp"); assert chosen() == [1335], chosen()
     page.keyboard.press("Enter"); expect("flOpen", "open with Enter")
+    page.wait_for_timeout(150); assert "4032 × 3024" in page.inner_text("#fl-prev"), "the preview follows"
     page.keyboard.press("Control+Shift+C"); expect("flCopy", "copy the path")
     page.dblclick(".fl-row >> nth=8"); expect("flOpen", "open with a double click")
     page.click('[data-sort="name"]'); page.wait_for_timeout(80)
@@ -184,8 +189,48 @@ with sync_playwright() as p:
     page.click("#fl-add"); expect("flAdd", "add a folder")
     page.keyboard.press("Escape"); assert page.is_hidden("#fl-places")
     page.keyboard.press("Control+k"); page.keyboard.type("files › audio"); page.keyboard.press("Enter"); page.wait_for_timeout(80)
-    assert page.inner_text("#fl-title") == "Audio" and names() == ["Desert Lights.flac"]
+    assert page.inner_text("#fl-title") == "Audio" and names() == ["Desert Lights"]
     page.click('[data-page="files"]'); assert page.is_visible("#fl-overview"), "the sidebar leads back to the overview"
+    # folders: the tree, the path, back, up, typing a name, a folder that can't be opened
+    page.click('#fl-tabs [data-tab="dir"]'); page.wait_for_timeout(80)
+    page.click('#fl-side [title$="Downloads"]'); page.wait_for_timeout(80)
+    assert names() == ["Grim", "Old", "Invoice December.pdf", "setup-x64.exe"] and page.inner_text("#fl-path button:last-child") == "Downloads", names()
+    page.focus("#fl-scroll"); page.keyboard.press("s"); page.wait_for_timeout(80); assert chosen() == [6], chosen()
+    page.dblclick(".fl-row >> nth=0"); page.wait_for_timeout(80); assert names() == ["IMG_4821.HEIC"]
+    page.keyboard.press("Alt+ArrowLeft"); page.wait_for_timeout(80); assert len(names()) == 4 and page.is_enabled("#fl-fwd")
+    page.click(".fl-row >> nth=1"); page.keyboard.press("Enter"); page.wait_for_timeout(80); assert "doesn't let you" in page.inner_text("#fl-empty")
+    page.keyboard.press("Backspace"); page.wait_for_timeout(80); assert len(names()) == 4
+    page.click('#fl-path button >> nth=0'); page.wait_for_timeout(60); assert page.evaluate("() => flList.folder") == "C:\\"
+    page.click('#fl-side [data-twist$="Pictures"]'); page.wait_for_timeout(80); assert page.locator('#fl-side [title$="Screenshots"]').count() == 1
+    page.evaluate("() => onMessage({ type: 'fileGo', path: 'C:\\\\Users\\\\rs\\\\Documents' })"); page.wait_for_timeout(80); assert names() == ["save.dat"], names()
+    # preview: text stays text; the large view goes through the list and closes
+    page.click(".fl-row >> nth=0"); page.wait_for_timeout(200)
+    assert "<b>second</b> line" in page.inner_text("#fl-prev .lines") and page.locator("#fl-prev .lines b").count() == 0
+    page.keyboard.press("Space"); page.wait_for_timeout(80); assert page.is_visible("#fl-view") and page.inner_text("#fv-name") == "save.dat"
+    page.keyboard.press("Escape"); assert page.is_hidden("#fl-view")
+    # screenshots by day as pictures, music by artist in the player
+    page.click('#fl-tabs [data-tab="shots"]'); page.wait_for_timeout(80)
+    assert page.locator(".fl-cell").count() == 1 and page.locator(".fl-part").count() == 1
+    page.click(".fl-row", button="right"); page.click('#fl-menu button:has-text("Not a screenshot")'); expect("flShot {ids: Array(1), on: false}", "not a screenshot")
+    page.click('#fl-tabs [data-tab="audio"]'); page.wait_for_timeout(80); assert page.inner_text(".fl-part b") == "Nora Vale" and names() == ["Desert Lights"], names()
+    page.evaluate("() => { flPlay(flList.rows.get(0)); }"); assert page.is_visible("#fl-player") and page.inner_text("#fp-title") == "Desert Lights"
+    page.evaluate("() => flpStop()"); page.wait_for_timeout(50); assert page.is_hidden("#fl-player")
+    # every file, also the ones that were never on the screen; stars and tags
+    page.click('#fl-tabs [data-tab="overview"]'); page.click('[data-view="picture"]'); page.wait_for_timeout(80); page.focus("#fl-scroll")
+    page.keyboard.press("Control+a"); page.wait_for_timeout(120); assert "1,239 selected" in page.inner_text("#fl-chosen"), page.inner_text("#fl-chosen")
+    page.click(".fl-row >> nth=0"); page.keyboard.press("Control+d"); expect("flStar {ids: Array(1), on: true}", "star")
+    page.click("#fl-more"); page.click('#fl-menu button:has-text("Tags")'); page.click('#fl-menu button:has-text("Bills")'); expect("flTag {ids: Array(1), tag: Bills, on: true}", "tag")
+    page.click('#fl-grid'); page.select_option("#fl-group", "day"); page.wait_for_timeout(120); page.keyboard.press("Tab"); page.focus("#fl-scroll")
+    for key in ("End", "Home"): page.keyboard.press(key); page.wait_for_timeout(200)
+    assert chosen() == [1], chosen()
+    page.keyboard.press("ArrowDown"); assert chosen() == [7], "down goes to the next day"
+    page.click('#fl-grid'); page.select_option("#fl-group", "")
+    page.click('#fl-tabs [data-tab="overview"]'); page.click("#fl-tag-new"); page.fill("#fln-input", "bills"); page.click("#fln-yes"); assert "already" in page.inner_text("#fln-error")
+    page.fill("#fln-input", "Taxes"); page.click("#fln-colors button >> nth=2"); page.click("#fln-yes"); expect("flTagSave {was: null, name: Taxes, color: #2DD4BF}", "new tag")
+    page.click('[data-view="tag:Bills"]'); page.wait_for_timeout(80); assert names() == ["Invoice December.pdf"] and page.inner_text("#fl-title") == "Bills"
+    page.click('#fl-tabs [data-tab="overview"]'); page.click("#fl-coll-new"); page.fill("#flc-name", "Big"); page.select_option('#flc-tests [data-f="what"]', "size"); page.fill('#flc-tests [data-f="value"]', "500"); page.wait_for_timeout(250)
+    assert page.inner_text("#flc-count") == "3 files now"
+    page.click("#flc-yes"); expect("flCollSave {id: , name: Big, icon: folder, pinned: true, any: false", "save a collection")
     page.evaluate("() => onMessage({ ...fl, scanning: true, places: [], recent: [], totals: [] })")
     assert page.is_visible("#fl-spin") and page.is_disabled("#fl-rescan") and "as Grim finds them" in page.inner_text("#fl-none")
     page.keyboard.press("Control+1"); expect("flWatch {on: false}", "stop counting")

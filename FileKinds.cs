@@ -1,10 +1,12 @@
+using System.Text.RegularExpressions;
+
 namespace Drop;
 
 /// What a file is, by its extension. The numbers are saved in files.db: add new ones at the end.
 public enum FileKind { Other = 0, Picture = 1, Video = 2, Audio = 3, Document = 4, Archive = 5, App = 6 }
 
 /// Sorting files into kinds, and what the file index leaves out.
-public static class FileKinds
+public static partial class FileKinds
 {
     private static readonly Dictionary<string, FileKind> Known = Build(
         (FileKind.Picture, "jpg jpeg jfif png gif bmp webp heic heif avif tif tiff svg ico psd raw dng cr2 cr3 nef arw orf rw2 jxl"),
@@ -28,10 +30,31 @@ public static class FileKinds
     private static readonly string[] ShotFolders = ["screenshots", "لقطات الشاشة", "لقطات شاشة"];
 
     /// A picture in a Screenshots folder (Windows, Steam, most games), or with the name Windows, macOS and Grim give them.
+    /// Also what Game Bar and NVIDIA save, and an iPhone's IMG_1234.PNG (its photos are HEIC or JPG).
     public static bool IsScreenshot(string folder, string name) =>
         Of(name) == FileKind.Picture
-        && (ShotNames.Any(s => name.StartsWith(s, StringComparison.OrdinalIgnoreCase))
+        && (GameOf(folder, name) is not null || PhoneShot().IsMatch(name) || ShotNames.Any(s => name.StartsWith(s, StringComparison.OrdinalIgnoreCase))
             || folder.Split('\\', '/').Any(part => ShotFolders.Contains(part, StringComparer.OrdinalIgnoreCase)));
+
+    [GeneratedRegex(@"^IMG_\d{4,}( ?\(\d+\))?\.PNG$", RegexOptions.IgnoreCase)] private static partial Regex PhoneShot();
+    // "Hollow Knight Screenshot 2026.12.29 - 20.15.09.11.png" (NVIDIA), "Hollow Knight 2026-12-29 20-15-09.png" and "Hollow Knight 12_29_2026 8_15_09 PM.png" (Game Bar)
+    [GeneratedRegex(@"^(?<game>.+?)[ _-]+(Screenshot )?(\d{4}[-_.]\d{1,2}[-_.]\d{1,2}|\d{1,2}[-_.]\d{1,2}[-_.]\d{4})[ _-]", RegexOptions.IgnoreCase)] private static partial Regex GameName();
+    [GeneratedRegex(@"[\\/]760[\\/]remote[\\/](?<id>\d+)[\\/]screenshots", RegexOptions.IgnoreCase)] private static partial Regex SteamShots();
+
+    private static readonly string[] CaptureFolders = ["Captures", "NVIDIA", "ShadowPlay"];
+
+    /// The game a screenshot or clip was made in, from the name and folder Steam, Game Bar and NVIDIA give it.
+    public static string? GameOf(string folder, string name, Func<string, string?>? steam = null)
+    {
+        if (Of(name) is not (FileKind.Picture or FileKind.Video)) return null;
+        if (SteamShots().Match(folder) is { Success: true } s) return steam?.Invoke(s.Groups["id"].Value) ?? $"Steam game {s.Groups["id"].Value}";
+        var parts = folder.Split('\\', '/');
+        var captures = parts.Any(p => CaptureFolders.Contains(p, StringComparer.OrdinalIgnoreCase));
+        if (GameName().Match(name) is not { Success: true } m || !(captures || name.Contains(" Screenshot ", StringComparison.OrdinalIgnoreCase))) return null;
+        var game = m.Groups["game"].Value.Trim();
+        // NVIDIA's clips are named after the game too, and both name the desktop when no game is open.
+        return ShotNames.Any(x => game.StartsWith(x.Trim(), StringComparison.OrdinalIgnoreCase)) || game.Equals("Desktop", StringComparison.OrdinalIgnoreCase) ? null : game;
+    }
 
     // MARK: Left out
 
@@ -53,6 +76,7 @@ public static class FileKinds
     {
         var name = Path.GetFileName(path);
         if ((attributes & Never) != 0 || name.StartsWith('.') || SkippedFolders.Contains(name)) return true;
+        if (name.Equals("thumbnails", StringComparison.OrdinalIgnoreCase) && SteamShots().IsMatch(path)) return true;      // Steam's own small copies
         if (excluded.Any(e => string.Equals(e, path, StringComparison.OrdinalIgnoreCase))) return true;
         // A link or junction leads somewhere else, maybe in a circle. OneDrive's folders are marked the same way but have no target.
         if (attributes.HasFlag(FileAttributes.ReparsePoint) && IsLink(path)) return true;

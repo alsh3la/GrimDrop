@@ -95,6 +95,125 @@ Expect("and renamed", () => All(new("received", "Cat")) is [{ Device: "RS iPhone
 index.NoteDrives([new("C:", 5, 10)]); index.NoteDrives([new("C:", 4, 10)]);
 Expect("one line a day for each drive", () => index.DriveHistory() is [{ Space.Free: 4 }]);
 
+// Games, days, songs and words
+Put(P("Videos", "Captures", "Hollow Knight 2026-12-29 20-15-09.png"), 21); Put(P("Videos", "Captures", "Hollow Knight 12_28_2026 8_15_09 PM.mp4"), 22);
+Put(P("Videos", "NVIDIA", "Celeste", "Celeste Screenshot 2026.12.27 - 10.00.00.01.png"), 23); Put(P("Steam", "760", "remote", "367520", "screenshots", "20261229_1.jpg"), 24);
+Put(P("Steam", "760", "remote", "367520", "screenshots", "thumbnails", "20261229_1.jpg"), 25); Put(P("Received", "IMG_0042.PNG"), 26); Put(P("Pictures", "Trip 2026-05-01 beach.jpg"), 27);
+Expect("captures", () => All(new("shots", "", Limit: 100)).Count == 6);
+var byGame = index.List(new FileQuery("shots") { Group = "game", Heads = true }, null);
+Check("by game, the rest last", string.Join(",", byGame.Groups!.Select(g => $"{g.Name}:{g.Count}")) == "Celeste:1,Hollow Knight:1,Steam game 367520:1,:3", string.Join(",", byGame.Groups!.Select(g => $"{g.Name}:{g.Count}")));
+Check("the parts are in the order of the files", byGame.Files.Select(f => f.Game ?? "").Distinct().SequenceEqual(byGame.Groups!.Select(g => g.Name)));
+Check("a clip knows its game", All(new("video", "Hollow")) is [{ Game: "Hollow Knight" }]);
+var byDay = index.List(new FileQuery("all") { Group = "day", Heads = true }, null);
+Check("by day adds up", byDay.Groups!.Sum(g => g.Count) == byDay.Count && byDay.Groups!.All(g => DateOnly.TryParse(g.Name, out _)));
+index.SetShots(new Dictionary<string, bool> { [P("Received", "IMG_0042.PNG")] = false, [P("Pictures", "cat.JPG")] = true });
+Expect("what the user says counts", () => Names(new("shots")) is var n && !n.Contains("IMG_0042") && n.Contains("cat.JPG"));
+index.SetShots(new Dictionary<string, bool>());
+Expect("and can be taken back", () => Names(new("shots")) is var n && n.Contains("IMG_0042") && !n.Contains("cat.JPG"));
+var unread = index.Unread(words: false, 50);
+Check("songs and videos to read", unread.Count == 3 && unread.All(u => u.Kind is FileKind.Audio or FileKind.Video), string.Join("|", unread));
+var song = unread.Single(u => u.Kind == FileKind.Audio);
+index.SaveFacts(song, new FileFacts("Beautiful", "Fairuz", "Best", 3, 245.5), words: false);
+Expect("a song's facts", () => All(new("audio")) is [{ Facts: { Artist: "Fairuz", Seconds: 245.5 } }] && index.Unread(false, 50).Count == 2);
+Check("found by artist", All(new FileQuery("audio", "fairuz") { Deep = true }).Count == 1 && All(new("audio", "fairuz")).Count == 0);
+var shot = index.Unread(words: true, 50).Single(u => u.Path.EndsWith("a.png"));
+index.SaveFacts(shot, new FileFacts(Words: "Boss defeated\nمرحبا"), words: true);
+Expect("words in a screenshot", () => All(new FileQuery("shots", "defeated مرحبا") { Deep = true }) is [{ Name: "a.png" }] && index.Words(shot.Path)!.StartsWith("Boss"));
+File.WriteAllBytes(shot.Path, new byte[33]);
+Expect("a changed picture is read again", () => index.Unread(true, 50).Any(u => u.Path == shot.Path && u.Size == 33));
+index.SaveFacts(shot, new FileFacts(Words: "old"), words: true);
+Thread.Sleep(900);
+Check("words of the old picture don't count for the new one", index.Words(shot.Path) is null);
+index.NoteWatched(P("Videos", "clip.mp4"), 65, 100); index.NoteWatched(P("Videos", "Captures", "Hollow Knight 12_28_2026 8_15_09 PM.mp4"), 99, 100);
+Expect("continue watching, without the ones seen to the end", () => Names(new("watching")) == "clip.mp4" && index.Watched(P("Videos", "clip.mp4")) is (65, 100));
+
+// Collections
+string Rule(bool any, FileTest one, FileTest? two = null, FileTest? three = null) => Names(new FileQuery("all", Limit: 500) { Rule = FileCollection.Clean(any, new[] { one, two, three }.OfType<FileTest>()) });
+Check("all conditions", Rule(false, new("kind", "is", "document"), new("folder", "is", P("Docs")), new("name", "not", "offers")) == "50% off_final!.pdf,report.docx,seen.txt", Rule(false, new("kind", "is", "document"), new("folder", "is", P("Docs")), new("name", "not", "offers")));
+Check("any condition", Rule(true, new("kind", "is", "archive"), new("kind", "is", "app")) == "setup.exe,x.zip");
+Check("size and age", Rule(false, new("size", "more", "0.0009"), new("age", "less", "1")) == "clip.mp4" && Rule(false, new("age", "more", "1")) == "");
+Check("device and length", Rule(false, new("device", "is", "iphone")) == "Cat.HEIC" && Rule(false, new("length", "more", "4")) == "أغنية جميلة.mp3" && Rule(false, new("length", "less", "4")) == "");
+Check("nothing the editor can't make gets in", FileCollection.Clean(false, [new("kind; DROP TABLE files", "is", "x"), new("name", "=", "x")]).Tests.Count == 0 && Rule(false, new FileTest("name", "is", "x' OR 1=1 --")) == "");
+Check("the ready-made ones work", FileCollection.ReadyMade(P("Downloads")).All(c => index.List(new FileQuery("all") { Rule = c.Rule }, P("Received")).Count >= 0) && index.Count(new FileQuery("all") { Rule = FileCollection.ReadyMade(P("Downloads"))[1].Rule }, P("Received")) == 3,
+    index.Count(new FileQuery("all") { Rule = FileCollection.ReadyMade(P("Downloads"))[1].Rule }, P("Received")));
+
+// Selecting a stretch of a list
+var stretch = index.Ids(new("all", Sort: "name", Descending: false), null, 2, 5);
+Check("ids are those of the list", stretch.SequenceEqual(All(new("all", Sort: "name", Descending: false, Offset: 2, Limit: 5)).Select(f => f.Id)));
+
+// Tags follow their files. Off Windows a file has no number, so here a table stands in for Windows' own.
+var numbers = new Dictionary<string, string>();
+FileMarks Marks() => new(p => OperatingSystem.IsWindows() ? FileKeys.Of(p) : numbers.GetValueOrDefault(p), (was, key) => OperatingSystem.IsWindows() ? FileKeys.Find(was, key) : numbers.FirstOrDefault(n => n.Value == key && File.Exists(n.Key)).Key, index.Same);
+string pdf = P("Docs", "50% off_final!.pdf"), report = P("Docs", "deep", "er", "still", "report.docx");
+numbers[pdf] = "V-1"; numbers[report] = "V-2";
+var marks = Marks();
+marks.Tag([pdf, report], "Bills", true); marks.Star([report], true); marks.Star([P("Docs")], true);
+Check("tags and stars", marks.With("bills").Count == 2 && marks.With("").Count == 2 && marks.Of(report) is (true, ["Bills"]));
+index.SetMarks([(pdf, "Bills"), (report, "Bills"), (report, "")]);
+Expect("lists by tag", () => Names(new FileQuery("all") { Tag = "bills" }) == "50% off_final!.pdf,report.docx" && Names(new FileQuery("document") { Tag = "" }) == "report.docx");
+Check("collections by tag", Rule(false, new("tag", "is", "Bills"), new("favorite", "not", "")) == "50% off_final!.pdf", Rule(false, new("tag", "is", "Bills"), new("favorite", "not", "")));
+// Renamed and moved while Grim is closed
+var saved = marks.All();
+File.Move(pdf, P("Desktop", "bill.pdf")); numbers.Remove(pdf); numbers[P("Desktop", "bill.pdf")] = "V-1";
+marks = Marks(); marks.Load(saved); marks.Check(DateTime.Now);
+Check("a tag survives a rename and a move", marks.With("Bills").Contains(P("Desktop", "bill.pdf")) && marks.Missing == 0, string.Join("|", marks.With("Bills")));
+Directory.Move(P("Docs", "deep"), P("Docs", "deeper"));
+marks.Moved(P("Docs", "deep"), P("Docs", "deeper"));
+report = P("Docs", "deeper", "er", "still", "report.docx");
+Check("and its folder being renamed", marks.Of(report) is (true, ["Bills"]));
+// To another drive: a new number, the same name, size and date
+File.WriteAllBytes(P("Docs", "deeper", "contract.pdf"), new byte[4321]);
+marks.Tag([P("Docs", "deeper", "contract.pdf")], "Bills", true);
+var date = File.GetLastWriteTimeUtc(P("Docs", "deeper", "contract.pdf"));
+File.Copy(P("Docs", "deeper", "contract.pdf"), P("Music", "contract.pdf")); File.SetLastWriteTimeUtc(P("Music", "contract.pdf"), date); File.Delete(P("Docs", "deeper", "contract.pdf"));
+Expect("the copy is listed", () => index.Same("contract.pdf", 4321) is [var one] && one == P("Music", "contract.pdf"));
+marks.Check(DateTime.Now);
+Check("found on another drive", marks.Of(P("Music", "contract.pdf")).Tags is ["Bills"], string.Join("|", marks.With("Bills")));
+File.Delete(P("Music", "contract.pdf"));
+marks.Check(DateTime.Now); marks.Check(DateTime.Now.AddDays(89));
+Check("a missing file keeps its tags", marks.Missing == 1 && marks.All().Any(m => m.Path == P("Music", "contract.pdf")));
+marks.Check(DateTime.Now.AddDays(91));
+Check("for 90 days", marks.Missing == 0 && marks.All().All(m => m.Path != P("Music", "contract.pdf")));
+marks.RenameTag("Bills", "Money"); Check("a renamed tag", marks.With("Money").Count == 2 && marks.With("Bills").Count == 0);
+marks.RenameTag("Money", null); Check("a deleted tag leaves the stars", marks.All().Count == 2 && marks.With("").Count == 2);
+File.Move(P("Desktop", "bill.pdf"), pdf); Directory.Move(P("Docs", "deeper"), P("Docs", "deep"));
+
+// The Folders tab: what is on the disk, also where the index doesn't look
+var ids = new PathIds();
+using (var folder = new FolderView(ids))
+{
+    FileQuery In(string path, string sort = "name", bool desc = false, string text = "", int offset = 0) => new("dir", text, path, sort, desc, offset);
+    foreach (var n in new[] { "10.txt", "9.txt", "b.txt", "A.txt" }) Put(Path.Combine(away, "f", n), n.Length);
+    Put(Path.Combine(away, "f", "zz", "in.txt")); Put(Path.Combine(away, "f", ".secret"));
+    var l = await folder.ListAsync(In(Path.Combine(away, "f")), false);
+    Check("folders first, names as people count", string.Join(",", l.Files.Select(f => f.Name)) == "zz,9.txt,10.txt,A.txt,b.txt", string.Join(",", l.Files.Select(f => f.Name)));
+    Check("hidden ones only when asked", (await folder.ListAsync(In(Path.Combine(away, "f")), true)).Count == 6);
+    Check("sorted the other way, folders still first", (await folder.ListAsync(In(Path.Combine(away, "f"), desc: true), false)).Files.Select(f => f.Name).Take(2).SequenceEqual(["zz", "b.txt"]));
+    Check("ids lead back to paths", ids.Path(l.Files[1].Id) == Path.Combine(away, "f", "9.txt") && ids.Path(5) is null && ids.Path(-99999) is null);
+    Check("typing finds the next one", await folder.FindAsync(In(Path.Combine(away, "f")), false, "b", 0) == 4 && await folder.FindAsync(In(Path.Combine(away, "f")), false, "q", 0) == -1);
+    Check("a folder that isn't there says so", (await folder.ListAsync(In(Path.Combine(away, "gone")), false)) is { Count: 0, Error: not null });
+    await folder.ListAsync(In(Path.Combine(away, "f")), false);
+    var told = new ManualResetEventSlim(); folder.Changed += told.Set;
+    Put(Path.Combine(away, "f", "new.txt"));
+    Check("the open folder follows changes", told.Wait(5000) && (await folder.ListAsync(In(Path.Combine(away, "f")), false)).Files.Any(f => f.Name == "new.txt"));
+    Directory.CreateDirectory(Path.Combine(away, "big")); Parallel.For(0, 10_000, i => File.WriteAllBytes(Path.Combine(away, "big", $"{i}.txt"), []));
+    var clock = Stopwatch.StartNew();
+    Check("10,000 files", (await folder.ListAsync(In(Path.Combine(away, "big"), offset: 9_990), false)) is { Count: 10_000 } big && big.Files[^1].Name == "9999.txt" && clock.ElapsedMilliseconds < 5000, clock.ElapsedMilliseconds);
+    Check("the tree", FolderView.Folders(Path.Combine(away, "f"), false) is [var only] && only.EndsWith("zz"));
+}
+
+// Previews
+string T(string name, byte[] bytes) { var path = Path.Combine(away, name); File.WriteAllBytes(path, bytes); return path; }
+Check("text", FilePreview.Text(T("t.txt", "سطر\nline <b>"u8.ToArray())) is { Text: "سطر\nline <b>", More: false });
+Check("text cut in the middle of a letter", FilePreview.Text(T("long.txt", System.Text.Encoding.UTF8.GetBytes("a" + string.Concat(Enumerable.Repeat("س", 200_000))))) is { More: true } cut && !cut.Text.Contains('\uFFFD') && cut.Text.EndsWith('س'));
+Check("many lines", FilePreview.Text(T("lines.txt", System.Text.Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("x\n", 5000))))) is { More: true } many && many.Text.Count(c => c == '\n') == 3000);
+Check("UTF-16", FilePreview.Text(T("u16.txt", [0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes("Grim")])) is { Text: "Grim" });
+Check("programs aren't text", FilePreview.Text(T("p.bin", [77, 90, 0, 3])) is null && FilePreview.Text(T("q.bin", [1, 2, 3, 4, 5, 6, 7, 8])) is null);
+using (var z = System.IO.Compression.ZipFile.Open(Path.Combine(away, "t.zip"), System.IO.Compression.ZipArchiveMode.Create)) { using (var w = z.CreateEntry("a/ملف.txt").Open()) w.Write(new byte[100]); z.CreateEntry("a/"); }
+Check("what is in a .zip", FilePreview.Zip(Path.Combine(away, "t.zip")) is { Count: 1, Bytes: 100 } inZip && inZip.Entries[0].Name == "a/ملف.txt");
+try { FilePreview.Zip(T("bad.zip", [1, 2, 3])); Check("a damaged .zip", false); } catch (InvalidDataException) { }
+Check("parts of a video", FilePreview.Range("bytes=5-", 100, 10) is (5, 14) && FilePreview.Range("bytes=90-200", 100, 50) is (90, 99) && FilePreview.Range("bytes=-7", 100, 50) is (93, 99) && FilePreview.Range(null, 100, 500) is (0, 99) && FilePreview.Range("bytes=100-", 100, 10) is null && FilePreview.Range("bytes=x", 0, 10) is null);
+
 // While a game runs
 paused = true; Thread.Sleep(200);
 Put(P("Docs", "while playing.txt")); Thread.Sleep(1500);

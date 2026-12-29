@@ -9,7 +9,9 @@ import struct
 import subprocess
 import sys
 import time
+import wave
 import winreg
+import zipfile
 import zlib
 
 from playwright.sync_api import sync_playwright
@@ -30,7 +32,29 @@ def png(path, r, g, b, w=320, h=200):
 png(home / "Pictures" / "Screenshots" / "Grim test shot.png", 200, 40, 60)
 png(home / "Pictures" / "Grim test صورة.png", 40, 160, 90)
 (home / "Documents").mkdir(exist_ok=True)
-(home / "Documents" / "Grim test report.pdf").write_bytes(b"%PDF-1.4")
+
+
+def pdf(path, pages):
+    parts = ["<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Count {pages} /Kids [{' '.join(f'{3 + i} 0 R' for i in range(pages))}] >>"]
+    parts += ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] >>"] * pages
+    out, at = b"%PDF-1.4\n", []
+    for i, body in enumerate(parts):
+        at.append(len(out))
+        out += f"{i + 1} 0 obj\n{body}\nendobj\n".encode()
+    table = "".join(f"{x:010} 00000 n \n" for x in at)
+    path.write_bytes(out + f"xref\n0 {len(at) + 1}\n0000000000 65535 f \n{table}trailer\n<< /Size {len(at) + 1} /Root 1 0 R >>\nstartxref\n{len(out)}\n%%EOF".encode())
+
+
+# A folder with one of each kind, for the Folders tab and the preview.
+kinds = home / "Documents" / "Grim test folder"
+(kinds / "Inside").mkdir(parents=True, exist_ok=True)
+pdf(kinds / "a.pdf", 3)
+(kinds / "b.txt").write_text("first\n<b>second</b> سطر\n", encoding="utf-8")
+with wave.open(str(kinds / "c.wav"), "wb") as w:          # 60 seconds, 10 MB: more than one part
+    w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100); w.writeframes(bytes(44100 * 4 * 60))
+with zipfile.ZipFile(kinds / "d.zip", "w") as z:
+    z.writestr("inside/one.txt", "x" * 100)
+png(kinds / "e.png", 90, 90, 200, 640, 400)
 data.mkdir(exist_ok=True)
 (data / "settings.json").write_text(json.dumps({"Onboarded": True}), encoding="utf-8")
 if shots:
@@ -77,6 +101,7 @@ try:
             except Exception:
                 if shots:
                     page.screenshot(path=str(shots / "failed.png"))
+                print(page.evaluate("() => JSON.stringify({ list: [...flList.rows.values()].slice(0, 12), count: flList.count, preview: flv.data })"))
                 print(page.evaluate("""async () => {
                     const pics = [...document.querySelectorAll('.fl-pic')].map((p) => p.className + ' ' + (p.querySelector('img')?.src || 'no picture'));
                     const id = fl?.recent.find((f) => f.kind === 'picture')?.id, i = new Image();
@@ -106,6 +131,36 @@ try:
         copied = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard"], capture_output=True, text=True).stdout
         assert "Grim test" in copied and str(home) in copied, copied
         page.click("#fl-back")
+
+        page.evaluate("(p) => flGo(p)", str(kinds))
+        wait("a folder from the disk", "() => flIsDir() && flList.count === 6 && flList.rows.get(0)?.name === 'Inside'")
+        def choose(name):
+            page.click(f'.fl-row:has([title="{name}"])')
+        choose("a.pdf")
+        wait("a PDF's pages", "() => document.querySelectorAll('#fl-prev .pdf img').length === 3 && document.querySelector('#fl-prev .pdf img.here')?.naturalWidth > 200")
+        choose("b.txt")
+        wait("text", "() => document.querySelector('#fl-prev .lines')?.textContent === 'first\\n<b>second</b> سطر'")
+        choose("d.zip")
+        wait("what is in a .zip", "() => document.querySelector('#fl-prev .zip')?.textContent.includes('inside/one.txt')")
+        choose("e.png")
+        wait("a picture", "() => document.querySelector('#fl-prev .image img')?.naturalWidth === 640 && document.querySelector('#fl-prev dl').textContent.includes('640')")
+        if shots:
+            page.screenshot(path=str(shots / "folder.png"))
+        choose("c.wav")
+        wait("sound", "() => Math.round(document.querySelector('#fl-prev audio')?.duration) === 60")
+        page.evaluate("() => { const a = document.querySelector('#fl-prev audio'); a.muted = true; a.currentTime = 50; a.play(); }")
+        wait("sound from the middle", "() => document.querySelector('#fl-prev audio').currentTime > 50.3")
+        page.evaluate("() => document.querySelector('#fl-prev audio').pause()")
+        (kinds / "f.txt").write_text("new")
+        wait("the open folder follows changes", "() => flList.count === 7")
+        page.evaluate("() => { send('flTagSave', { was: null, name: 'Grim test', color: '#2DD4BF' }); send('flTag', { ids: [flList.rows.get(2).id], tag: 'Grim test', on: true }); }")
+        wait("a tag", "() => fl.tags.some((t) => t.name === 'Grim test') && flList.rows.get(2).tags?.length === 1")
+        os.replace(kinds / "b.txt", home / "Documents" / "Grim test moved.txt")
+        page.evaluate("() => flOpenView('tag:Grim test')")
+        wait("it follows a file that was moved", "() => flList.count === 1 && flList.rows.get(0)?.name === 'Grim test moved.txt'")
+        page.evaluate("() => flOpenView('audio')")
+        wait("the length of a song is read", "() => Math.round(flList.rows.get(0)?.seconds) === 60")
+        page.evaluate("() => flCloseView()")
         page.evaluate("() => send('flPlace', { id: 'pictures', on: false })")
         wait("a folder that is turned off", "() => fl.totals.find((t) => t.view === 'picture').count === 0 && fl.totals.find((t) => t.view === 'document').count >= 1")
         page.evaluate("() => send('flPlace', { id: 'pictures', on: true })")

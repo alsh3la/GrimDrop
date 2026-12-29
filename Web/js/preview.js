@@ -90,30 +90,59 @@ if (!wv) {
   {
     // A made-up PC with 1,240 pictures; answers flList like Grim does.
     const at = (h) => Date.now() - h * 3600e3, home = "C:\\Users\\rs\\";
-    const file = (id, name, folder, size, h, kind, more = {}) => ({ id, name, folder: home + folder, size, date: at(h), kind, shot: false, cloud: false, device: null, ...more });
+    const file = (id, name, folder, size, h, kind, more = {}) => ({ id, name, folder: home + folder, size, date: at(h), kind, shot: false, cloud: false, device: null, star: false, tags: [], ...more });
     const files = [
-      file(1, "IMG_4821.HEIC", "Downloads\\Grim", 3.1e6, 1, "picture", { device: "RS iPhone" }), file(2, "Clip 2026-12-28.mp4", "Videos\\Captures", 214e6, 20, "video"),
-      file(3, "Invoice December.pdf", "Downloads", 182e3, 26, "document"), file(4, "backup.zip", "Desktop", 1.4e9, 50, "archive"),
-      file(5, "Desert Lights.flac", "Music\\Albums", 31e6, 70, "audio"), file(6, "setup-x64.exe", "Downloads", 88e6, 90, "app"),
+      file(1, "IMG_4821.HEIC", "Downloads\\Grim", 3.1e6, 1, "picture", { device: "RS iPhone" }), file(2, "Clip 2026-12-28.mp4", "Videos\\Captures", 214e6, 20, "video", { game: "Hollow Knight", seconds: 754, width: 2560, height: 1440 }),
+      file(3, "Invoice December.pdf", "Downloads", 182e3, 26, "document", { star: true, tags: ["Bills"] }), file(4, "backup.zip", "Desktop", 1.4e9, 50, "archive"),
+      file(5, "Desert Lights.flac", "Music\\Albums", 31e6, 70, "audio", { title: "Desert Lights", artist: "Nora Vale", album: "Low Sun", seconds: 201 }), file(6, "setup-x64.exe", "Downloads", 88e6, 90, "app"),
       file(7, "Screenshot 2026-12-20 <b>.png", "Pictures\\Screenshots", 1.2e6, 200, "picture", { shot: true }), file(8, "تقرير السنة.docx", "Documents\\Work", 640e3, 300, "document", { cloud: true }),
       file(9, "save.dat", "Documents", 4e3, 400, "other"),
       ...Array.from({ length: 1237 }, (_, i) => file(100 + i, `Photo ${String(i + 1).padStart(4, "0")}.jpg`, "Pictures\\Trips", 2e6 + (i * 7919) % 5e6, 500 + i * 5, "picture")),
     ];
     const inView = (v) => files.filter((f) => v === "all" || (v === "shots" ? f.shot : v === "received" ? f.device : f.kind === v));
     const total = (l) => ({ count: l.length, bytes: l.reduce((a, f) => a + f.size, 0) });
+    const folders = (path, names) => names.map((name, i) => ({ id: -1000 - i - path.length * 50, name, folder: path, size: 0, date: at(30 + i * 40), kind: "folder", dir: true, tags: [] }));
+    const listed = (x) => {
+      if (x.view === "dir") {
+        const sub = { [home + "Downloads"]: ["Grim", "Old"], [home + "Pictures"]: ["Screenshots", "Trips"] }[x.folder] || [];
+        return [...folders(x.folder, sub), ...files.filter((f) => f.folder === x.folder)];
+      }
+      if (x.view === "tag:") return files.filter((f) => f.star);
+      if (x.view.startsWith("tag:")) return files.filter((f) => f.tags.includes(x.view.slice(4)));
+      if (x.view === "watching") return files.filter((f) => f.id === 2);
+      return x.view.startsWith("c:") ? files.slice(0, 5) : inView(x.view);
+    };
+    const answer = (x) => {
+      const words = x.text.toLowerCase().split(" ").filter(Boolean), key = { name: "name", size: "size" }[x.sort] || "date", head = { day: (f) => new Date(f.date).toLocaleDateString("sv"), game: (f) => f.game || "", artist: (f) => f.artist || "", album: (f) => f.album || "" }[x.group];
+      const l = listed(x).filter((f) => words.every((w) => f.name.toLowerCase().includes(w)) && (x.view === "dir" || f.folder.startsWith(x.folder)) && (x.tag === undefined || (x.tag ? f.tags.includes(x.tag) : f.star)))
+        .sort((a, b) => !!b.dir - !!a.dir || (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0) * (x.desc ? -1 : 1));
+      const groups = new Map();
+      if (head) { l.sort((a, b) => (x.group === "day" ? b.date - a.date : (head(a) === "") - (head(b) === "") || head(a).localeCompare(head(b)))); l.forEach((f) => groups.set(head(f), (groups.get(head(f)) || 0) + 1)); }
+      return { l, groups: head ? [...groups].map(([name, count]) => ({ name, count })) : null };
+    };
     onMessage({ type: "files", revision: 1, scanning: false, paused: false, thumbs: false, recent: files.slice(0, 8),
-      totals: ["other", "picture", "video", "audio", "document", "archive", "app", "shots", "received"].map((view) => ({ view, ...total(inView(view)) })),
+      totals: ["other", "picture", "video", "audio", "document", "archive", "app", "shots", "received"].map((view) => ({ view, ...total(inView(view)) })).concat({ view: "watching", count: 1, bytes: 214e6 }),
       places: [["desktop", "Desktop", "Desktop"], ["downloads", "Downloads", "Downloads"], ["documents", "Documents", "Documents"], ["pictures", "Pictures", "Pictures"], ["videos", "Videos", "Videos"], ["music", "Music", "Music"], ["received", "Received files", "Downloads\\Grim"]]
         .map(([id, name, path]) => ({ id, name, path: home + path, on: true, here: true })).concat({ id: null, name: "E:\\", path: "E:\\", on: true, here: false }),
+      pins: [{ name: "Trips", path: home + "Pictures\\Trips" }], tags: [{ name: "Bills", color: "#FBBF24" }, { name: "عمل", color: "#2DD4BF" }], devices: ["RS iPhone"], readShots: true, missing: 1, starred: 1,
+      collections: [["week", "Added this week", "clock", true, [["age", "less", "7"]], 6], ["phone", "From your devices this month", "phone", true, [["device", "is", ""], ["age", "less", "30"]], 1], ["big", "Larger than 1 GB", "chip", true, [["size", "more", "1000"]], 1], ["installers", "Old installers in Downloads", "wrench", false, [["kind", "is", "app"], ["folder", "is", home + "Downloads"]], 1]]
+        .map(([id, name, icon, pinned, tests, count]) => ({ id, name, icon, pinned, any: false, count, tests: tests.map(([what, is, value]) => ({ what, is, value })) })),
       drives: [{ name: "C:", label: "Windows", free: 212e9, total: 1e12 }, { name: "D:", label: "Games", free: 90e9, total: 2e12 }] });
     const real = send;
     send = (cmd, x = {}) => {
       real(cmd, x);
-      if (cmd !== "flList") return;
-      const words = x.text.toLowerCase().split(" ").filter(Boolean), key = { name: "name", size: "size" }[x.sort] || "date";
-      const l = inView(x.view).filter((f) => words.every((w) => f.name.toLowerCase().includes(w)) && f.folder.startsWith(x.folder))
-        .sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0) * (x.desc ? -1 : 1));
-      setTimeout(() => onMessage({ type: "fileList", token: x.token, revision: 1, offset: x.offset, ...total(l), rows: l.slice(x.offset, x.offset + 100) }), 10);
+      const say = (m) => setTimeout(() => onMessage(m), 10);
+      if (cmd === "flList") { const { l, groups } = answer(x); say({ type: "fileList", token: x.token, revision: 1, offset: x.offset, ...total(l), rows: l.slice(x.offset, x.offset + 100), groups: x.heads ? groups : null, error: x.folder.endsWith("Old") ? "Windows doesn't let you open this folder." : null }); }
+      else if (cmd === "flIds") say({ type: "fileIds", token: x.token, ids: answer(x).l.slice(x.from, x.from + x.count).map((f) => f.id) });
+      else if (cmd === "flFind") { const { l } = answer(x); say({ type: "fileFound", token: x.token, at: l.findIndex((f) => f.name.toLowerCase().startsWith(x.start.toLowerCase())) }); }
+      else if (cmd === "flTree") say({ type: "fileTree", path: x.path, folders: x.path.endsWith("Pictures") ? ["Screenshots", "Trips"].map((n) => `${x.path}\\${n}`) : [] });
+      else if (cmd === "flCount") say({ type: "fileCount", token: x.token, count: x.tests.length * 3 });
+      else if (cmd === "flPreview") {
+        const f = files.find((y) => y.id === x.id) || { id: x.id, name: "Folder", folder: home, size: 0, date: at(1), kind: "folder", dir: true };
+        const how = { 3: "pdf", 4: "zip", 9: "text" }[f.id] || { picture: "image", video: "video", audio: "audio", folder: "folder" }[f.kind] || "icon";
+        say({ type: "filePreview", ...f, how, pages: 2, details: how === "image" ? [{ label: "Dimensions", value: "4032 × 3024" }] : [], text: "first line\n<b>second</b> line\n", more: true,
+          entries: [{ name: "photos/a.jpg", size: 2e6 }, { name: "صور/b.jpg", size: 1e6 }], entryCount: 700, entryBytes: 9e8 });
+      }
     };
   }
   onMessage({ type: "awake", on: true, mode: "app", text: "Awake while vmware-vmx is running", screen: false });

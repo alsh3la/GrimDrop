@@ -22,7 +22,7 @@ public static class SetupBackup
         ["settings.json"] = ["Onboarded"],
         ["countdowns.json"] = ["peers", "checked"],
         ["displays.json"] = ["Software"],
-        ["files.json"] = [],
+        ["files.json"] = ["ReadIn"],
         ["gameboost-settings.json"] = ["SavedPowerPlan", "SavedCoresPlan", "SavedMinCores"],
         ["git.json"] = [],
         ["maintenance.json"] = ["LastRun", "LastRestorePoint", "FreedTotal"],

@@ -15,6 +15,7 @@ public static class Thumbnails
     /// The picture itself and its type ("image/png"), or null.
     public static async Task<(byte[] Bytes, string Type)?> BytesAsync(string path, uint size, bool preview = true)
     {
+        for (var attempt = 0; ; attempt++)
         try
         {
             var file = await StorageFile.GetFileFromPathAsync(path);
@@ -27,6 +28,8 @@ public static class Thumbnails
             var type = string.IsNullOrEmpty(thumb.ContentType) ? "image/png" : thumb.ContentType;
             return (memory.ToArray(), type);
         }
+        // "Not yet": Windows is still making it. It has it a moment later.
+        catch (Exception ex) when (ex.HResult == unchecked((int)0x8000000A) && attempt < 5) { await Task.Delay(150 << attempt); }
         catch (Exception ex) { Log.Quiet(ex); return null; }
     }
 }

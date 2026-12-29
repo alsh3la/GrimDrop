@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window
     public NetBlock NetBlock { get; }
     public GitDashboard Git { get; }
     public FileLibrary Files { get; }
+    private readonly FileReader _fileReader;
     public Updater Updater { get; }
     /// PS Music Bot: friends' start requests and tray start/stop (MusicBotLink.cs).
     public MusicBotLink MusicBot { get; }
@@ -120,6 +121,7 @@ public sealed partial class MainWindow : Window
         Session.FileReceived += Files.NoteReceived;
         Session.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DropSession.ReceiveDirectory)) Files.Apply(); };
         Files.Start();
+        _fileReader = new FileReader(Files);
         Git = new GitDashboard(DispatcherQueue);
         Git.Notice += (title, text) => Notify(title, text, ShowWindow);
         Updater = new Updater(DispatcherQueue);
@@ -154,6 +156,7 @@ public sealed partial class MainWindow : Window
             Mic.Dispose();
             MusicBot.Dispose();
             DiscordMusic.Dispose();
+            _fileReader.Dispose();
             Files.Dispose();
             Awake.Dispose();
             Grab.Dispose();
@@ -297,7 +300,7 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern bool GetLastInputInfo(ref LastInputInfo info);
 
-    private static double IdleMinutes()
+    internal static double IdleMinutes()
     {
         var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
         return GetLastInputInfo(ref info) ? unchecked((uint)Environment.TickCount - info.Time) / 60_000.0 : 0;

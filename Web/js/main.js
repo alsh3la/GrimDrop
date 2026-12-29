@@ -44,6 +44,14 @@ function onMessage(msg) {
   else if (msg.type === "remoteFetch") remoteFetched(msg);
   else if (msg.type === "files") renderFiles(msg);
   else if (msg.type === "fileList") renderFileList(msg);
+  else if (msg.type === "fileIds") renderFileIds(msg);
+  else if (msg.type === "fileFound") renderFileFound(msg);
+  else if (msg.type === "fileFolder") renderFileFolder(msg);
+  else if (msg.type === "fileTree") renderFileTree(msg);
+  else if (msg.type === "filePreview") renderFilePreview(msg);
+  else if (msg.type === "fileCount") renderFileCount(msg);
+  else if (msg.type === "filePicked") renderFilePicked(msg);
+  else if (msg.type === "fileGo") { goTo("files"); flGo(msg.path); }
   else if (msg.type === "git") renderGit(msg);
   else if (msg.type === "gitFiles") { if (gitOpenFiles.has(msg.path)) { gitOpenFiles.set(msg.path, msg.files || []); if (git) renderGit(git); } }
   else if (msg.type === "mic") renderMic(msg);
