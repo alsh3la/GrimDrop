@@ -96,7 +96,7 @@ function renderFlMap() {
   if (!m?.here) return;
   const parts = m.path.slice(m.drive.length).split("\\").filter(Boolean), up = (n) => m.drive + parts.slice(0, n).join("\\");
   $("fls-path").innerHTML = [m.drive, ...parts].map((p, i) => `<button data-map="${esc(up(i))}"><bdi>${esc(i ? p : p.replace("\\", ""))}</bdi></button>`).join(flChev);
-  $("fls-map-sub").textContent = `${size2(m.size)} in ${flCount(m.count)}${flsDrive()?.closed && m.path === m.drive ? `. Windows doesn’t show the size of ${flCount(flsDrive().closed, "folder")}.` : ""}`;
+  $("fls-map-sub").textContent = `${size2(m.size)} in ${flCount(m.count)}${flsDrive()?.closed && m.path === m.drive ? `. Windows doesn’t show the size of ${flCount(flsDrive().closed, "folder")}.` : ""}${flsDrive() && m.path === m.drive && m.size > flsDrive().total - flsDrive().free ? " This can be more than what is used, because Windows keeps some files compressed or under two names." : ""}`;
   $("fls-as-list").textContent = fls.list ? "Show as blocks" : "Show as a list";
   const items = [...m.items, ...(m.restSize > 0 ? [{ name: `${flCount(Math.max(0, m.restFiles), "smaller file")}`, size: m.restSize, rest: true }] : [])];
   box.className = fls.list ? "fls-table" : "fls-map";

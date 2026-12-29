@@ -212,15 +212,23 @@ try:
         page.evaluate(f"() => flJob('bin', [({both})()[1]], {{ extra: true }})")
         wait("one can", "() => !fls.data.duplicates.some((g) => g.copies.some((c) => c.name === 'Grim test copy 1.bin'))")
         assert sum((home / "Documents" / f"Grim test copy {n}.bin").exists() for n in (1, 2)) == 1
+        # Drive C of a build machine takes over ten minutes the first time, with any program: here it starts, counts and can be stopped.
         page.click('#fls-drives [data-scan="C:\\\\"]')
-        wait("what fills drive C", "() => fls.map?.here && fls.map.items.some((i) => i.name === 'Windows') && fls.map.items.some((i) => i.name === 'Users')", seconds=600)
-        print("        C: has", page.evaluate("() => `${fls.map.count} files, ${size2(fls.map.size)}, ${flsDrive().closed} folders closed`"))
+        wait("looking through drive C", "() => fls.data.looking?.what === 'C:\\\\' && fls.data.looking.files > 1000", seconds=60)
+        page.click("#fls-look-stop")
+        wait("it can be stopped", "() => !fls.data.looking && !fls.data.drives.find((d) => d.root === 'C:\\\\').scanned", seconds=120)
+        # Drive D to the end, with something in it to find.
+        inside = pathlib.Path("D:\\Grim test drive\\Inside")
+        inside.mkdir(parents=True)
+        (inside / "large.bin").write_bytes(bytes(30_000_000))
+        page.click('#fls-drives [data-scan="D:\\\\"]')
+        wait("what fills drive D", "() => fls.map?.here && fls.map.drive === 'D:\\\\' && fls.map.items.some((i) => i.name === 'Grim test drive' && i.size >= 3e7)", seconds=240)
+        print("        D: has", page.evaluate("() => `${fls.map.count} files, ${size2(fls.map.size)}, ${flsDrive().closed} folders closed`"))
+        page.evaluate("() => flsMap('D:\\\\Grim test drive\\\\Inside')")
+        wait("a folder in the map", "() => fls.map.path.endsWith('Inside') && fls.map.items.length === 1 && fls.map.items[0].name === 'large.bin'")
+        assert "large.bin" in page.evaluate("() => flsDrive().largest.map((f) => f.name)")
         if shots:
             page.screenshot(path=str(shots / "storage.png"))
-        # Again, now that Windows has the folders in memory: what is left is Grim's own time.
-        first = page.evaluate("() => flsDrive().scanned")
-        page.click('#fls-drives [data-scan="C:\\\\"]')
-        wait("the same drive again", f"() => flsDrive().scanned > {first}", seconds=240)
         page.evaluate("() => flCloseView()")
         page.evaluate("() => send('flPlace', { id: 'pictures', on: false })")
         wait("a folder that is turned off", "() => fl.totals.find((t) => t.view === 'picture').count === 0 && fl.totals.find((t) => t.view === 'document').count >= 1")

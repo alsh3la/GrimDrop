@@ -69,6 +69,7 @@ public sealed class StorageMap
                     foreach (var (name, folder, length, attributes) in new FileSystemEnumerable<(string, bool, long, FileAttributes)>(now.Path,
                                  (ref FileSystemEntry e) => (e.FileName.ToString(), e.IsDirectory, e.IsDirectory ? 0 : e.Length, e.Attributes), options))
                     {
+                        stop.ThrowIfCancellationRequested();        // one folder alone can take a minute on a slow disk
                         if (folder)
                         {
                             var path = Path.Combine(now.Path, name);
