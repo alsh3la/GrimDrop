@@ -67,6 +67,20 @@ if (!wv) {
       { path: "c:\\cod.exe", name: "Call of Duty", close: null, playing: false },
     ],
   });
+  // Drawn here: the preview has no pictures of real games.
+  const drawn = (w, h, color, mark = "") => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${color}"/><circle cx="${w * 0.7}" cy="${h * 0.35}" r="${h * 0.22}" fill="#fff" opacity=".25"/><path d="M0 ${h}L${w * 0.35} ${h * 0.55}L${w * 0.6} ${h * 0.8}L${w} ${h * 0.5}V${h}z" opacity=".35"/>${mark}</svg>`);
+  const sampleArt = (color, source = "steam", author = null) => Object.fromEntries([["cover", 600, 900], ["banner", 920, 430], ["background", 1920, 620]]
+    .map(([kind, w, h]) => [kind, { url: drawn(w, h, color), source, author, picked: false }]));
+  onMessage({ type: "games", busy: false, waiting: false, scanned: true, artwork: { busy: false, problem: null, online: true, key: false }, games: [
+    { key: "steam:271590", source: "steam", name: "Grand Theft Auto V", boost: "c:\\gta5.exe", played: Date.now() - 864e5, playing: true },
+    { key: "steam:367520", source: "steam", name: "Hollow Knight", played: Date.now() - 864e5, art: sampleArt("#33506e") },
+    { key: "steam:620", source: "steam", name: "Portal 2", art: sampleArt("#a8622c"), played: Date.now() - 4 * 864e5 },
+    { key: "epic:Sugar", source: "epic", name: "Rocket League", played: null, art: sampleArt("#4a3f8c", "steamgriddb", "Sample <b>artist</b>") },
+    { key: "gog:1207664663", source: "gog", name: "The Witcher 3: Wild Hunt - Game of the Year Edition", played: Date.now() - 500 * 864e5 },
+    { key: "xbox:Microsoft.ForzaHorizon5", source: "xbox", name: "Forza Horizon 5" },
+    { key: "added:c:\\cod.exe", source: "added", name: "Call of Duty", boost: "c:\\cod.exe" },
+    { key: "steam:1", source: "steam", name: "Some <b>Tool</b>", hidden: true },
+  ].map((g) => ({ art: {}, icon: null, boost: null, played: null, playing: false, hidden: false, ...g })) });
   for (let i = 0; i < 60; i++)
     onMessage({ type: "stats", stats: { cpu: 18 + 14 * Math.sin(i / 6) + (i % 7), ram: (12 + i / 30) * 2 ** 30, ramTotal: 31.9 * 2 ** 30,
       gpuName: "NVIDIA GeForce RTX 3060", gpu: i > 30 ? 92 + (i % 5) : 12 + (i % 9), gpuTemp: i > 30 ? 60 + i / 10 : 44, gpuPower: 158,

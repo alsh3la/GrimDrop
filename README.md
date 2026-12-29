@@ -114,6 +114,25 @@ start minimized). Store/Windows apps aren't reopened: Windows starts them itself
 - **Games**: found automatically or added from running apps. *Use ticked apps* saves the ticked apps as that game's list.
 - **boost** `{id, name: boost|reopen}` → `done{id, text}`: the same from a paired device (Grim › PC), only with Power control on.
 
+## Games
+Sidebar › **Games** lists every installed game (`InstalledGames.cs`), and the ones Game Boost knows, each once, with artwork.
+- It reads what the launchers write down, never a game's process, and nothing while a game runs. Steam: `libraryfolders.vdf` and
+  `appmanifest_*.acf`. Epic: `Manifests\*.item`. Xbox: `MicrosoftGame.config` on each drive. GOG, Ubisoft, Battle.net and Riot: their
+  registry keys. EA: `__Installer\installerdata.xml`.
+- Click a game for its page: change its artwork, open its folder, hide it, choose the apps Game Boost closes for it (once it was
+  played with Grim open), or remove one you added. Right click does the same from the library. **Add a game…** takes any .exe.
+- Hidden games and last-played times are in `%LOCALAPPDATA%\Grim\games.json`.
+
+### Artwork
+Covers, banners, backgrounds and logos are found by themselves (`Artwork.cs`, `ArtworkSources.cs`), in this order: what Steam saved on
+this PC, Steam's store (no key needed), and [SteamGridDB](https://www.steamgriddb.com) with your own free key. Games from other launchers are looked
+up by name, and only an exact match counts (the edition may differ), so a game without one keeps a plain tile.
+- **Change artwork** shows what there is for each kind. Search under another name, use a picture from this PC, or go back to automatic.
+- **Artwork settings** turns the online part off, and takes the SteamGridDB key. The key is encrypted for your Windows account
+  (`steamgriddb.bin`) and is never in a backup. Its terms allow personal use only, so Grim has no key of its own.
+- Pictures are in `%LOCALAPPDATA%\Grim\Artwork`, which pictures belong to which game in `artwork.json`. What you chose goes in the setup backup:
+  your own pictures (20 MB at most) inside it, the others by their address.
+
 ## Internet access
 Maintenance › **Block a program…** keeps a program off the internet with Windows Firewall's own rules, in and out, so it holds when
 Grim is closed. **Block a folder…** does it for every .exe in a folder, e.g. a game with its launcher. Programs that another tool or
@@ -303,6 +322,7 @@ dotnet run --project tests/backup      # backing up and restoring the setup
 dotnet run --project tests/files       # the list of files behind the Files page, folders, tags, storage
 dotnet run --project tests/changes     # moving, copying, deleting and undoing files, also when cut off in the middle
 python tests/files/app.py Grim.exe     # the Files page in the real app (Windows, a build machine: it adds files to the user's folders)
+dotnet run --project tests/games       # finding installed games and their artwork
 dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)
 dotnet run --project tests/netblock    # blocking a program's internet (Windows, as administrator)
 python tests/test_ui.py                # clicks through every page (pip install playwright)

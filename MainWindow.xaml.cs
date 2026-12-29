@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
     public GitDashboard Git { get; }
     public FileLibrary Files { get; }
     private readonly FileReader _fileReader;
+    public GameLibrary Games { get; }
     public Updater Updater { get; }
     /// PS Music Bot: friends' start requests and tray start/stop (MusicBotLink.cs).
     public MusicBotLink MusicBot { get; }
@@ -122,6 +123,7 @@ public sealed partial class MainWindow : Window
         Session.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DropSession.ReceiveDirectory)) Files.Apply(); };
         Files.Start();
         _fileReader = new FileReader(Files);
+        Games = new GameLibrary(Session.Boost);
         Git = new GitDashboard(DispatcherQueue);
         Git.Notice += (title, text) => Notify(title, text, ShowWindow);
         Updater = new Updater(DispatcherQueue);
@@ -390,6 +392,15 @@ public sealed partial class MainWindow : Window
         if (file is null) return false;
         Profile.SetCustomPicture(file.Path);
         return true;
+    }
+
+    /// A picture for a game's artwork, or null.
+    public async Task<string?> PickArtworkAsync()
+    {
+        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.PicturesLibrary, ViewMode = PickerViewMode.Thumbnail };
+        foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".webp" }) picker.FileTypeFilter.Add(ext);
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return (await picker.PickSingleFileAsync())?.Path;
     }
 
     /// A program (.exe) chosen by the user, or null.

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Drop;
 
@@ -7,12 +8,14 @@ namespace Drop;
 /// Nothing secret goes in: not this PC's key, the paired devices, the bots' tokens or links. They stay as they are when restoring.
 /// Restoring takes two steps, because a running Grim would write its own settings over the restored ones: Stage() keeps the file
 /// for the next start, and ApplyPending() puts it in place before anything reads its settings.
-public static class SetupBackup
+public static partial class SetupBackup
 {
     public const string Extension = ".grimbackup";
     private const string Format = "grim-setup";
     private const int FormatVersion = 1;
     private const long MaxBytes = 100_000_000, MaxPicture = 50_000_000;
+    /// Pictures of your own for games, all together. With the profile picture and base64 this still fits in MaxBytes.
+    private const long MaxArtwork = 20_000_000;
     private const string PendingFile = "restore-pending.json", PageFile = "restore-page.json";
 
     /// The settings files that go in, and the parts of each that belong to this PC: never saved, never changed by restoring.
@@ -20,10 +23,12 @@ public static class SetupBackup
     private static readonly Dictionary<string, string[]> Files = new()
     {
         ["settings.json"] = ["Onboarded"],
+        ["artwork.json"] = ["Found", "Looked", "Software"],
         ["countdowns.json"] = ["peers", "checked"],
         ["displays.json"] = ["Software"],
         ["files.json"] = ["ReadIn"],
         ["gameboost-settings.json"] = ["SavedPowerPlan", "SavedCoresPlan", "SavedMinCores"],
+        ["games.json"] = ["Played"],
         ["git.json"] = [],
         ["maintenance.json"] = ["LastRun", "LastRestorePoint", "FreedTotal"],
         ["mic.json"] = [],
@@ -70,8 +75,30 @@ public static class SetupBackup
                 ["type"] = Path.GetExtension(picture).ToLowerInvariant(),
                 ["data"] = Convert.ToBase64String(File.ReadAllBytes(picture)),
             };
+        if (files["artwork.json"] is JsonObject artwork) backup["artwork"] = OwnArtwork(artwork, Path.Combine(data, "Artwork"));
         return backup;
     }
+
+    /// The game pictures that came from this PC. Those from the internet are fetched again by their address.
+    private static JsonObject OwnArtwork(JsonObject artwork, string folder)
+    {
+        var pictures = new JsonObject();
+        long total = 0;
+        foreach (var (_, kinds) in artwork["Picks"] as JsonObject ?? [])
+            foreach (var (_, art) in kinds as JsonObject ?? [])
+            {
+                if (art is not JsonObject a || Text(a, "Url") is not null || Text(a, "File") is not { } file || !ArtworkFile().IsMatch(file)) continue;
+                var info = new FileInfo(Path.Combine(folder, file));
+                if (!info.Exists || total + info.Length > MaxArtwork) continue;
+                total += info.Length;
+                pictures[file] = Convert.ToBase64String(File.ReadAllBytes(info.FullName));
+            }
+        return pictures;
+    }
+
+    /// The only names a backup may write in the Artwork folder.
+    [GeneratedRegex(@"^[0-9a-f]{16}/(cover|banner|background|logo)-p-[0-9a-f]{16}\.(jpg|png|webp)\z")]
+    private static partial Regex ArtworkFile();
 
     // MARK: Restoring
 
@@ -147,7 +174,17 @@ public static class SetupBackup
         if (backup["picture"] is JsonObject p && Text(p, "type") is { } ext && Pictures.Contains(ext) && Text(p, "data") is { } base64)
             (picture, type) = (Convert.FromBase64String(base64), ext);
 
+        var artwork = new List<(string Path, byte[] Data)>();
+        foreach (var (file, value) in backup["artwork"] as JsonObject ?? [])
+            if (ArtworkFile().IsMatch(file) && value is JsonValue v && v.TryGetValue<string>(out var art))
+                artwork.Add((Path.Combine(data, "Artwork", file), Convert.FromBase64String(art)));
+
         foreach (var (path, text) in write) Write(path, text);
+        foreach (var (path, bytes) in artwork)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, bytes);
+        }
         if (picture is null) return;
         var avatar = Path.Combine(data, "Avatar");
         Directory.CreateDirectory(avatar);
