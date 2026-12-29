@@ -1,0 +1,16 @@
+<!-- Runs FileOps.cs on real folders: moving, copying, the Recycle Bin, undo, and being cut off in the middle. On Windows with the real Recycle Bin. dotnet run in this folder. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Drop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\FileOps.cs;..\..\RecycleBin.cs;..\..\FileIndex.cs;..\..\FileKinds.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.*" />
+  </ItemGroup>
+</Project>

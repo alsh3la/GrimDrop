@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Drop;
 
 /// Where Grim keeps its data. The app used to be called Drop: its folders are moved to the new names once.
@@ -12,6 +14,21 @@ public static class AppPaths
 
     /// Downloads\Grim: the default folder for received files.
     public static string DefaultReceive { get; } = Migrate(Path.Combine(Downloads, "Drop"), Path.Combine(Downloads, "Grim"), create: false);
+
+    /// Downloads, also when it was moved to another drive (Environment.SpecialFolder doesn't know it).
+    public static string UserDownloads
+    {
+        get
+        {
+            if (!OperatingSystem.IsWindows()) return Downloads;
+            var id = new Guid("374DE290-123F-4565-9164-39C4925E467B");
+            try { return SHGetKnownFolderPath(id, 0, IntPtr.Zero) is { Length: > 0 } path ? path : Downloads; }
+            catch (Exception ignoredEx) { Log.Quiet(ignoredEx); return Downloads; }
+        }
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, PreserveSig = false)]
+    private static extern string SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint flags, IntPtr token);
 
     public static string File(string name) => Path.Combine(Data, name);
 

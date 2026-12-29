@@ -99,6 +99,7 @@ function footer() {
   $("foot").classList.remove("hidden");
   const keys = [`<span><kbd>↵</kbd>${it?.kind === "calc" || it?.kind === "clip" ? "Copy" : "Open"}</span>`];
   if (it?.canFolder) keys.push("<span><kbd>Ctrl ↵</kbd>Show in folder</span>");
+  if (it?.kind === "folder") keys.push("<span><kbd>Shift ↵</kbd>In Grim</span>");
   if (it?.canAdmin) keys.push("<span><kbd>Shift ↵</kbd>As admin</span>");
   if (it?.canCopy && it.kind !== "calc" && it.kind !== "clip") keys.push("<span><kbd>Ctrl Shift C</kbd>Copy path</span>");
   if (it?.canPin) keys.push(`<span><kbd>Ctrl P</kbd>${it.pinned ? "Unpin" : "Pin"}</span>`);

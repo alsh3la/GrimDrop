@@ -25,6 +25,8 @@ public sealed partial class MainWindow : Window
     public Maintenance Maintenance { get; }
     public NetBlock NetBlock { get; }
     public GitDashboard Git { get; }
+    public FileLibrary Files { get; }
+    private readonly FileReader _fileReader;
     public GameLibrary Games { get; }
     public Updater Updater { get; }
     /// PS Music Bot: friends' start requests and tray start/stop (MusicBotLink.cs).
@@ -116,6 +118,11 @@ public sealed partial class MainWindow : Window
         NetBlock = new NetBlock(run => { if (DispatcherQueue.HasThreadAccess) run(); else DispatcherQueue.TryEnqueue(() => run()); });
         Maintenance = new Maintenance(DispatcherQueue, () => Session.Boost.ActiveGame is not null);
         Maintenance.Notice += (title, text) => Notify(title, text, ShowWindow);
+        Files = new FileLibrary(() => Session.ReceiveDirectory);
+        Session.FileReceived += Files.NoteReceived;
+        Session.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DropSession.ReceiveDirectory)) Files.Apply(); };
+        Files.Start();
+        _fileReader = new FileReader(Files);
         Games = new GameLibrary(Session.Boost);
         Git = new GitDashboard(DispatcherQueue);
         Git.Notice += (title, text) => Notify(title, text, ShowWindow);
@@ -151,6 +158,8 @@ public sealed partial class MainWindow : Window
             Mic.Dispose();
             MusicBot.Dispose();
             DiscordMusic.Dispose();
+            _fileReader.Dispose();
+            Files.Dispose();
             Awake.Dispose();
             Grab.Dispose();
             _tray.Dispose();
@@ -281,6 +290,7 @@ public sealed partial class MainWindow : Window
         if (DiscordMusic.Playing) return "music plays in Discord";
         if (Awake.IsOn) return "Grim keeps the PC awake";
         if (Maintenance.Busy is not null || Git.Busy is not null) return "Grim is working";
+        if (Files.Ops.Progress is not null) return "files are being moved or copied";
         // A window someone may be using: only after 10 minutes without mouse or keyboard.
         if (AppWindow.IsVisible && AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized } && IdleMinutes() < 10)
             return "the window is open";
@@ -293,7 +303,7 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern bool GetLastInputInfo(ref LastInputInfo info);
 
-    private static double IdleMinutes()
+    internal static double IdleMinutes()
     {
         var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
         return GetLastInputInfo(ref info) ? unchecked((uint)Environment.TickCount - info.Time) / 60_000.0 : 0;

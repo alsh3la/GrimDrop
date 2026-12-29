@@ -121,7 +121,7 @@ public sealed class TextGrab : IDisposable
     }
 
     /// Tries every installed OCR language and keeps the reading with the most letters and digits.
-    private static async Task<(string Text, string Language)> RecognizeAsync(byte[] pixels, int width, int height)
+    internal static async Task<(string Text, string Language)> RecognizeAsync(byte[] pixels, int width, int height)
     {
         using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(), BitmapPixelFormat.Bgra8, width, height, BitmapAlphaMode.Ignore);
         var engines = OcrEngine.AvailableRecognizerLanguages

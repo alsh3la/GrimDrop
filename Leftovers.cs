@@ -242,27 +242,18 @@ public static class Leftovers
 
     private static bool Recycle(string path)
     {
-        var op = new ShFileOp
+        try
         {
-            Func = 3,                                             // FO_DELETE
-            From = path + "\0\0",
-            Flags = 0x40 | 0x10 | 0x400 | 0x4,                    // ALLOWUNDO | NOCONFIRMATION | NOERRORUI | SILENT
-        };
-        return SHFileOperation(ref op) == 0 && !op.Aborted && !Directory.Exists(path);
+            if (RecycleBin.Windows.WhyNot(path, SizeOf(path)) is { } why) { Log.Warn("leftovers", why); return false; }
+            RecycleBin.Windows.Put(path);
+            return true;
+        }
+        catch (IOException ex) { Log.Quiet(ex); return false; }
     }
 
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct ShFileOp
+    private static long SizeOf(string folder)
     {
-        public IntPtr Hwnd;
-        public uint Func;
-        public string From;
-        public string? To;
-        public ushort Flags;
-        [MarshalAs(UnmanagedType.Bool)] public bool Aborted;
-        public IntPtr NameMappings;
-        public string? ProgressTitle;
+        try { return new DirectoryInfo(folder).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }).Sum(f => f.Length); }
+        catch { return 0; }
     }
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHFileOperation(ref ShFileOp op);
 }

@@ -46,6 +46,24 @@ function onMessage(msg) {
   else if (msg.type === "countdowns") renderCountdowns(msg);
   else if (msg.type === "remoteFiles") renderRemoteFiles(msg);
   else if (msg.type === "remoteFetch") remoteFetched(msg);
+  else if (msg.type === "files") renderFiles(msg);
+  else if (msg.type === "fileList") renderFileList(msg);
+  else if (msg.type === "fileIds") renderFileIds(msg);
+  else if (msg.type === "fileFound") renderFileFound(msg);
+  else if (msg.type === "fileFolder") renderFileFolder(msg);
+  else if (msg.type === "fileTree") renderFileTree(msg);
+  else if (msg.type === "filePreview") renderFilePreview(msg);
+  else if (msg.type === "fileCount") renderFileCount(msg);
+  else if (msg.type === "filePicked") renderFilePicked(msg);
+  else if (msg.type === "fileJob") renderFileJob(msg);
+  else if (msg.type === "fileJobDone") renderFileJobDone(msg);
+  else if (msg.type === "fileClash") renderFileClash(msg);
+  else if (msg.type === "fileHistory") renderFileHistory(msg);
+  else if (msg.type === "fileBeside") renderFileBeside();
+  else if (msg.type === "fileStorage") renderFileStorage(msg);
+  else if (msg.type === "fileLook") renderFileLook(msg);
+  else if (msg.type === "fileMap") renderFileMap(msg);
+  else if (msg.type === "fileGo") { goTo("files"); flGo(msg.path); }
   else if (msg.type === "git") renderGit(msg);
   else if (msg.type === "gitFiles") { if (gitOpenFiles.has(msg.path)) { gitOpenFiles.set(msg.path, msg.files || []); if (git) renderGit(git); } }
   else if (msg.type === "mic") renderMic(msg);
@@ -69,3 +87,5 @@ if (wv) {
   send("ready");
   watchStats();
 }
+// Files may have been opened before its script was there.
+watchFiles();

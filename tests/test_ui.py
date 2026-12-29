@@ -12,7 +12,7 @@ import threading
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "clipboard", "games", "boost", "maint", "git", "music", "discord", "countdowns", "settings"]
+PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "discord", "countdowns", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -28,9 +28,13 @@ URL = f"http://127.0.0.1:{server.server_port}/index.html"
 with sync_playwright() as p:
     page = p.chromium.launch(args=["--no-sandbox"]).new_page(viewport={"width": 1240, "height": 800})
     sent, errors = [], []
-    page.on("console", lambda m: (errors if m.type == "error" else sent).append(m.text))
+    # The preview follows the selection a moment later, so it could come after what a test looks for.
+    page.on("console", lambda m: None if "flPreview" in m.text or "status of 404" in m.text else (errors if m.type == "error" else sent).append(m.text))
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("dialog", lambda d: (errors.append("browser dialog: " + d.message), d.dismiss()))
+    # Only Grim itself answers for these addresses.
+    page.route("https://*.grim.invalid/**", lambda r: r.fulfill(status=200, body=""))
+    page.on("response", lambda r: r.status >= 400 and not r.url.endswith("/favicon.ico") and errors.append(f"{r.status} {r.url}"))
     page.goto(URL)
     page.wait_for_timeout(300)
 
@@ -80,6 +84,7 @@ with sync_playwright() as p:
     order = lambda: page.evaluate("() => navLayout.map((e) => isGroup(e) ? [e.name, ...e.items] : e)")
 
     def drag(what, to, part=0.5):
+        page.locator(to).scroll_into_view_if_needed()        # the sidebar scrolls when it is full
         a, b = page.locator(what).bounding_box(), page.locator(to).bounding_box()
         page.mouse.move(a["x"] + 40, a["y"] + a["height"] / 2)
         page.mouse.down()
@@ -134,7 +139,7 @@ with sync_playwright() as p:
     # what Grim has saved wins; an old state still on its way does not undo a change; bad data is repaired
     page.evaluate("""() => { const s = JSON.stringify({ v: 1, items: ["settings", "home", "home", "gone", 5, null, { name: "", icon: "constructor", items: ["git", "git"] }] });
         onMessage({ ...state, sidebar: s }); }""")
-    assert order() == ["send", "clipboard", "games", "boost", "maint", "music", "discord", "countdowns", "settings", "home", ["Group", "git"]], order()
+    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "discord", "countdowns", "settings", "home", ["Group", "git"]], order()
     assert page.evaluate("() => navLayout.at(-1).icon") == "folder"
     page.click(".group-btn"); page.evaluate("() => onMessage(state)")
     assert page.is_hidden('[data-page="git"]'), "an old state must not reopen the group"
@@ -147,8 +152,141 @@ with sync_playwright() as p:
     page.click("#side-done")
     page.set_viewport_size({"width": 1240, "height": 800})
 
+    # files: counted only while the page is open, a tile opens its list, and a long list keeps few rows in the page
+    page.keyboard.press("Control+3"); expect("flWatch {on: true}", "watch the files")
+    assert page.locator("#fl-tiles .fl-tile").count() == 8 and "1,246 files in 7 folders" in page.inner_text("#fl-sub")
+    page.click('#fl-recent [data-id="3"] .row-title'); expect("flOpen {ids: Array(1)}", "open a recent file")
+    page.click('#fl-recent [data-id="3"] [data-show]'); expect("flShow", "show a recent file")
+    page.click('[data-view="picture"]'); page.wait_for_timeout(120)
+    assert page.is_hidden("#fl-overview") and page.inner_text("#fl-list-sub").startswith("1,239 files") and page.is_disabled('[data-do="flSend"]')
+    names = lambda: page.evaluate("() => [...document.querySelectorAll('.fl-row')].sort((a, b) => a.dataset.i - b.dataset.i).map((r) => r.querySelector('.row-title')?.textContent)")
+    chosen = lambda: page.evaluate("() => [...flList.chosen]")
+    assert names()[:3] == ["IMG_4821.HEIC", "Screenshot 2026-12-20 <b>.png", "Photo 0001.jpg"] and len(names()) < 40, names()
+    page.click(".fl-row >> nth=2"); page.click(".fl-row >> nth=4", modifiers=["Shift"]); page.click(".fl-row >> nth=0", modifiers=["Control"])
+    assert sorted(chosen()) == [1, 100, 101, 102] and page.is_disabled('[data-do="flOpen"]')
+    page.click('[data-do="flSend"]'); expect("flSend {ids: Array(4)}", "send several")
+    page.click('[data-do="flShelf"]'); expect("flShelf", "shelf")
+    page.keyboard.press("End"); page.wait_for_timeout(200)
+    assert names()[-1] == "Photo 1237.jpg" and chosen() == [1336], chosen()
+    page.keyboard.press("ArrowUp"); assert chosen() == [1335], chosen()
+    page.keyboard.press("Enter"); expect("flOpen", "open with Enter")
+    page.wait_for_timeout(150); assert "4032 × 3024" in page.inner_text("#fl-prev"), "the preview follows"
+    page.keyboard.press("Control+Shift+C"); expect("flCopy", "copy the path")
+    page.dblclick(".fl-row >> nth=8"); expect("flOpen", "open with a double click")
+    page.click('[data-sort="name"]'); page.wait_for_timeout(80)
+    assert names()[0] == "IMG_4821.HEIC" and names()[1] == "Photo 0001.jpg" and page.evaluate("() => $('fl-scroll').scrollTop") == 0
+    page.click('[data-sort="name"]'); page.wait_for_timeout(80); assert names()[0].startswith("Screenshot")
+    page.fill("#fl-q", "photo 12"); page.wait_for_timeout(300)
+    assert names()[0] == "Photo 1237.jpg" and "70 files" in page.inner_text("#fl-list-sub"), page.inner_text("#fl-list-sub")
+    page.fill("#fl-q", "nothing like it"); page.wait_for_timeout(300); assert page.inner_text("#fl-empty") == "Nothing matches."
+    page.keyboard.press("Escape"); page.wait_for_timeout(300); assert len(names()) > 5
+    page.select_option("#fl-folder", label="Received files"); page.wait_for_timeout(80); assert names() == ["IMG_4821.HEIC"]
+    # new files arrive while a list is open: it is asked for again and keeps its place; an answer to an older question is ignored
+    page.evaluate("() => onMessage({ ...fl, revision: 2 })"); expect("flList", "refresh")
+    page.evaluate("() => onMessage({ type: 'fileList', token: flList.token - 1, revision: 3, offset: 0, count: 0, bytes: 0, rows: [] })")
+    page.wait_for_timeout(60); assert names() == ["IMG_4821.HEIC"]
+    page.focus("#fl-scroll"); page.keyboard.press("Escape"); assert page.is_visible("#fl-overview")
+    page.click("#fl-choose"); page.click('[data-place="music"]'); expect("flPlace {id: music, on: false}", "turn a folder off")
+    page.click("#fl-place-list [data-remove]"); expect("flRemove", "remove a folder")
+    page.click("#fl-add"); expect("flAdd", "add a folder")
+    page.keyboard.press("Escape"); assert page.is_hidden("#fl-places")
+    page.keyboard.press("Control+k"); page.keyboard.type("files › audio"); page.keyboard.press("Enter"); page.wait_for_timeout(80)
+    assert page.inner_text("#fl-title") == "Audio" and names() == ["Desert Lights"]
+    page.click('[data-page="files"]'); assert page.is_visible("#fl-overview"), "the sidebar leads back to the overview"
+    # folders: the tree, the path, back, up, typing a name, a folder that can't be opened
+    page.click('#fl-tabs [data-tab="dir"]'); page.wait_for_timeout(80)
+    page.click('#fl-side [title$="Downloads"]'); page.wait_for_timeout(80)
+    assert names() == ["Grim", "Old", "Invoice December.pdf", "setup-x64.exe"] and page.inner_text("#fl-path button:last-child") == "Downloads", names()
+    page.focus("#fl-scroll"); page.keyboard.press("s"); page.wait_for_timeout(80); assert chosen() == [6], chosen()
+    page.dblclick(".fl-row >> nth=0"); page.wait_for_timeout(80); assert names() == ["IMG_4821.HEIC"]
+    page.keyboard.press("Alt+ArrowLeft"); page.wait_for_timeout(80); assert len(names()) == 4 and page.is_enabled("#fl-fwd")
+    page.click(".fl-row >> nth=1"); page.keyboard.press("Enter"); page.wait_for_timeout(80); assert "doesn't let you" in page.inner_text("#fl-empty")
+    page.keyboard.press("Backspace"); page.wait_for_timeout(80); assert len(names()) == 4
+    page.click('#fl-path button >> nth=0'); page.wait_for_timeout(60); assert page.evaluate("() => flList.folder") == "C:\\"
+    page.click('#fl-side [data-twist$="Pictures"]'); page.wait_for_timeout(80); assert page.locator('#fl-side [title$="Screenshots"]').count() == 1
+    page.evaluate("() => onMessage({ type: 'fileGo', path: 'C:\\\\Users\\\\rs\\\\Documents' })"); page.wait_for_timeout(80); assert names() == ["save.dat"], names()
+    # preview: text stays text; the large view goes through the list and closes
+    page.click(".fl-row >> nth=0"); page.wait_for_timeout(200)
+    assert "<b>second</b> line" in page.inner_text("#fl-prev .lines") and page.locator("#fl-prev .lines b").count() == 0
+    for large in (False, True):
+        if large: page.keyboard.press("Space"); page.wait_for_timeout(80)
+        page.evaluate("() => onMessage({ type: 'filePreview', id: flv.id, how: 'none', note: 'It is <b>gone</b>.' })"); page.wait_for_timeout(50)
+        assert "It is <b>gone</b>." in page.inner_text("#fl-view" if large else "#fl-prev")
+    page.keyboard.press("Escape"); assert page.is_hidden("#fl-view")
+    page.keyboard.press("Space"); page.wait_for_timeout(80); assert page.is_visible("#fl-view") and page.inner_text("#fv-name") == "save.dat"
+    page.keyboard.press("Escape"); assert page.is_hidden("#fl-view")
+    # screenshots by day as pictures, music by artist in the player
+    page.click('#fl-tabs [data-tab="shots"]'); page.wait_for_timeout(80)
+    assert page.locator(".fl-cell").count() == 1 and page.locator(".fl-part").count() == 1
+    page.click(".fl-row", button="right"); page.click('#fl-menu button:has-text("Not a screenshot")'); expect("flShot {ids: Array(1), on: false}", "not a screenshot")
+    page.click('#fl-tabs [data-tab="audio"]'); page.wait_for_timeout(80); assert page.inner_text(".fl-part b") == "Nora Vale" and names() == ["Desert Lights"], names()
+    page.evaluate("() => { flPlay(flList.rows.get(0)); }"); assert page.is_visible("#fl-player") and page.inner_text("#fp-title") == "Desert Lights"
+    page.evaluate("() => flpStop()"); page.wait_for_timeout(50); assert page.is_hidden("#fl-player")
+    # every file, also the ones that were never on the screen; stars and tags
+    page.click('#fl-tabs [data-tab="overview"]'); page.click('[data-view="picture"]'); page.wait_for_timeout(80); page.focus("#fl-scroll")
+    page.keyboard.press("Control+a"); page.wait_for_timeout(120); assert "1,239 selected" in page.inner_text("#fl-chosen"), page.inner_text("#fl-chosen")
+    page.click(".fl-row >> nth=0"); page.keyboard.press("Control+d"); expect("flStar {ids: Array(1), on: true}", "star")
+    page.click("#fl-more"); page.click('#fl-menu button:has-text("Tags")'); page.click('#fl-menu button:has-text("Bills")'); expect("flTag {ids: Array(1), tag: Bills, on: true}", "tag")
+    page.click('#fl-grid'); page.select_option("#fl-group", "day"); page.wait_for_timeout(120); page.keyboard.press("Tab"); page.focus("#fl-scroll")
+    for key in ("End", "Home"): page.keyboard.press(key); page.wait_for_timeout(200)
+    assert chosen() == [1], chosen()
+    page.keyboard.press("ArrowDown"); assert chosen() == [7], "down goes to the next day"
+    page.click('#fl-grid'); page.select_option("#fl-group", "")
+    page.click('#fl-tabs [data-tab="overview"]'); page.click("#fl-tag-new"); page.fill("#fln-input", "bills"); page.click("#fln-yes"); assert "already" in page.inner_text("#fln-error")
+    page.fill("#fln-input", "Taxes"); page.click("#fln-colors button >> nth=2"); page.click("#fln-yes"); expect("flTagSave {was: null, name: Taxes, color: #2DD4BF}", "new tag")
+    page.click('[data-view="tag:Bills"]'); page.wait_for_timeout(80); assert names() == ["Invoice December.pdf"] and page.inner_text("#fl-title") == "Bills"
+    page.click('#fl-tabs [data-tab="overview"]'); page.click("#fl-coll-new"); page.fill("#flc-name", "Big"); page.select_option('#flc-tests [data-f="what"]', "size"); page.fill('#flc-tests [data-f="value"]', "500"); page.wait_for_timeout(250)
+    assert page.inner_text("#flc-count") == "3 files now"
+    page.click("#flc-yes"); expect("flCollSave {id: , name: Big, icon: folder, pinned: true, any: false", "save a collection")
+    # storage: the map goes into a folder, extra copies can be ticked but never the oldest, and go to the bin
+    page.click('#fl-tabs [data-tab="storage"]'); page.wait_for_timeout(120)
+    assert page.locator(".fls-block").count() >= 7 and "could be freed" in page.inner_text("#fls-sub") and page.is_hidden("#fls-bar")
+    page.click('.fls-block >> nth=0'); expect("flMap {drive: C:\\, path: C:\\Games}", "into a folder")
+    page.click("#fls-as-list"); assert page.locator("#fls-map .row").count() == 9
+    page.click('#fls-tick'); assert page.locator("#fls-dup input:checked").count() == 3 and not page.is_checked("#fls-dup input >> nth=0") and "3 files" in page.inner_text("#fls-chosen")
+    assert page.locator("#fls-lists .locked input:disabled").count() == 1
+    page.click("#fls-go"); expect("flJob {do: bin, ids: Array(3), extra: true}", "clean up")
+    assert page.is_hidden("#fls-bar") and page.is_visible("#flj-undo")
+    # changes, with undo
+    page.click('#fl-tabs [data-tab="changes"]'); page.wait_for_timeout(80)
+    assert page.locator("#fl-history .row").count() == 4 and page.locator("#fl-history [data-undo]").count() == 3
+    page.click("#fl-history [data-undo] >> nth=0"); expect("flUndo {id: 4}", "undo")
+    # changing files in a folder: names, clipboard, a taken name, a second folder, dragging
+    page.click('#fl-tabs [data-tab="dir"]'); page.click('#fl-side [title$="Downloads"]'); page.wait_for_timeout(120)
+    page.click(".fl-row >> nth=2"); page.keyboard.press("F2")
+    assert page.evaluate("() => { const i = $('fln-input'); return i.value.slice(i.selectionStart, i.selectionEnd); }") == "Invoice December", "the ending stays"
+    page.fill("#fln-input", "a:b"); page.click("#fln-yes"); assert "can’t have" in page.inner_text("#fln-error")
+    page.fill("#fln-input", "Bill.pdf"); page.keyboard.press("Enter"); expect("flJob {do: rename, ids: Array(1), names: Array(1)}", "rename")
+    page.focus("#fl-scroll"); page.keyboard.press("Control+x"); expect("flClip {ids: Array(1), cut: true}", "cut")
+    page.keyboard.press("Control+v"); expect("flPaste {to: C:\\Users\\rs\\Downloads}", "paste")
+    page.keyboard.press("Delete"); expect("flJob {do: bin, ids: Array(1)}", "delete")
+    page.keyboard.press("Control+z"); expect("flUndo", "undo with the keyboard")
+    page.keyboard.press("Control+Shift+n"); page.keyboard.press("Enter"); expect("flJob {do: make, ids: Array(0), to: C:\\Users\\rs\\Downloads", "new folder")
+    page.focus("#fl-scroll"); page.keyboard.press("Control+a"); page.wait_for_timeout(120); page.keyboard.press("F2")
+    page.select_option("#flm-how", "number"); page.fill("#flm-base", "Item"); assert "Item 3.pdf" in page.inner_text("#flm-list") and "4 names will change" in page.inner_text("#flm-count")
+    page.select_option("#flm-how", "add"); page.fill("#flm-after", "?"); assert page.is_disabled("#flm-yes"); page.fill("#flm-after", " old"); page.click("#flm-yes"); expect("flJob {do: rename, ids: Array(4), names: Array(4)}", "rename several")
+    page.click("#fl-more"); page.click('#fl-menu button:has-text("Open a second folder")'); page.wait_for_timeout(80)
+    page.evaluate("() => fl2Go('C:\\\\Users\\\\rs\\\\Pictures')"); page.wait_for_timeout(80); assert page.locator(".fl2-row").count() == 2 and page.is_hidden("#fl-prev")
+    page.click(".fl-row >> nth=3")
+    a, b = page.locator(".fl-row >> nth=2").bounding_box(), page.locator(".fl2-row >> nth=1").bounding_box()
+    page.mouse.move(a["x"] + 90, a["y"] + 20); page.mouse.down(); page.mouse.move(a["x"] + 110, a["y"] + 30); page.mouse.move(b["x"] + 50, b["y"] + 12)
+    assert "move to Pictures › Trips" in page.inner_text("#fl-ghost"), page.inner_text("#fl-ghost"); page.mouse.up(); expect("flJob {do: move, ids: Array(1), to: C:\\Users\\rs\\Pictures\\Trips}", "drag to a folder")
+    assert chosen() == [3] and page.is_hidden("#fl-ghost"), chosen()
+    page.mouse.move(a["x"] + 90, a["y"] + 20); page.mouse.down(); page.mouse.move(b["x"] + 50, b["y"] + 12); page.keyboard.press("Escape"); page.mouse.up(); assert page.is_hidden("#fl-ghost") and "flJob" in sent[-1] and "Trips" in sent[-1], "Escape ends dragging"
+    page.click("#fl2-copy"); page.wait_for_timeout(120); assert page.is_visible("#fl-clash") and "Invoice December.pdf" in page.inner_text("#flx-title")
+    page.click('[data-clash="replace"]'); expect("clash: replace", "a name that is taken")
+    page.click("#fl2-close"); assert page.is_hidden("#fl-second")
+    page.evaluate("() => onMessage({ type: 'fileJob', now: { id: 1, do: 'copy', what: 'big.bin', where: 'C:\\\\x', name: 'big.bin', done: 5e8, total: 1e9, paused: false, waiting: 1 } })")
+    assert page.is_visible("#fl-job") and "1 more waiting" in page.inner_text("#flj-sub"); page.click("#flj-pause"); expect("flPause {on: true}", "pause"); page.click("#flj-stop"); expect("flStop", "stop")
+    page.evaluate("() => onMessage({ type: 'fileJob', now: null })"); page.evaluate("() => onMessage({ type: 'fileJobDone', job: { id: 9, do: 'bin', what: '2 items', where: '', state: 'partly', done: 1, failed: 1, canUndo: true }, problems: ['a <b>.txt: It is open in another program.'], more: 0 })")
+    assert "a <b>.txt" in page.inner_text("#flj-problems"); page.click("#flj-close"); assert page.is_hidden("#fl-job")
+    page.click('#fl-tabs [data-tab="overview"]')
+    page.evaluate("() => onMessage({ ...fl, scanning: true, places: [], recent: [], totals: [] })")
+    assert page.is_visible("#fl-spin") and page.is_disabled("#fl-rescan") and "as Grim finds them" in page.inner_text("#fl-none")
+    page.keyboard.press("Control+1"); expect("flWatch {on: false}", "stop counting")
+
     # music bot: player
-    page.keyboard.press("Control+8")
+    page.keyboard.press("Control+9")
     page.click('#mb-tabs [data-tab="player"]')
     page.click("#mb-pp"); expect("text: pause", "pause")
     page.click('[data-mb="stop"]')
@@ -207,7 +345,7 @@ with sync_playwright() as p:
     page.click("#sb-mic"); expect("micToggle", "mic")
 
     # Discord bot
-    page.keyboard.press("Control+9")
+    page.click('[data-page="discord"]')
     assert page.inner_text("#dm-title") == "Desert Lights" and not page.is_visible("#dm-setup")
     assert "Connected" in page.inner_text("#dm-helper-sub")
     page.click("#dm-helper-off"); page.click("#ask-yes"); expect('dmHelper {link: }', "unlink")

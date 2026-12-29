@@ -156,6 +156,33 @@ for that point and put back. Buttons open System Restore and System Protection.
 **Automatic cleaning**: weekly / every 2 weeks / monthly, for the ticked safe items, while Drop runs and not while a game
 is detected by Game Boost. **Windows tools**: Disk Cleanup, Storage Sense, Optimize drives, Windows Update, Startup apps.
 
+## Files
+Sidebar › **Files** lists your files by kind: pictures, videos, audio, documents, screenshots, archives, installers and what came from
+your devices, with counts and sizes, how full the drives are, and the newest files. A tile opens its list: search, sort, one folder only,
+then open, show, send, put on the Shelf, tag, move or delete.
+- **Choose folders**: Desktop, Downloads, Documents, Pictures, Videos, Music and the received-files folder to begin with; add any folder or
+  drive. Left out everywhere: hidden and system files, links, Windows, Program Files, AppData, game libraries, developer folders
+  (`node_modules`, `.git`, a project's `bin` and `obj`), unfinished downloads and shortcuts.
+- **The index** (`FileIndex.cs`, `%LOCALAPPDATA%\Grim\files.db`, SQLite): names, places, sizes and dates only, never contents, so files that
+  are only in OneDrive aren't downloaded. A low-priority thread scans at every start, follows changes while Grim runs, and waits while a game
+  runs. It can be deleted: the next start makes it again. Kinds and what is left out: `FileKinds.cs`.
+- **files-history.db** can't be made again: which device a file came from (also after it's moved or renamed) and each drive's free space, once a day.
+- **files.json**: the chosen folders, tags, favorites, collections. It goes in the setup backup; the databases stay on the PC.
+- **Folders** (`FolderView.cs`): any folder as it is on the disk, with a tree, a path, back and forward, and a second folder beside it.
+- **Preview** (`FilePreview.cs`, `WindowsFiles.cs`): pictures (HEIC through Windows), video, sound, text, PDF, what is in a `.zip`. Space opens it large.
+  Videos play as far as WebView2 can; the rest opens in the usual player.
+- **Screenshots** by day or game, with a search in the words on them (`FileReader.cs`: Windows' own text reading, only while the PC is idle).
+- **Collections** (`FileCollections.cs`) are saved filters. **Tags and favorites** (`FileMarks.cs`) follow a file by Windows' file number when it's
+  renamed or moved, and are kept for 90 days when it can't be found. `tag:name` finds them in Spotlight.
+- **Storage** (`StorageMap.cs`): what fills a drive, what grew since the last look, exact duplicates (size, then ends, then everything), old
+  installers. Nothing is ticked beforehand, and of every duplicate one copy always stays.
+- **Changing files** (`FileOps.cs`): new folder, rename (many at once too), cut, copy, paste, drag, delete, `.zip`. Every step is written to
+  `files-changes.db` before it happens, so **Changes** can undo it, and a power cut leaves no half files. Nothing is overwritten without asking, a
+  move to another drive compares the copy before the originals go, and everything deleted goes to the Recycle Bin; where there is none (USB
+  sticks, network folders) Grim doesn't delete. Windows, Program Files, ProgramData and AppData are never changed.
+- The page (`Web\js\filelib.js`) names files by their id in the index. Small pictures come from `https://thumbs.grim.invalid/<id>`, an
+  address that can't exist, which `WebBridge.Files.cs` answers itself.
+
 ## Browsing this PC from Grim
 Settings › **Files** › *Let paired devices browse files* (off by default). Grim on iPhone can then open Desktop, Downloads,
 Documents, Pictures, Videos, Music and the received-files folder (plus every drive with *Include every drive*) and
@@ -292,6 +319,9 @@ node --test tests/worker.test.mjs      # the music bot on Cloudflare
 python -m unittest discover tests      # the music bot on the PC
 dotnet run --project tests/botfiles    # fetching the music bot's files from GitHub
 dotnet run --project tests/backup      # backing up and restoring the setup
+dotnet run --project tests/files       # the list of files behind the Files page, folders, tags, storage
+dotnet run --project tests/changes     # moving, copying, deleting and undoing files, also when cut off in the middle
+python tests/files/app.py Grim.exe     # the Files page in the real app (Windows, a build machine: it adds files to the user's folders)
 dotnet run --project tests/games       # finding installed games and their artwork
 dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)
 dotnet run --project tests/netblock    # blocking a program's internet (Windows, as administrator)
