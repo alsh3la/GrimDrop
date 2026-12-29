@@ -68,6 +68,7 @@ public static class CountdownMerge
             {
                 if (node is not JsonObject e || !IsValid(e) || list.Events.Count >= MaxEvents) continue;
                 e = (JsonObject)e.DeepClone();
+                if (Text(e, "accentHex") is null) e["accentHex"] = "theme";       // the iPhone can't read one without it
                 // From here on the edit time is explicit: a repeating countdown moves createdAt with every round.
                 if (Number(e, "modifiedAt") is null) e["modifiedAt"] = Edited(e);
                 list.Events.Add(e);

@@ -44,7 +44,7 @@ public sealed class Countdowns : IDisposable
     {
         var id = CountdownMerge.Id(edited) ?? Guid.NewGuid().ToString().ToUpperInvariant();
         var index = _list.Events.FindIndex(e => CountdownMerge.Id(e) == id);
-        var next = index >= 0 ? (JsonObject)_list.Events[index].DeepClone() : new JsonObject { ["createdAt"] = Now };
+        var next = index >= 0 ? (JsonObject)_list.Events[index].DeepClone() : new JsonObject { ["createdAt"] = Now, ["accentHex"] = "theme" };
         var before = CountdownMerge.Number(next, "targetDate");
         foreach (var (key, value) in edited)
             if (value is null) next.Remove(key); else next[key] = value.DeepClone();

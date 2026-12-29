@@ -335,7 +335,8 @@ public sealed class Updater
             }
             if (CanSelfUpdate && Directory.GetParent(AppContext.BaseDirectory.TrimEnd('\\')) is { Name: "Grim" } unpack)
                 foreach (var other in unpack.EnumerateDirectories())
-                    if (!string.Equals(other.FullName.TrimEnd('\\'), AppContext.BaseDirectory.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                    // By name: %TEMP% can be the short form (RUNNER~1), so the same folder has two spellings and this Grim would delete its own files.
+                    if (!string.Equals(other.Name, Path.GetFileName(AppContext.BaseDirectory.TrimEnd('\\')), StringComparison.OrdinalIgnoreCase))
                         try { other.Delete(recursive: true); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }   // still in use by a running copy
         }
         catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
