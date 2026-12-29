@@ -82,6 +82,7 @@ function renderFlPreview() {
   const m = flv.data, box = $("fl-prev-in");
   flStop(box);
   if (!m) { const n = flList.chosen.size; box.innerHTML = `<p class="fl-prev-none">${n > 1 ? `${n.toLocaleString("en")} selected` : "Select a file to see it here. Space shows it large."}</p>`; return; }
+  if (m.how === "none") { box.innerHTML = `<p class="fl-prev-none">${esc(m.note)}</p>`; return; }          // it was moved or deleted meanwhile
   const lines = [["Kind", m.dir ? "Folder" : (/\.([^.]+)$/.exec(m.name)?.[1] || "File").toUpperCase()], ...(m.dir ? [] : [["Size", size2(m.size)]]), ["Changed", flDate(m.date)], ...(m.details || []).map((d) => [d.label, d.value]), ["In", flWhere(m.folder)]];
   const f = [...flList.rows.values()].find((x) => x.id === m.id);
   box.innerHTML = `<div></div><h3 dir="auto">${esc(m.name)}</h3><div class="fl-prev-tags">${flDots(f || {})}</div><dl>${lines.map(([a, b]) => `<dt>${esc(a)}</dt><dd dir="auto">${esc(b)}</dd>`).join("")}</dl>`;
@@ -106,7 +107,7 @@ function flView(i) {
   flStop($("fl-prev-in"));
   flv.at = i;
   $("fl-view").classList.remove("hidden");
-  if (flv.id === f.id && flv.data) renderFlView();
+  if (flv.id === f.id && flv.data && flv.data.how !== "none") renderFlView();
   else { flv.id = f.id; flv.data = null; $("fv-name").textContent = f.name; $("fv-sub").textContent = "\u00a0"; send("flPreview", { id: f.id }); }
   $("fv-prev").disabled = i <= 0;
   $("fv-next").disabled = i >= flList.count - 1;
@@ -123,8 +124,8 @@ function flViewClose() {
 }
 function renderFlView() {
   const m = flv.data;
-  $("fv-name").textContent = m.name;
-  $("fv-sub").textContent = `${flv.at + 1} of ${flList.count.toLocaleString("en")} · ${size2(m.size)} · ${flDate(m.date)}`;
+  if (m.how !== "none") $("fv-name").textContent = m.name;
+  $("fv-sub").textContent = m.how === "none" ? "" : `${flv.at + 1} of ${flList.count.toLocaleString("en")} · ${size2(m.size)} · ${flDate(m.date)}`;
   flStop($("fv-stage"));
   const box = document.createElement("div");
   $("fv-stage").replaceChildren(box);

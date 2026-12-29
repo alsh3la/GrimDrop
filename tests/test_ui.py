@@ -208,6 +208,11 @@ with sync_playwright() as p:
     # preview: text stays text; the large view goes through the list and closes
     page.click(".fl-row >> nth=0"); page.wait_for_timeout(200)
     assert "<b>second</b> line" in page.inner_text("#fl-prev .lines") and page.locator("#fl-prev .lines b").count() == 0
+    for large in (False, True):
+        if large: page.keyboard.press("Space"); page.wait_for_timeout(80)
+        page.evaluate("() => onMessage({ type: 'filePreview', id: flv.id, how: 'none', note: 'It is <b>gone</b>.' })"); page.wait_for_timeout(50)
+        assert "It is <b>gone</b>." in page.inner_text("#fl-view" if large else "#fl-prev")
+    page.keyboard.press("Escape"); assert page.is_hidden("#fl-view")
     page.keyboard.press("Space"); page.wait_for_timeout(80); assert page.is_visible("#fl-view") and page.inner_text("#fv-name") == "save.dat"
     page.keyboard.press("Escape"); assert page.is_hidden("#fl-view")
     # screenshots by day as pictures, music by artist in the player

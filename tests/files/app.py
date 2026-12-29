@@ -95,7 +95,7 @@ try:
                 subprocess.run(["powershell", "-NoProfile", "-Command", shot], capture_output=True)
             raise SystemExit(f"Grim's page didn't open (exit code {grim.poll()}). {seen}")
         errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("pageerror", lambda e: errors.append(e.stack or str(e)))
 
         def wait(what, script, arg=None, seconds=30):
             since = time.time()
