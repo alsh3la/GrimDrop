@@ -1,4 +1,4 @@
-"""Opens the real Grim and uses its Files page.   python tests/files/app.py Grim.exe [folder for screenshots]
+"""Opens the real Grim and uses its Files page, then Apps, Text shortcuts and Internet.   python tests/files/app.py Grim.exe [folder for screenshots]
 
 For a build machine: run as administrator. It puts files in the user's folders and writes Grim's settings. Needs: pip install playwright
 """
@@ -239,6 +239,26 @@ try:
         wait("a folder that is turned off", f"() => !{there} && {pictures} === {before - in_folder}")       # others were pasted into Documents
         page.evaluate("() => send('flPlace', { id: 'pictures', on: true })")
         wait("and on again", f"() => {there} && {pictures} === {before}")
+        # the other pages that need the real Windows: apps with their updates, a text shortcut saved, the live internet meter
+        page.click('[data-page="apps"]')
+        wait("the list of apps", "() => apps.scanned && apps.apps.length > 20", seconds=60)
+        wait("updates from winget", "() => appUps.checked && appUps.items.length > 0", seconds=120)
+        print("        ", page.evaluate("() => `${apps.apps.length} apps, ${appUps.items.length} updates`"))
+        if shots:
+            page.screenshot(path=str(shots / "apps.png"))
+        page.click('[data-page="shortcuts"]'); page.click("#ts-add")
+        page.fill("#ts-keys", ";grim"); page.fill("#ts-text", "typed by Grim"); page.click("#ts-yes")
+        wait("a text shortcut", "() => ts.items.some((i) => i.keys === ';grim') && document.getElementById('ts-editor').classList.contains('hidden')")
+        assert ";grim" in (data / "shortcuts.json").read_text(encoding="utf-8")
+        page.click('[data-page="internet"]')
+        wait("the internet page", "() => !net.busy && (net.apps.length > 0 || net.problem)", seconds=60)
+        page.click('[data-span="live"]'); page.click("#in-start")
+        wait("the live meter", "() => net.live === 'on'", seconds=60)
+        subprocess.run(["curl.exe", "-sL", "-o", "NUL", "-m", "25", "https://codeload.github.com/alsh3la/grimdrop/zip/refs/heads/main"])
+        wait("an app that downloads", "() => net.liveApps.some((a) => /curl/i.test(a.path || '') && a.received > 1e6)")
+        if shots:
+            page.screenshot(path=str(shots / "internet.png"))
+        page.click("#in-stop"); wait("the meter stopped", "() => !net.live && !net.liveProblem")
         assert not errors, errors
 finally:
     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, POLICY, 0, winreg.KEY_SET_VALUE) as key:
