@@ -12,7 +12,7 @@ function commands() {
   const c = [];
   const add = (group, title, run, hint = "") => c.push({ group, title, run, hint });
   [["home", "Home"], ["send", "Send"], ["clipboard", "Clipboard"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music Bot"], ["discord", "Discord Bot"], ["countdowns", "Countdowns"], ["settings", "Settings"]]
-    .forEach(([id, name], i) => add("Pages", name, () => goTo(id), id === "settings" ? "Ctrl ," : `Ctrl ${i + 1}`));
+    .forEach(([id, name]) => { const n = navOrder().indexOf(id) + 1; add("Pages", name, () => goTo(id), id === "settings" ? "Ctrl ," : n < 10 ? `Ctrl ${n}` : ""); });
   [["general", "General"], ["devices", "Devices & access"], ["mic", "Microphone"], ["shortcuts", "Shortcuts"]]
     .forEach(([id, name]) => add("Pages", `Settings › ${name}`, () => { goTo("settings"); openTab(id); }));
 
@@ -34,6 +34,7 @@ function commands() {
   add("Actions", "Black theme", () => { applyTheme("black"); send("set", { key: "theme", value: "black" }); });
   ACCENTS.forEach(([id, name]) => add("Actions", `Accent color: ${name}`, () => setAccent(id)));
   if (!narrow.matches) add("Actions", sideCollapsed ? "Expand the sidebar" : "Collapse the sidebar", toggleSidebar, "Ctrl B");
+  if (!narrow.matches) add("Actions", sideEditing ? "Done editing the sidebar" : "Edit the sidebar: groups, order and icons", () => setSideEditing(!sideEditing));
   add("Actions", "Keep awake for 1 hour", () => send("awake", { mode: "timer", minutes: 60 }));
   add("Actions", "Keep awake until transfers finish", () => send("awake", { mode: "transfers" }));
   add("Actions", "Stop keeping awake", () => send("awake", { mode: "off" }));

@@ -34,12 +34,13 @@ function setAccent(accent) { applyAccent(accent); send("set", { key: "accent", v
 const narrow = matchMedia("(max-width: 640px)");
 let sideCollapsed = false;
 try { sideCollapsed = localStorage.getItem("sidebar") === "collapsed"; } catch {}
+let sideEditing = false;     // sidebar.js; needs the names, so it is shown in full meanwhile
 
 function applySidebar() {
-  const mini = sideCollapsed || narrow.matches;
+  const mini = narrow.matches || (sideCollapsed && !sideEditing);
   document.documentElement.dataset.side = mini ? "mini" : "full";
   // The names are hidden when collapsed: show them on hover, and keep them for screen readers.
-  document.querySelectorAll(".nav-item, .search-btn").forEach((b) => {
+  document.querySelectorAll(".nav-item, .group-btn, .search-btn").forEach((b) => {
     if (mini) b.title = b.querySelector("span").textContent;
     else b.removeAttribute("title");
   });
@@ -48,6 +49,7 @@ function applySidebar() {
 }
 function toggleSidebar() {
   if (narrow.matches) return;                               // no room to expand
+  if (sideEditing) setSideEditing(false);
   sideCollapsed = !sideCollapsed;
   try { localStorage.setItem("sidebar", sideCollapsed ? "collapsed" : "expanded"); } catch {}
   applySidebar();
@@ -126,7 +128,7 @@ document.addEventListener("keydown", (e) => {
   if (asking || !$("palette").classList.contains("hidden") || !$("welcome").classList.contains("hidden") || !$("cd-editor").classList.contains("hidden")) return;
   if (ctrl && /^[1-9]$/.test(e.key)) {
     e.preventDefault();
-    document.querySelectorAll(".nav-item")[Number(e.key) - 1]?.click();
+    goTo(navOrder()[Number(e.key) - 1]);
   } else if (ctrl && (e.key === "o" || e.key === "O")) { e.preventDefault(); send("pickFiles"); }
   else if (ctrl && (e.key === "b" || e.key === "B")) { e.preventDefault(); if (!e.repeat) toggleSidebar(); }
   else if (ctrl && e.key === ",") { e.preventDefault(); goTo("settings"); }

@@ -68,6 +68,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         Notifications = settings.Notifications;
         Theme = settings.Theme is "black" ? "black" : "dark";
         Accent = Accents.Known(settings.Accent);
+        Sidebar = SidebarLayout.Known(settings.Sidebar);
         AllowFiles = settings.AllowFiles;
         Onboarded = settings.Onboarded;
         FilesEverywhere = settings.FilesEverywhere;
@@ -114,6 +115,12 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     public partial string Accent { get; set; }
 
     partial void OnAccentChanged(string value) => SaveSettings();
+
+    /// The sidebar's order and groups (SidebarLayout.cs). "" is the default order, without groups.
+    [ObservableProperty]
+    public partial string Sidebar { get; set; }
+
+    partial void OnSidebarChanged(string value) => SaveSettings();
 
     /// Paired devices may browse and download this PC's files (user folders, or every drive with FilesEverywhere).
     [ObservableProperty]
@@ -618,6 +625,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         public bool Notifications { get; set; } = true;
         public string? Theme { get; set; }
         public string? Accent { get; set; }
+        public string? Sidebar { get; set; }
         public bool AllowFiles { get; set; }
         public bool Onboarded { get; set; }
         public bool FilesEverywhere { get; set; }
@@ -639,7 +647,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new Settings
             {
                 ClipboardSync = ClipboardSync, AllowPowerControl = AllowPowerControl,
-                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications, Theme = Theme, Accent = Accent, AllowFiles = AllowFiles, FilesEverywhere = FilesEverywhere, Onboarded = Onboarded,
+                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications, Theme = Theme, Accent = Accent, Sidebar = Sidebar, AllowFiles = AllowFiles, FilesEverywhere = FilesEverywhere, Onboarded = Onboarded,
                 ReceiveDirectory = ReceiveDirectory == DefaultReceiveDirectory ? null : ReceiveDirectory,
             }));
         }
