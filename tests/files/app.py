@@ -13,6 +13,7 @@ import zlib
 
 from playwright.sync_api import sync_playwright
 
+sys.stdout.reconfigure(encoding="utf-8")      # a build machine's console can't print every character
 exe, shots = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 home, data = pathlib.Path(os.environ["USERPROFILE"]), pathlib.Path(os.environ["LOCALAPPDATA"], "Grim")
 PORT = 9333
@@ -37,19 +38,30 @@ if shots:
 grim = subprocess.Popen([exe], env={**os.environ, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f"--remote-debugging-port={PORT}"})
 try:
     with sync_playwright() as p:
-        for attempt in range(40):
+        seen = "nothing answered on the port"
+        for attempt in range(60):
             try:
                 browser = p.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")
                 pages = [x for c in browser.contexts for x in c.pages if x.url.endswith("/index.html")]
+                seen = f"open: {[x.url for c in browser.contexts for x in c.pages]}"
                 if pages:
                     page = pages[0]
                     break
                 browser.close()
-            except Exception:
-                pass
+            except Exception as e:
+                seen = str(e)[:600]
             time.sleep(1)
         else:
-            raise SystemExit("Grim's page didn't open")
+            look = ("Get-CimInstance Win32_Process -Filter \"Name='Grim.exe' or Name='msedgewebview2.exe'\" | "
+                    "ForEach-Object { \"$($_.ProcessId) $($_.Name) $($_.CommandLine)\" }; "
+                    "Get-Process Grim -ErrorAction SilentlyContinue | ForEach-Object { \"window: $($_.MainWindowTitle)\" }")
+            print(subprocess.run(["powershell", "-NoProfile", "-Command", look], capture_output=True, text=True, errors="replace").stdout[:6000])
+            if shots:
+                shot = ("Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.SystemInformation]::VirtualScreen; "
+                        "$i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); "
+                        f"$i.Save('{shots / 'screen.png'}')")
+                subprocess.run(["powershell", "-NoProfile", "-Command", shot], capture_output=True)
+            raise SystemExit(f"Grim's page didn't open (exit code {grim.poll()}). {seen}")
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
 
@@ -91,4 +103,4 @@ try:
 finally:
     subprocess.run(["taskkill", "/f", "/t", "/pid", str(grim.pid)], capture_output=True)
     for log in sorted((data / "logs").glob("*")):
-        print(log.read_text(encoding="utf-8", errors="replace")[-3000:])
+        print(log.read_text(encoding="utf-8-sig", errors="replace")[-3000:])
