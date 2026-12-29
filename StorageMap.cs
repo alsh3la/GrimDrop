@@ -38,42 +38,78 @@ public sealed class StorageMap
         var largest = new PriorityQueue<Item, long>();
         var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false, ReturnSpecialDirectories = false };
 
+        // Several folders at a time: the disk answers one question at a time slowly, but many together quickly.
         // Not by calling itself: folders can be nested deeper than the stack.
         var top = new Node(root, true);
         var order = new List<(Node Node, Node? Parent)> { (top, null) };
         var todo = new Stack<(Node Node, string Path)>([(top, root)]);
-        while (todo.TryPop(out var now))
+        var gate = new object();
+        var busy = 0;
+        Exception? failed = null;
+
+        void Work()
         {
-            stop.ThrowIfCancellationRequested();
-            try
+            while (true)
             {
-                foreach (var (name, folder, size, attributes) in new FileSystemEnumerable<(string, bool, long, FileAttributes)>(now.Path,
-                             (ref FileSystemEntry e) => (e.FileName.ToString(), e.IsDirectory, e.IsDirectory ? 0 : e.Length, e.Attributes), options))
+                (Node Node, string Path) now;
+                lock (gate)
                 {
-                    var path = Path.Combine(now.Path, name);
-                    if (folder)
-                    {
-                        if (attributes.HasFlag(FileAttributes.ReparsePoint) && FileKinds.IsLink(path)) continue;         // counted where it really is
-                        var node = new Node(name, true);
-                        (now.Node.Inside ??= []).Add(node);
-                        order.Add((node, now.Node));
-                        todo.Push((node, path));
-                        continue;
-                    }
-                    files++;
-                    now.Node.Files++;
-                    if (FileKinds.CloudOnly(attributes)) continue;                      // takes no room here
-                    bytes += size;
-                    now.Node.Size += size;
-                    if (size < OwnFile) continue;
-                    (now.Node.Inside ??= []).Add(new Node(name, false) { Size = size, Files = 1 });
-                    if (largest.Count < 200) largest.Enqueue(new Item(name, path, size, 1, false), size);
-                    else largest.EnqueueDequeue(new Item(name, path, size, 1, false), size);
+                    while (todo.Count == 0 && busy > 0 && failed is null) Monitor.Wait(gate);
+                    if (todo.Count == 0 || failed is not null) return;
+                    now = todo.Pop();
+                    busy++;
                 }
+                var folders = new List<(Node Node, string Path)>();
+                var large = new List<Item>();
+                long size = 0;
+                var closed = false;
+                try
+                {
+                    stop.ThrowIfCancellationRequested();
+                    foreach (var (name, folder, length, attributes) in new FileSystemEnumerable<(string, bool, long, FileAttributes)>(now.Path,
+                                 (ref FileSystemEntry e) => (e.FileName.ToString(), e.IsDirectory, e.IsDirectory ? 0 : e.Length, e.Attributes), options))
+                    {
+                        if (folder)
+                        {
+                            var path = Path.Combine(now.Path, name);
+                            if (attributes.HasFlag(FileAttributes.ReparsePoint) && FileKinds.IsLink(path)) continue;         // counted where it really is
+                            var node = new Node(name, true);
+                            (now.Node.Inside ??= []).Add(node);
+                            folders.Add((node, path));
+                            continue;
+                        }
+                        now.Node.Files++;
+                        if (FileKinds.CloudOnly(attributes)) continue;                      // takes no room here
+                        size += length;
+                        if (length < OwnFile) continue;
+                        (now.Node.Inside ??= []).Add(new Node(name, false) { Size = length, Files = 1 });
+                        large.Add(new Item(name, Path.Combine(now.Path, name), length, 1, false));
+                    }
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { closed = true; }
+                catch (Exception ex) { lock (gate) failed ??= ex; }
+                now.Node.Size = size;
+                (long Files, long Bytes)? tell = null;
+                lock (gate)
+                {
+                    busy--;
+                    if (closed) map.Closed++;
+                    files += now.Node.Files;
+                    bytes += size;
+                    foreach (var f in folders) { order.Add((f.Node, now.Node)); todo.Push(f); }
+                    foreach (var item in large)
+                        if (largest.Count < 200) largest.Enqueue(item, item.Size);
+                        else largest.EnqueueDequeue(item, item.Size);
+                    if (Environment.TickCount64 - told > 300) { told = Environment.TickCount64; tell = (files, bytes); }
+                    Monitor.PulseAll(gate);
+                }
+                if (tell is { } t) progress?.Invoke(t.Files, t.Bytes);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { map.Closed++; }
-            if (Environment.TickCount64 - told > 300) { told = Environment.TickCount64; progress?.Invoke(files, bytes); }
         }
+
+        var workers = Enumerable.Range(0, Math.Clamp(Environment.ProcessorCount, 2, 8)).Select(_ => Task.Factory.StartNew(Work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+        Task.WaitAll(workers);
+        if (failed is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failed);
         // A folder always comes after the one it is in, so from the end every size is complete when it's added.
         for (var i = order.Count - 1; i > 0; i--) { order[i].Parent!.Size += order[i].Node.Size; order[i].Parent!.Files += order[i].Node.Files; }
         while (largest.TryDequeue(out var item, out _)) map.Largest.Add(item);
