@@ -76,6 +76,15 @@ The iPhone becomes a microphone for Zoom, Teams, Discord… on this PC (`PhoneMi
 - Grim lists `mic` in hello `caps`; older phones never see the button.
 
 
+## Countdowns (v2 extension)
+The same list as Grim › Countdowns on the iPhone. **Transfer my Countdown list** on the iPhone starts it; after that both merge by themselves.
+- **countdowns** `{id, name: "push", text}` → `done`, both ways; iPhone → PC also `{id, name: "pull", size: part}` → `done{text, size: parts}`. Paired devices only.
+- `text` is `{"v":1, "events":[…], "deleted":{id: when}}`. The last edit (`modifiedAt`) wins, a deletion wins over older edits. Rules: `CountdownMerge.cs` here, `CountdownSync.swift` in WZ; keep them the same. Tests: `tests/countdowns`.
+
+## Install and updates
+- A published `Grim.exe` keeps itself in `%LOCALAPPDATA%\Programs\Grim`. Opening another copy installs it if it's newer, otherwise opens the installed one (`AppInstall.cs`). *Start with Windows* and shortcuts are pointed there. Builds made on this PC don't take part.
+- **Update automatically**: downloads in the background, checks SHA-256 and restarts when nothing is going on (`MainWindow.WhyNotRestart`), or at the next start. Test: `tests/install.ps1`.
+
 ## Game Boost
 Sidebar › **Game Boost** scans the apps running in your Windows session and groups them per program:
 - **Recommended to close** (ticked): browsers, cloud sync (OneDrive, Dropbox, iCloud…), work apps (Teams, Zoom, Slack…),
