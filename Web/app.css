@@ -125,6 +125,23 @@ kbd { font: 500 12px/1 var(--sans); }
 .account-name, .account-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .account-chev { width: 14px; height: 14px; color: var(--text-3); }
 
+.side-toggle { display: flex; align-items: center; gap: 11px; height: 34px; margin-bottom: 4px; padding: 0 10px; border: 0; border-radius: var(--r-control); background: none; color: var(--text-3); font-weight: 500; text-align: left; cursor: pointer; flex: none; }
+.side-toggle:hover { background: var(--hover); color: var(--text); }
+
+/* Collapsed: icons only. core.js sets data-side when it is collapsed by hand or the window is narrow. */
+:root[data-side="mini"] .shell { grid-template-columns: 56px minmax(0, 1fr); }
+:root[data-side="mini"] .sidebar { padding-left: 8px; padding-right: 8px; }
+:root[data-side="mini"] :is(.nav-item span, .search-btn span, .search-btn kbd, .account-text, .account-chev, .side-label, .device-name, .device-browse, .device > .spinner, .devices-empty, .side-toggle span) { display: none; }
+:root[data-side="mini"] :is(.nav-item, .device, .search-btn, .side-toggle) { justify-content: center; gap: 0; padding: 0; min-height: 34px; }
+:root[data-side="mini"] .nav-dot { position: absolute; top: 6px; right: 6px; }
+:root[data-side="mini"] .devices { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); scrollbar-width: none; }
+:root[data-side="mini"] .devices:empty { display: none; }
+:root[data-side="mini"] .device { position: relative; }
+:root[data-side="mini"] .device-text { position: absolute; right: 6px; bottom: 5px; }
+:root[data-side="mini"] .device-sub { gap: 0; font-size: 0; }
+:root[data-side="mini"] .account { justify-content: center; padding: 8px 0; }
+:root[data-side="mini"] .side-arrow { transform: translateX(30.5px) scaleX(-1); }
+
 .statusbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 20px; background: var(--side); font-size: 12.5px; color: var(--text-2); }
 :root[data-theme="black"] .statusbar { border-top: 1px solid var(--line); }
 #status-text { white-space: nowrap; }
@@ -555,10 +572,8 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; heigh
   .switch-row, .row:has(> .select) { flex-wrap: nowrap; }
 }
 @media (max-width: 640px) {
-  .shell { grid-template-columns: 56px minmax(0, 1fr); }
-  .nav-item span, .search-btn span, .search-btn kbd, .account-text, .account-chev, .side-label, .device-text, .device-browse, .devices-empty { display: none; }
-  .nav-item, .device, .search-btn { justify-content: center; padding: 0; min-height: 34px; } .account { padding: 2px; }
-  .sidebar { padding-left: 8px; padding-right: 8px; } .main { padding-left: 16px; padding-right: 10px; }
+  .side-toggle { display: none; }      /* always collapsed at this width */
+  .main { padding-left: 16px; padding-right: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .spinner { animation-duration: 2s; } }
 
