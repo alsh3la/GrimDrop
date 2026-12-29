@@ -23,6 +23,7 @@ public static class SetupBackup
         ["countdowns.json"] = ["peers", "checked"],
         ["displays.json"] = ["Software"],
         ["gameboost-settings.json"] = ["SavedPowerPlan", "SavedCoresPlan", "SavedMinCores"],
+        ["games.json"] = ["Played"],
         ["git.json"] = [],
         ["maintenance.json"] = ["LastRun", "LastRestorePoint", "FreedTotal"],
         ["mic.json"] = [],

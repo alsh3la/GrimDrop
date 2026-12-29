@@ -12,7 +12,7 @@ import threading
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "clipboard", "boost", "maint", "git", "music", "discord", "countdowns", "settings"]
+PAGES = ["home", "send", "clipboard", "games", "boost", "maint", "git", "music", "discord", "countdowns", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -88,6 +88,7 @@ with sync_playwright() as p:
 
     default = order()
     assert default == PAGES
+    page.set_viewport_size({"width": 1240, "height": 1000})   # every row in view: the mouse aims at boxes
     drag('[data-page="git"]', '[data-page="home"]', 0.1); page.mouse.up()
     assert order() == default, "nothing moves until editing is on"
     page.click('[data-page="settings"]'); page.click("label:has(#side-edit)")
@@ -133,7 +134,7 @@ with sync_playwright() as p:
     # what Grim has saved wins; an old state still on its way does not undo a change; bad data is repaired
     page.evaluate("""() => { const s = JSON.stringify({ v: 1, items: ["settings", "home", "home", "gone", 5, null, { name: "", icon: "constructor", items: ["git", "git"] }] });
         onMessage({ ...state, sidebar: s }); }""")
-    assert order() == ["send", "clipboard", "boost", "maint", "music", "discord", "countdowns", "settings", "home", ["Group", "git"]], order()
+    assert order() == ["send", "clipboard", "games", "boost", "maint", "music", "discord", "countdowns", "settings", "home", ["Group", "git"]], order()
     assert page.evaluate("() => navLayout.at(-1).icon") == "folder"
     page.click(".group-btn"); page.evaluate("() => onMessage(state)")
     assert page.is_hidden('[data-page="git"]'), "an old state must not reopen the group"
@@ -144,9 +145,10 @@ with sync_playwright() as p:
     page.click("#side-reset"); page.click("#ask-yes"); expect("value: }", "reset")
     assert order() == default
     page.click("#side-done")
+    page.set_viewport_size({"width": 1240, "height": 800})
 
     # music bot: player
-    page.keyboard.press("Control+7")
+    page.keyboard.press("Control+8")
     page.click('#mb-tabs [data-tab="player"]')
     page.click("#mb-pp"); expect("text: pause", "pause")
     page.click('[data-mb="stop"]')
@@ -205,7 +207,7 @@ with sync_playwright() as p:
     page.click("#sb-mic"); expect("micToggle", "mic")
 
     # Discord bot
-    page.keyboard.press("Control+8")
+    page.keyboard.press("Control+9")
     assert page.inner_text("#dm-title") == "Desert Lights" and not page.is_visible("#dm-setup")
     assert "Connected" in page.inner_text("#dm-helper-sub")
     page.click("#dm-helper-off"); page.click("#ask-yes"); expect('dmHelper {link: }', "unlink")
@@ -227,7 +229,7 @@ with sync_playwright() as p:
         page.screenshot(path=os.path.join(shots, "discord-setup.png"))
 
     # countdowns
-    page.keyboard.press("Control+9"); page.click('#cd-filter [data-filter="upcoming"]')
+    page.click('[data-page="countdowns"]'); page.click('#cd-filter [data-filter="upcoming"]')
     assert page.inner_text("#cd-hero-title") == "Flight to Istanbul" and page.locator("#cd-list .cd-row").count() == 4
     assert page.inner_text("#cd-d") in ("11", "12") and "RS iPhone" in page.inner_text("#cd-sync-title")
     page.click('#cd-filter [data-filter="past"]')
@@ -303,6 +305,34 @@ with sync_playwright() as p:
     page.evaluate("() => onMessage({ type: 'restored', page: { sidebar: 'collapsed' } })"); page.wait_for_timeout(400)
     assert side() == 56 and "restored" in page.inner_text("#toast"), "the restored sidebar must show after the reload"
     page.keyboard.press("Control+b")
+
+    # games: look, filter, find, hide, and the menu's actions
+    page.click('[data-page="games"]'); page.wait_for_timeout(60)
+    tiles = lambda: page.locator("#games-grid .game-tile b").all_inner_texts()
+    assert tiles()[:2] == ["Grand Theft Auto V", "Hollow Knight"] and len(tiles()) == 7, tiles()
+    page.select_option("#games-sort", "name"); assert tiles()[0] == "Call of Duty"
+    page.click('#games-filter [data-source="steam"]'); assert len(tiles()) == 3
+    page.fill("#games-search", "PORTAL"); assert tiles() == ["Portal 2"]
+    page.fill("#games-search", "zzz"); assert page.inner_text("#games-empty") == "No game matches."
+    page.fill("#games-search", ""); page.click('#games-filter [data-source="hidden"]')
+    assert tiles() == ["Some <b>Tool</b>"]
+    page.click("#games-grid .game-tile"); page.click('#device-menu [data-act="hide"]'); expect("on: false", "show it again")
+    page.evaluate("() => onMessage({ ...library, games: library.games.map((g) => ({ ...g, hidden: false })) })")
+    assert len(tiles()) == 8 and page.locator('#games-filter [data-source="hidden"]').count() == 0, "an empty filter goes back to All"
+    page.focus('[data-key="steam:620"]'); page.keyboard.press("Enter")
+    assert page.is_hidden('#device-menu [data-act="boost"]') and page.is_hidden('#device-menu [data-act="remove"]')
+    page.keyboard.press("Enter"); expect("gamesOpen {key: steam:620}", "open the folder from the keyboard")
+    page.click('.game-tile:has-text("Call of Duty")'); page.click('#device-menu [data-act="remove"]')
+    page.click("#ask-yes"); expect("gbRemoveGame", "remove an added game")
+    page.click('.game-tile:has-text("Call of Duty")'); page.click('#device-menu [data-act="boost"]')
+    assert page.is_visible("#page-boost") and page.inner_text("#ge-title") == "Call of Duty"
+    page.click("#ge-cancel"); page.click('[data-page="games"]')
+    page.click("#games-add"); expect("gamesAdd", "add a game")
+    page.click("#games-scan"); expect("gamesScan", "look again")
+    page.evaluate("() => onMessage({ type: 'games', busy: false, waiting: true, scanned: false, games: [] })")
+    assert page.is_visible("#games-waiting") and page.is_hidden("#games-bar") and page.is_hidden("#games-empty")
+    page.evaluate("() => onMessage({ type: 'games', busy: false, waiting: false, scanned: true, games: [] })")
+    assert "No games found" in page.inner_text("#games-empty")
 
     # search, menus, pairing
     page.keyboard.press("Control+k"); page.keyboard.type("maint"); page.keyboard.press("Enter")

@@ -51,6 +51,7 @@ public sealed class WebBridge : IDisposable
 
         _boost = session.Boost;
         _boost.Changed += PushBoost;
+        _window.Games.Changed += PushGames;
         _window.Maintenance.Changed += PushMaintenance;
         _window.NetBlock.Changed += PushNetBlock;
         _window.Git.Changed += PushGit;
@@ -148,6 +149,7 @@ public sealed class WebBridge : IDisposable
                     _ready = true;
                     PushState();
                     PushBoost();
+                    PushGames();
                     PushMaintenance();
                     PushNetBlock();
                     PushGit();
@@ -389,6 +391,12 @@ public sealed class WebBridge : IDisposable
                     await _window.Maintenance.RecycleLeftoversAsync(lfPaths);
                     break;
                 case "lfOpen": MainWindow.ShowInFolder(Str(msg, "path")); break;
+                case "gamesScan": await _window.Games.ScanAsync(); break;
+                case "gamesAdd":
+                    if (await _window.PickProgramAsync() is { } gameExe) _boost.AddGame(gameExe);
+                    break;
+                case "gamesHide": _window.Games.Hide(Str(msg, "key"), msg?["on"]?.GetValue<bool>() ?? false); break;
+                case "gamesOpen": _window.Games.OpenFolder(Str(msg, "key")); break;
                 case "gbScan": await _boost.ScanAsync(); break;
                 case "gbClose":
                     var ids = msg?["ids"]?.AsArray().Select(n => n?.GetValue<string>()).OfType<string>().ToList() ?? [];
@@ -906,6 +914,24 @@ public sealed class WebBridge : IDisposable
         });
     }
 
+    private void PushGames()
+    {
+        if (!_ready) return;
+        var games = _window.Games;
+        Post(new
+        {
+            type = "games",
+            busy = games.Busy,
+            waiting = games.Waiting,
+            scanned = games.ScannedAt is not null,
+            games = games.Games.Select(g => new
+            {
+                key = g.Key, source = g.Source, name = g.Name, icon = games.Icon(g), boost = g.BoostPath,
+                played = g.Played?.ToUnixTimeMilliseconds(), playing = games.IsPlaying(g), hidden = g.Hidden,
+            }),
+        });
+    }
+
     private void Post(object message)
     {
         void Send()
@@ -921,6 +947,7 @@ public sealed class WebBridge : IDisposable
         _flush.Stop();
         _statsTimer.Stop();
         _boost.Changed -= PushBoost;
+        _window.Games.Changed -= PushGames;
         _window.Maintenance.Changed -= PushMaintenance;
         _window.NetBlock.Changed -= PushNetBlock;
         _window.Git.Changed -= PushGit;

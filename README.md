@@ -114,6 +114,13 @@ start minimized). Store/Windows apps aren't reopened: Windows starts them itself
 - **Games**: found automatically or added from running apps. *Use ticked apps* saves the ticked apps as that game's list.
 - **boost** `{id, name: boost|reopen}` → `done{id, text}`: the same from a paired device (Grim › PC), only with Power control on.
 
+## Games
+Sidebar › **Games** lists the installed games of Steam, Epic, GOG and Xbox (`InstalledGames.cs`), and the ones Game Boost knows, each once.
+- It reads the launchers' own files: Steam's `libraryfolders.vdf` and `appmanifest_*.acf`, Epic's `Manifests\*.item`, GOG's registry keys, and
+  `MicrosoftGame.config` in each drive's Xbox folder. Never a game's process, and nothing is read while a game runs.
+- Click a game: the apps Game Boost closes for it (once it was played with Grim open), its folder, hide it, or remove one you added.
+- **Add a game…** takes any .exe. Hidden games and last-played times are in `%LOCALAPPDATA%\Grim\games.json`.
+
 ## Internet access
 Maintenance › **Block a program…** keeps a program off the internet with Windows Firewall's own rules, in and out, so it holds when
 Grim is closed. **Block a folder…** does it for every .exe in a folder, e.g. a game with its launcher. Programs that another tool or
@@ -273,6 +280,7 @@ node --test tests/worker.test.mjs      # the music bot on Cloudflare
 python -m unittest discover tests      # the music bot on the PC
 dotnet run --project tests/botfiles    # fetching the music bot's files from GitHub
 dotnet run --project tests/backup      # backing up and restoring the setup
+dotnet run --project tests/games       # finding installed games
 dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)
 dotnet run --project tests/netblock    # blocking a program's internet (Windows, as administrator)
 python tests/test_ui.py                # clicks through every page (pip install playwright)

@@ -67,6 +67,16 @@ if (!wv) {
       { path: "c:\\cod.exe", name: "Call of Duty", close: null, playing: false },
     ],
   });
+  onMessage({ type: "games", busy: false, waiting: false, scanned: true, games: [
+    { key: "steam:271590", source: "steam", name: "Grand Theft Auto V", boost: "c:\\gta5.exe", played: Date.now() - 864e5, playing: true },
+    { key: "steam:367520", source: "steam", name: "Hollow Knight", played: Date.now() - 864e5 },
+    { key: "steam:620", source: "steam", name: "Portal 2", played: Date.now() - 4 * 864e5 },
+    { key: "epic:Sugar", source: "epic", name: "Rocket League", played: null },
+    { key: "gog:1207664663", source: "gog", name: "The Witcher 3: Wild Hunt - Game of the Year Edition", played: Date.now() - 500 * 864e5 },
+    { key: "xbox:Microsoft.ForzaHorizon5", source: "xbox", name: "Forza Horizon 5" },
+    { key: "added:c:\\cod.exe", source: "added", name: "Call of Duty", boost: "c:\\cod.exe" },
+    { key: "steam:1", source: "steam", name: "Some <b>Tool</b>", hidden: true },
+  ].map((g) => ({ icon: null, boost: null, played: null, playing: false, hidden: false, ...g })) });
   for (let i = 0; i < 60; i++)
     onMessage({ type: "stats", stats: { cpu: 18 + 14 * Math.sin(i / 6) + (i % 7), ram: (12 + i / 30) * 2 ** 30, ramTotal: 31.9 * 2 ** 30,
       gpuName: "NVIDIA GeForce RTX 3060", gpu: i > 30 ? 92 + (i % 5) : 12 + (i % 9), gpuTemp: i > 30 ? 60 + i / 10 : 44, gpuPower: 158,
