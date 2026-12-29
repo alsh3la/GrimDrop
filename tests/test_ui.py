@@ -216,6 +216,25 @@ with sync_playwright() as p:
         native = {"violet"} | set(re.findall(r'\["(\w+)"\] = Rgb', f.read()))
     assert native == set(page.evaluate("() => ACCENTS.map((a) => a[0])")), native
 
+    # backup: what the page remembers goes along, restoring asks first, and the restored page part survives the reload
+    page.keyboard.press("Control+1"); page.click('[data-page="settings"]'); page.click('#settings-tabs [data-tab="general"]')
+    if shots:
+        page.locator("#bk-save").scroll_into_view_if_needed(); page.screenshot(path=os.path.join(shots, "backup.png"))
+    page.click("#bk-save"); expect("bkSave", "back up")
+    assert page.evaluate("() => pageMemory().accent") == "blue"
+    page.click("#bk-pick"); expect("bkPick", "pick a backup")
+    picked = "() => onMessage({ type: 'backupPicked', pc: 'OLD-PC', made: '29 December 2026 14:00' })"
+    page.evaluate(picked)
+    assert "OLD-PC" in page.inner_text("#ask-text")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "backup-restore.png"))
+    page.click("#ask-no"); page.wait_for_timeout(80)
+    assert "bkRestore" not in sent[-1], "Cancel must not restore"
+    page.evaluate(picked); page.click("#ask-yes"); expect("bkRestore", "restore")
+    page.evaluate("() => onMessage({ type: 'restored', page: { sidebar: 'collapsed' } })"); page.wait_for_timeout(400)
+    assert side() == 56 and "restored" in page.inner_text("#toast"), "the restored sidebar must show after the reload"
+    page.keyboard.press("Control+b")
+
     # search, menus, pairing
     page.keyboard.press("Control+k"); page.keyboard.type("maint"); page.keyboard.press("Enter")
     assert page.is_visible("#page-maint")

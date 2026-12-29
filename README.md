@@ -251,12 +251,22 @@ yt-dlp) into `%LOCALAPPDATA%\Grim\DiscordMusic`; nothing is installed on the PC.
 - It starts with Grim if it was on, and starts again by itself if it falls. The PC stays awake while music plays.
 - The token is encrypted for your Windows account. Run the bot in one place only.
 
+## Backup
+**Settings › Backup** saves the setup in one `.grimbackup` file (plain JSON) and restores it, on this PC or another one (`SetupBackup.cs`).
+- In it: settings, theme, accent and sidebar, shortcuts, Spotlight pins, games and boost options, display presets, repository folders,
+  maintenance choices, countdowns and the account picture. A new settings file has to be added to the list in `SetupBackup.cs`.
+- Not in it: this PC's key and paired devices, the bots' tokens and links, blocked programs, Spotlight history and the Shelf's files.
+  Restoring leaves the ones on the PC as they are.
+- Restoring restarts Grim: the backup is put in place at start, before anything reads its settings. The setup from before is kept
+  in `%LOCALAPPDATA%\Grim\before-restore.grimbackup`. Paths in the old PC's user folder point to the new one's.
+
 ## Tests
 
 ```
 node --test tests/worker.test.mjs      # the music bot on Cloudflare
 python -m unittest discover tests      # the music bot on the PC
 dotnet run --project tests/botfiles    # fetching the music bot's files from GitHub
+dotnet run --project tests/backup      # backing up and restoring the setup
 dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)
 dotnet run --project tests/netblock    # blocking a program's internet (Windows, as administrator)
 python tests/test_ui.py                # clicks through every page (pip install playwright)

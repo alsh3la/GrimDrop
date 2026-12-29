@@ -45,7 +45,10 @@ public partial class App : Application
         _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Grim.Drop.Show");
 
         Log.Info("app", $"Grim {Log.Version} started{(Environment.GetCommandLineArgs().Contains("--tray") ? " in the tray" : "")}");
+        // A setup chosen in Settings › Backup goes in now, before anything reads its settings.
+        SetupBackup.ApplyPending(AppPaths.Data, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         _window = new MainWindow();
+        if (SetupBackup.Error is { } notRestored) _window.Session.LastError = notRestored;
         var window = _window;
         ThreadPool.RegisterWaitForSingleObject(_showSignal,
             (_, _) => window.DispatcherQueue.TryEnqueue(window.ShowWindow), null, Timeout.Infinite, executeOnlyOnce: false);

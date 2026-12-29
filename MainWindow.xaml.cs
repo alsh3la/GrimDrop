@@ -392,6 +392,24 @@ public sealed partial class MainWindow : Window
         return (await picker.PickSingleFileAsync())?.Path;
     }
 
+    /// Where to save a backup of the setup, or null.
+    public async Task<string?> PickBackupTargetAsync()
+    {
+        var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = $"Grim setup {DateTime.Now:yyyy-MM-dd}" };
+        picker.FileTypeChoices.Add("Grim backup", [SetupBackup.Extension]);
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return (await picker.PickSaveFileAsync())?.Path;
+    }
+
+    /// A backup to restore, or null.
+    public async Task<string?> PickBackupAsync()
+    {
+        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+        picker.FileTypeFilter.Add(SetupBackup.Extension);
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return (await picker.PickSingleFileAsync())?.Path;
+    }
+
     /// A folder chosen by the user, or null.
     public async Task<string?> PickAnyFolderAsync()
     {
