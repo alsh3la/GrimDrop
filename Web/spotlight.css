@@ -8,8 +8,7 @@
   --text: #f3f1f8;
   --text-2: #bdb8ca;
   --text-3: #938ea3;
-  --sel: rgba(136, 102, 250, 0.24);
-  --sel-line: #8866fa;
+  --sel: color-mix(in srgb, var(--violet-2) 24%, transparent);   /* the accent colour: accents.css */
   --tile: rgba(255, 255, 255, 0.07);
 }
 body.black { --bg: rgba(0, 0, 0, 0.86); --tile: rgba(255, 255, 255, 0.08); }
@@ -38,12 +37,12 @@ body { font: 14px/1.35 "Barlow", "Segoe UI Variable Text", "Segoe UI", system-ui
   position: relative; cursor: default;
 }
 .item.sel { background: var(--sel); }
-.item.sel::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: #8866fa; }
+.item.sel::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--violet-2); }
 .ico { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 8px; }
 .ico img { width: 32px; height: 32px; object-fit: contain; }
-.ico.glyph { background: var(--tile); color: #b9c3ff; }
+.ico.glyph { background: var(--tile); color: var(--lilac); }
 .ico.glyph svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.item.calc .ico.glyph { background: #7752f2; color: #fff; }
+.item.calc .ico.glyph { background: var(--violet); color: #fff; }
 .body { flex: 1; min-width: 0; }
 .title { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item.calc .title { font-size: 20px; font-weight: 600; }
@@ -51,7 +50,7 @@ body { font: 14px/1.35 "Barlow", "Segoe UI Variable Text", "Segoe UI", system-ui
 .item.sel .sub { color: var(--text-2); }
 .item.confirm .sub { color: #ffb020; }
 .tag { flex: none; font-size: 11px; font-weight: 600; color: var(--text-3); padding: 2px 7px; border-radius: 6px; background: var(--tile); }
-.title mark { background: none; color: #c4b5fd; font-weight: 600; }
+.title mark { background: none; color: var(--lilac); font-weight: 600; }
 
 .foot {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -65,5 +64,5 @@ body { font: 14px/1.35 "Barlow", "Segoe UI Variable Text", "Segoe UI", system-ui
 .pin svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .item.sel .pin, .item:hover .pin { opacity: 1; }
 .pin:hover { background: var(--tile); color: var(--text); }
-.pin.on { opacity: 1; color: #c4b5fd; }
-.pin.on svg { fill: rgba(196, 181, 253, .35); }
+.pin.on { opacity: 1; color: var(--lilac); }
+.pin.on svg { fill: color-mix(in srgb, var(--lilac) 35%, transparent); }

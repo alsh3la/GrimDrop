@@ -173,6 +173,7 @@ $("copy-diag").onclick = () => {
   setTimeout(() => (b.textContent = "Copy diagnostics"), 1500);
 };
 $("theme").addEventListener("change", (e) => { applyTheme(e.target.value); send("set", { key: "theme", value: e.target.value }); });
+$("accents").addEventListener("click", (e) => { const b = e.target.closest(".accent"); if (b) setAccent(b.dataset.accent); });
 $("change-folder").onclick = () => send("pickReceiveFolder");
 $("reset-folder").onclick = () => send("resetReceiveFolder");
 $("error-close").onclick = () => send("dismissError");

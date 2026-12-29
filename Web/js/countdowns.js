@@ -52,7 +52,7 @@ function cdIcon(raw) {
   return s.startsWith("sf:") ? CD_SF[s.slice(3)] || "⏳" : esc(s);
 }
 
-const CD_COLORS = [["theme", "Grim’s violet"], ["#94A3B8", "Slate"], ["#60A5FA", "Blue"], ["#38BDF8", "Sky"], ["#2DD4BF", "Teal"], ["#4ADE80", "Mint"], ["#FBBF24", "Amber"], ["#D6C7A1", "Sand"]];
+const CD_COLORS = [["theme", "Grim’s accent color"], ["#94A3B8", "Slate"], ["#60A5FA", "Blue"], ["#38BDF8", "Sky"], ["#2DD4BF", "Teal"], ["#4ADE80", "Mint"], ["#FBBF24", "Amber"], ["#D6C7A1", "Sand"]];
 const cdColor = (hex) => (/^#[0-9a-f]{6}$/i.test(hex || "") && hex.toUpperCase() !== "#7B6FFF" ? hex : "var(--lilac)");
 /** The page's rules allow no style="" in markup, so colours are set after it's drawn. */
 const cdPaint = (root) => root.querySelectorAll("[data-c]").forEach((n) => n.style.setProperty("--c", cdColor(n.dataset.c)));

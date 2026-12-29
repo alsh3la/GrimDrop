@@ -67,6 +67,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         TempAlert = settings.TempAlert;
         Notifications = settings.Notifications;
         Theme = settings.Theme is "black" ? "black" : "dark";
+        Accent = Accents.Known(settings.Accent);
         AllowFiles = settings.AllowFiles;
         Onboarded = settings.Onboarded;
         FilesEverywhere = settings.FilesEverywhere;
@@ -107,6 +108,12 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     public partial string Theme { get; set; }
 
     partial void OnThemeChanged(string value) => SaveSettings();
+
+    /// The accent colour's name (Accents.cs, Web\accents.css). "violet" is the default.
+    [ObservableProperty]
+    public partial string Accent { get; set; }
+
+    partial void OnAccentChanged(string value) => SaveSettings();
 
     /// Paired devices may browse and download this PC's files (user folders, or every drive with FilesEverywhere).
     [ObservableProperty]
@@ -610,6 +617,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         public int TempAlert { get; set; } = 85;
         public bool Notifications { get; set; } = true;
         public string? Theme { get; set; }
+        public string? Accent { get; set; }
         public bool AllowFiles { get; set; }
         public bool Onboarded { get; set; }
         public bool FilesEverywhere { get; set; }
@@ -631,7 +639,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new Settings
             {
                 ClipboardSync = ClipboardSync, AllowPowerControl = AllowPowerControl,
-                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications, Theme = Theme, AllowFiles = AllowFiles, FilesEverywhere = FilesEverywhere, Onboarded = Onboarded,
+                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications, Theme = Theme, Accent = Accent, AllowFiles = AllowFiles, FilesEverywhere = FilesEverywhere, Onboarded = Onboarded,
                 ReceiveDirectory = ReceiveDirectory == DefaultReceiveDirectory ? null : ReceiveDirectory,
             }));
         }

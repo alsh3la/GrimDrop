@@ -5,6 +5,7 @@ Needs: pip install playwright && playwright install chromium
 import functools
 import http.server
 import os
+import re
 import sys
 import threading
 
@@ -188,6 +189,32 @@ with sync_playwright() as p:
     page.click("#cd-day-clear")
     page.evaluate("() => onMessage({ type: 'countdowns', events: [], peers: [], alerts: true })")
     assert page.is_visible("#cd-empty") and page.is_hidden("#cd-hero") and "Transfer my Countdown list" in page.inner_text("#cd-sync-sub")
+
+    # accent colour: applied at once, sent to the PC, remembered, and every one readable; Grim's settings win over what the page remembers
+    page.click('[data-page="settings"]'); page.click('#settings-tabs [data-tab="general"]')
+    fill = lambda: page.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--violet').trim()")
+    violet, seen = fill(), set()
+    for name in page.evaluate("() => ACCENTS.map((a) => a[0])"):
+        page.click(f'#accents [data-accent="{name}"]'); expect(f"key: accent, value: {name}", "accent")
+        assert page.locator("#accents .active").count() == 1 and page.get_attribute(f'#accents [data-accent="{name}"]', "aria-pressed") == "true"
+        seen.add(fill())
+        white = page.evaluate("""() => { const h = getComputedStyle(document.documentElement).getPropertyValue('--violet').trim();
+            const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+            return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05); }""")
+        assert white >= 4.5, f"white text on {name} is only {white:.2f}:1"
+        if shots:
+            page.screenshot(path=os.path.join(shots, f"accent-{name}.png"))
+    assert len(seen) == page.locator("#accents .accent").count(), "every accent needs its own colours in accents.css"
+    page.click('#accents [data-accent="teal"]'); teal = fill()
+    page.reload(); page.wait_for_timeout(300)
+    assert fill() == teal, "the accent must survive a restart"
+    page.evaluate("() => onMessage({ ...state, accent: 'violet' })"); assert fill() == violet
+    page.evaluate("() => onMessage({ ...state, accent: 'nonsense' })"); assert fill() == violet
+    page.keyboard.press("Control+k"); page.keyboard.type("accent color: blue"); page.keyboard.press("Enter"); expect("value: blue", "accent from search")
+    # the names in Accents.cs are the page's
+    with open(os.path.join(WEB, "..", "Accents.cs"), encoding="utf-8") as f:
+        native = {"violet"} | set(re.findall(r'\["(\w+)"\] = Rgb', f.read()))
+    assert native == set(page.evaluate("() => ACCENTS.map((a) => a[0])")), native
 
     # search, menus, pairing
     page.keyboard.press("Control+k"); page.keyboard.type("maint"); page.keyboard.press("Enter")

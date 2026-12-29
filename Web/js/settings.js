@@ -145,6 +145,7 @@ function render(s) {
     applyTheme(s.theme);
     if (document.activeElement !== $("theme")) $("theme").value = s.theme;
   }
+  if (s.accent) applyAccent(s.accent);
   $("reset-folder").classList.toggle("hidden", s.receiveDefault !== false);
 
   const alertValue = String(s.tempAlert ?? 0);

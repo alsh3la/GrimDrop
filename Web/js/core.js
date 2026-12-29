@@ -15,6 +15,21 @@ function applyTheme(theme) {
 }
 try { applyTheme(localStorage.getItem("theme") || "dark"); } catch {}
 
+// Accent colour: the same way. The colours themselves are in accents.css.
+const ACCENTS = [["violet", "Violet"], ["blue", "Blue"], ["teal", "Teal"], ["green", "Green"], ["orange", "Orange"], ["pink", "Pink"], ["graphite", "Graphite"]];
+$("accents").innerHTML = ACCENTS.map(([id, name]) => `<button class="accent" data-accent="${id}" title="${name}" aria-label="${name}"></button>`).join("");
+function applyAccent(accent) {
+  if (!ACCENTS.some(([id]) => id === accent)) accent = "violet";
+  document.documentElement.dataset.accent = accent;
+  document.querySelectorAll("#accents .accent").forEach((b) => {
+    b.classList.toggle("active", b.dataset.accent === accent);
+    b.setAttribute("aria-pressed", b.dataset.accent === accent);
+  });
+  try { localStorage.setItem("accent", accent); } catch {}
+}
+try { applyAccent(localStorage.getItem("accent")); } catch { applyAccent("violet"); }
+function setAccent(accent) { applyAccent(accent); send("set", { key: "accent", value: accent }); }
+
 // Sidebar: icons only when collapsed (remembered on this PC), and always in a narrow window.
 const narrow = matchMedia("(max-width: 640px)");
 let sideCollapsed = false;

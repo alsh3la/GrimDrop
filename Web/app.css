@@ -1,4 +1,4 @@
-/* Grim. The look comes from the logo: graphite, white and one flat violet, with the bolt's slanted cut
+/* Grim. The look comes from the logo: graphite, white and one flat accent (violet by default), with the bolt's slanted cut
    used only where something is measured (load strips, progress). Fonts: Barlow / Barlow Condensed (SIL OFL, Web/fonts).
    The page's CSP blocks style="" attributes: put styles here, or set them from the scripts in Web/js through the CSSOM. */
 @font-face { font-family: "Barlow"; font-weight: 400; src: url("fonts/barlow-latin-400-normal.woff2") format("woff2"); }
@@ -32,10 +32,7 @@
   --text-2: #bdb8ca;
   --text-3: #938ea3;
 
-  --violet: #7752f2;             /* fills, always with white text */
-  --violet-2: #8866fa;
-  --lilac: #b9a5ff;              /* violet as text, icons and lines */
-  --violet-soft: rgba(136, 102, 250, 0.17);
+  /* --violet, --violet-2, --violet-soft and --lilac are the accent colour: accents.css */
   --ok: #45d483;
   --ok-soft: rgba(69, 212, 131, 0.14);
   --warn: #ffb648;
@@ -398,7 +395,7 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .drop-title { font: 700 24px/1.2 var(--display); }
 .drop-hint { color: var(--text-2); margin-top: 3px; }
 .drop-actions { display: flex; gap: 8px; margin-top: 18px; }
-.drag-overlay { position: fixed; inset: 0; z-index: 5; pointer-events: none; display: grid; place-items: center; background: rgba(119, 82, 242, 0.16); }
+.drag-overlay { position: fixed; inset: 0; z-index: 5; pointer-events: none; display: grid; place-items: center; background: color-mix(in srgb, var(--violet) 16%, transparent); }
 .drag-box { padding: 14px 24px; border-radius: 10px; background: var(--violet); color: #fff; font: 700 22px/1 var(--display); box-shadow: var(--shadow); }
 
 /* clipboard */
@@ -536,7 +533,7 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .p-item:hover { background: var(--hover); }
 .p-item.sel { background: var(--violet); color: #fff; }
 .p-item .p-hint { margin-left: auto; font-size: 13px; color: var(--text-3); }
-.p-item.sel .p-hint { color: #e4dcff; }
+.p-item.sel .p-hint { color: color-mix(in srgb, var(--violet) 18%, #fff); }
 .p-empty { padding: 22px; text-align: center; color: var(--text-3); }
 
 .welcome { width: min(580px, calc(100vw - 40px)); padding: 26px; }
@@ -649,8 +646,10 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; heigh
 .cde-field + .cde-field { border-top: 1px solid var(--line); }
 .cde-field > span:first-child { flex: none; font-weight: 500; }
 .cde-field .cde-chips { justify-content: flex-end; padding: 8px 0; }
-.cd-swatch { width: 26px; height: 26px; padding: 0; border: 3px solid var(--card); border-radius: 50%; background: var(--c); cursor: pointer; }
-.cd-swatch.active { box-shadow: 0 0 0 2px var(--text); }
+.cd-swatch, .accent { width: 26px; height: 26px; padding: 0; border: 3px solid var(--card); border-radius: 50%; background: var(--c); cursor: pointer; }
+.accent { background: var(--violet-2); }
+.accents { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.cd-swatch.active, .accent.active { box-shadow: 0 0 0 2px var(--text); }
 .cde-error { color: var(--bad); font-size: 13px; align-self: center; }
 input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webkit-calendar-picker-indicator { opacity: .7; }
 @media (max-width: 860px) { .cd-clock { gap: 14px; } .cd-clock b { font-size: 38px; } .cd-clock small { font-size: 14px; } }
