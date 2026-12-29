@@ -14,6 +14,33 @@ function applyTheme(theme) {
   try { localStorage.setItem("theme", theme); } catch {}
 }
 try { applyTheme(localStorage.getItem("theme") || "dark"); } catch {}
+
+// Sidebar: icons only when collapsed (remembered on this PC), and always in a narrow window.
+const narrow = matchMedia("(max-width: 640px)");
+let sideCollapsed = false;
+try { sideCollapsed = localStorage.getItem("sidebar") === "collapsed"; } catch {}
+
+function applySidebar() {
+  const mini = sideCollapsed || narrow.matches;
+  document.documentElement.dataset.side = mini ? "mini" : "full";
+  // The names are hidden when collapsed: show them on hover, and keep them for screen readers.
+  document.querySelectorAll(".nav-item, .search-btn").forEach((b) => {
+    if (mini) b.title = b.querySelector("span").textContent;
+    else b.removeAttribute("title");
+  });
+  $("side-toggle").title = `${mini ? "Expand" : "Collapse"} the sidebar (Ctrl+B)`;
+  $("side-toggle").setAttribute("aria-expanded", String(!mini));
+}
+function toggleSidebar() {
+  if (narrow.matches) return;                               // no room to expand
+  sideCollapsed = !sideCollapsed;
+  try { localStorage.setItem("sidebar", sideCollapsed ? "collapsed" : "expanded"); } catch {}
+  applySidebar();
+}
+narrow.addEventListener("change", applySidebar);
+$("side-toggle").onclick = toggleSidebar;
+applySidebar();
+
 const invites = [];          // queued pairing prompts
 
 function send(cmd, extra = {}) {
@@ -86,5 +113,6 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     document.querySelectorAll(".nav-item")[Number(e.key) - 1]?.click();
   } else if (ctrl && (e.key === "o" || e.key === "O")) { e.preventDefault(); send("pickFiles"); }
+  else if (ctrl && (e.key === "b" || e.key === "B")) { e.preventDefault(); if (!e.repeat) toggleSidebar(); }
   else if (ctrl && e.key === ",") { e.preventDefault(); goTo("settings"); }
 });
