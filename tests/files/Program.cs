@@ -209,6 +209,7 @@ using (var folder = new FolderView(ids))
     string W(byte[] bytes, params string[] parts) { Directory.CreateDirectory(Path.GetDirectoryName(S(parts))!); File.WriteAllBytes(S(parts), bytes); return S(parts); }
     using (var hole = File.Create(Path.Combine(Directory.CreateDirectory(S("Games", "Big")).FullName, "data.pak"))) hole.SetLength(300_000_000);
     W(Bytes(12_000_000, 1), "Videos", "a.mp4"); W(Bytes(1000, 2), "Videos", "small.txt"); W(Bytes(500, 3), "top.txt");
+    Check("games are left alone", FileKinds.OfGame(@"D:\SteamLibrary\steamapps\common\x\a.pak") && !FileKinds.OfGame(@"D:\Videos\steam.mp4"));
     if (!OperatingSystem.IsWindows()) Directory.CreateSymbolicLink(S("Loop"), S());
     long told = 0;
     var map = StorageMap.Scan(S(), (_, bytes) => told = bytes, default);

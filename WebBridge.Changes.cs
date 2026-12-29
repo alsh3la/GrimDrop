@@ -81,7 +81,7 @@ public sealed partial class WebBridge
                         var (go, why) = files.Duplicates?.Allowed(chosen) ?? (chosen, null);
                         if (why is not null) Say(why);
                         if (go.Count == 0) return why is null ? null : new FileRequest("bin", [], Clash: "skip");
-                        chosen = go;
+                        chosen = go.Where(p => Locked(p) is null).ToList();
                     }
                     return new FileRequest(what, chosen, to, names, clash);
                 });
@@ -155,6 +155,9 @@ public sealed partial class WebBridge
         }
     }
 
+    /// Why this file can't be cleaned up in Storage.
+    private string? Locked(string path) => FileKinds.OfGame(path) ? "Part of a game. Uninstall the game instead." : _window.Files.Ops.Guarded(path);
+
     private void StorageMoved()
     {
         if (!_storageShown) return;
@@ -174,7 +177,7 @@ public sealed partial class WebBridge
             var files = _window.Files;
             var looks = StorageMap.Load(FileLibrary.LooksFile);
             var history = files.Index.DriveHistory();
-            object File(string path, long size, long date) => new { id = files.Ids.For(path), name = Path.GetFileName(path), folder = Path.GetDirectoryName(path), size, date, kind = FileKinds.Of(path).ToString().ToLowerInvariant(), locked = files.Ops.Guarded(path) };
+            object File(string path, long size, long date) => new { id = files.Ids.For(path), name = Path.GetFileName(path), folder = Path.GetDirectoryName(path), size, date, kind = FileKinds.Of(path).ToString().ToLowerInvariant(), locked = Locked(path) };
             object From(IndexedFile f) => File(f.Path, f.Size, f.Date);
             var drives = FileLibrary.Drives().Select(d =>
             {

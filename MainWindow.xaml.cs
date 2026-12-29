@@ -288,6 +288,7 @@ public sealed partial class MainWindow : Window
         if (DiscordMusic.Playing) return "music plays in Discord";
         if (Awake.IsOn) return "Grim keeps the PC awake";
         if (Maintenance.Busy is not null || Git.Busy is not null) return "Grim is working";
+        if (Files.Ops.Progress is not null) return "files are being moved or copied";
         // A window someone may be using: only after 10 minutes without mouse or keyboard.
         if (AppWindow.IsVisible && AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized } && IdleMinutes() < 10)
             return "the window is open";

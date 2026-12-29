@@ -66,6 +66,11 @@ public static partial class FileKinds
     private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase)
         { "node_modules", "__pycache__", "$RECYCLE.BIN", "System Volume Information", "steamapps", "SteamLibrary", "XboxGames", "Epic Games", "Riot Games", "GOG Games", "WindowsApps", "WpSystem" };
 
+    private static readonly string[] GameFolders = ["steamapps", "XboxGames", "Epic Games", "Riot Games", "GOG Games", "WindowsApps"];
+
+    /// Part of an installed game: deleting it breaks the game, uninstalling is the way.
+    public static bool OfGame(string path) => path.Split('\\', '/').Any(p => GameFolders.Contains(p, StringComparer.OrdinalIgnoreCase));
+
     private const FileAttributes Never = FileAttributes.Hidden | FileAttributes.System;
 
     public static bool SkipFile(string name, FileAttributes attributes) =>

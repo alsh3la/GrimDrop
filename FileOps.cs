@@ -53,6 +53,7 @@ public sealed class FileOps : IDisposable
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _go = new(true);
     private CancellationTokenSource _stop = new();
+    private readonly string? _closed;
     private bool _closing;
     private long _runningId, _done, _total;
     private string _name = "";
@@ -78,6 +79,13 @@ public sealed class FileOps : IDisposable
             Log.Warn("files", "The history of changes was damaged, starting a new one");
             foreach (var end in new[] { "", "-wal", "-shm" }) if (File.Exists(file + end)) File.Move(file + end, file + end + ".damaged", overwrite: true);
             _db = Open(file);
+        }
+        catch (Exception ex)
+        {
+            // Nothing is changed without being written down first; the rest of Grim still works.
+            Log.Error("files", "The history of changes can't be opened, so files can't be changed", ex);
+            _closed = "Grim can’t write its list of changes right now, so it doesn’t change files. Restart Grim to try again.";
+            _db = Open(":memory:");
         }
         Recover();
         _thread = new Thread(Work) { IsBackground = true, Name = "File changes" };
@@ -124,6 +132,9 @@ public sealed class FileOps : IDisposable
     {
         var name = Path.GetFileName(path);
         if (name.Length == 0) return "A whole drive can’t be changed here.";
+        if (path.Contains(@"\$Recycle.Bin\", StringComparison.OrdinalIgnoreCase)) return "It is in the Recycle Bin already.";
+        // pagefile.sys, System Volume Information and the like.
+        try { if ((File.GetAttributes(path) & (FileAttributes.Hidden | FileAttributes.System)) == (FileAttributes.Hidden | FileAttributes.System)) return $"Windows needs “{name}”."; } catch { }
         if (_system.Any(s => Inside(path, s))) return $"“{name}” belongs to Windows or a program. Grim leaves those alone.";
         if (_system.Any(s => Inside(s, path)) || _kept().Any(k => Inside(k, path))) return $"Windows or Grim needs the folder “{name}”.";
         return null;
@@ -156,6 +167,7 @@ public sealed class FileOps : IDisposable
 
     public FileAnswer Do(FileRequest r)
     {
+        if (_closed is not null) return new(_closed);
         var paths = r.Paths.Select(Path.TrimEndingDirectorySeparator).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (r.Do != "make" && paths.Count == 0) return new(r.Clash == "skip" ? null : "Nothing is selected.");
         if (paths.FirstOrDefault(p => !Exists(p)) is { } gone) return new($"“{Path.GetFileName(gone)}” isn’t there any more.");

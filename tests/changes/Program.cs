@@ -112,6 +112,9 @@ if (!OperatingSystem.IsWindows())
     Do(new("copy", [P("L")], P("Y"))); Check("links are said, not followed", problems.Count == 1 && !Directory.Exists(P("Y", "L")) && In("Y").All(n => !n.StartsWith('.')), string.Join("|", problems));
 }
 
+Directory.CreateDirectory(P("blocked", "files-changes.db"));                    // a folder where the history should be
+using (var closed = Make("blocked")) Check("without a history nothing is changed", closed.Do(new("bin", [a1])).Problem is not null && File.Exists(a1));
+
 // Names
 foreach (var bad in new[] { "", " ", "a/b", "a:b", "CON", "nul.txt", "a.", "a ", "\u0001" }) Check($"not a name: “{bad}”", FileOps.NameProblem(bad) is not null);
 foreach (var good in new[] { "a", ".gitignore", "تقرير 1.pdf", "console.txt" }) Check($"a name: {good}", FileOps.NameProblem(good) is null);

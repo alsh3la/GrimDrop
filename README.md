@@ -140,7 +140,7 @@ is detected by Game Boost. **Windows tools**: Disk Cleanup, Storage Sense, Optim
 ## Files
 Sidebar › **Files** lists your files by kind: pictures, videos, audio, documents, screenshots, archives, installers and what came from
 your devices, with counts and sizes, how full the drives are, and the newest files. A tile opens its list: search, sort, one folder only,
-then Open, Show in folder, Send, Put on Shelf or Copy path. Nothing on this page changes a file.
+then open, show, send, put on the Shelf, tag, move or delete.
 - **Choose folders**: Desktop, Downloads, Documents, Pictures, Videos, Music and the received-files folder to begin with; add any folder or
   drive. Left out everywhere: hidden and system files, links, Windows, Program Files, AppData, game libraries, developer folders
   (`node_modules`, `.git`, a project's `bin` and `obj`), unfinished downloads and shortcuts.
