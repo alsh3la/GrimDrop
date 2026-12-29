@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>Drop</RootNamespace>
     <AssemblyName>Grim</AssemblyName>
@@ -25,6 +25,11 @@
     <Platform Condition="'$(Platform)' == '' Or '$(Platform)' == 'AnyCPU'">x64</Platform>
     <RuntimeIdentifier Condition="'$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- winget's objects are made by AppUpdates.cs, in winget's own process -->
+    <MicrosoftManagementDeployment-FactoryLinkage>none</MicrosoftManagementDeployment-FactoryLinkage>
   </PropertyGroup>
 
   <ItemGroup>
@@ -54,6 +59,8 @@
     <PackageReference Include="System.Data.OleDb" Version="10.*" />
     <!-- Files: the list of files (FileIndex.cs) -->
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.*" />
+    <!-- Apps: updates through winget (AppUpdates.cs) -->
+    <PackageReference Include="Microsoft.WindowsPackageManager.ComInterop" Version="1.29.380" />
   </ItemGroup>
 
   <!-- Set by the Release workflow: only published builds install and update themselves (AppInstall.cs) -->

@@ -35,6 +35,7 @@ public static partial class SetupBackup
         ["musicbot-settings.json"] = [],
         ["phone-speaker.json"] = ["LastDevice"],
         ["shelf.json"] = ["Items"],
+        ["shortcuts.json"] = [],
         ["spotlight.json"] = ["Usage"],
         ["textgrab.json"] = [],
         ["update.json"] = ["Skipped", "Notified", "Ready", "Installed"],

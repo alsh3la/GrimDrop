@@ -80,6 +80,18 @@
           <svg viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M7 3v3.5a5 5 0 0 0 10 0V3M7 21v-3.5a5 5 0 0 1 10 0V21"/></svg>
           <span>Countdowns</span>
         </button>
+        <button class="nav-item" data-page="shortcuts">
+          <svg viewBox="0 0 24 24"><path d="M4 7V5h12v2M10 5v14M7.5 19h5"/><path d="m16 12 4 3.5-4 3.5"/></svg>
+          <span>Text shortcuts</span>
+        </button>
+        <button class="nav-item" data-page="apps">
+          <svg viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>
+          <span>Apps</span>
+        </button>
+        <button class="nav-item" data-page="internet">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
+          <span>Internet</span>
+        </button>
         <button class="nav-item" data-page="settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
           <span>Settings</span>
@@ -1199,6 +1211,103 @@
       </section>
 
       <!-- Settings -->
+      <section class="page hidden" id="page-shortcuts">
+        <header class="page-head">
+          <h1>Text shortcuts</h1>
+          <p>Type something short, such as ;mail, and it becomes your full text in any app.</p>
+        </header>
+        <div class="card">
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Replace shortcuts while I type</div>
+              <div class="row-sub">Works while Grim runs, also in the tray. Not in games, and not in apps that run as administrator.</div>
+            </div>
+            <input type="checkbox" class="switch" id="ts-on">
+          </label>
+        </div>
+        <div class="section-row">
+          <div class="section-label">Your shortcuts</div>
+          <div class="btn-row">
+            <input type="text" class="search hidden" id="ts-search" placeholder="Search" aria-label="Search shortcuts">
+            <button class="btn small primary" id="ts-add">Add a shortcut</button>
+          </div>
+        </div>
+        <div class="card list" id="ts-list"></div>
+        <p class="row-sub tab-note">They are saved as plain text on this PC, so don't keep passwords here. Grim never saves what you type.</p>
+      </section>
+
+      <section class="page hidden" id="page-apps">
+        <header class="page-head">
+          <h1>Apps</h1>
+          <p>Everything installed on this PC: update it all at once, and uninstall what you don't need.</p>
+        </header>
+        <div class="card boost-hero">
+          <div class="boost-ram">
+            <div class="boost-ram-head"><span class="row-title" id="ap-count">–</span></div>
+            <div class="row-sub" id="ap-size"></div>
+          </div>
+          <div class="boost-actions">
+            <button class="btn" id="ap-refresh">Refresh</button>
+            <button class="btn primary" id="ap-all" disabled>Update all</button>
+            <button class="btn hidden" id="ap-cancel">Stop updating</button>
+          </div>
+        </div>
+        <div id="ap-busy" class="boost-busy hidden"><span class="spinner"></span><span id="ap-busy-text"></span></div>
+        <div id="ap-result" class="boost-result hidden" role="status"></div>
+
+        <div class="section-row">
+          <div class="section-label">Updates</div>
+          <div class="row-sub" id="ap-checked"></div>
+        </div>
+        <div class="card list live-list" id="ap-updates"></div>
+
+        <div class="section-row">
+          <div class="section-label">Installed</div>
+          <div class="btn-row">
+            <input type="text" class="search" id="ap-search" placeholder="Search" aria-label="Search apps">
+            <select class="select" id="ap-sort" aria-label="Sort by"><option value="name">Name</option><option value="size">Largest first</option><option value="new">Newest first</option></select>
+          </div>
+        </div>
+        <div class="card list live-list" id="ap-list"></div>
+      </section>
+
+      <section class="page hidden" id="page-internet">
+        <header class="page-head">
+          <h1>Internet</h1>
+          <p>Which apps use your internet and how much, and a way to stop one.</p>
+        </header>
+        <div class="card boost-hero">
+          <div class="boost-ram">
+            <div class="in-speed">
+              <div><span class="row-sub">Download</span><b id="in-down">–</b></div>
+              <div><span class="row-sub">Upload</span><b id="in-up">–</b></div>
+            </div>
+            <div class="row-sub" id="in-network"></div>
+          </div>
+        </div>
+        <div class="section-row">
+          <div class="tabs" id="in-tabs">
+            <button class="tab" data-span="1">Today</button><button class="tab" data-span="7">7 days</button><button class="tab" data-span="30">30 days</button><button class="tab" data-span="live">Live</button>
+          </div>
+          <div class="row-sub" id="in-total"></div>
+        </div>
+        <div id="in-status" class="boost-result hidden" role="status"></div>
+        <div id="in-busy" class="boost-busy hidden"><span class="spinner"></span><span>Reading Windows' record…</span></div>
+        <div class="card hidden" id="in-start-card">
+          <div class="row">
+            <div>
+              <div class="row-title">See each app's speed as it happens</div>
+              <div class="row-sub">Windows asks for permission, because only an administrator can measure other apps. Grim counts how much, never what.</div>
+              <div class="mt-blocked hidden" id="in-live-problem"></div>
+            </div>
+            <button class="btn small primary" id="in-start">Start</button>
+          </div>
+        </div>
+        <div class="boost-result hidden" id="in-live-bar"><span id="in-live-since"></span><button class="btn small" id="in-stop">Stop</button></div>
+        <div class="card list live-list" id="in-list"></div>
+        <p class="row-sub tab-note">Today, 7 days and 30 days come from Windows' own record for the network you're on, which can run an hour behind. Block uses Windows Firewall; everything blocked is listed in Maintenance.</p>
+      </section>
+
       <section class="page narrow hidden" id="page-settings">
         <header class="page-head">
           <h1>Settings</h1>
@@ -1866,6 +1975,19 @@
     </div>
   </div>
 
+  <div class="scrim hidden" id="ts-editor">
+    <div class="dialog ts-dialog" role="dialog" aria-labelledby="ts-head">
+      <h2 id="ts-head"></h2>
+      <label class="ts-label" for="ts-keys">When I type</label>
+      <input type="text" class="search grow" id="ts-keys" maxlength="24" autocomplete="off" spellcheck="false" dir="auto">
+      <label class="ts-label" for="ts-text">it becomes</label>
+      <textarea class="search ts-text" id="ts-text" maxlength="5000" rows="6" dir="auto"></textarea>
+      <div class="btn-row" id="ts-insert"><span class="row-sub">Insert</span><button class="btn small" data-insert="{date}">Date</button><button class="btn small" data-insert="{time}">Time</button><button class="btn small" data-insert="{cursor}" title="Where the cursor ends up">Cursor</button></div>
+      <div class="mt-blocked hidden" id="ts-problem" role="alert"></div>
+      <div class="dialog-actions"><button class="btn" id="ts-no">Cancel</button><button class="btn primary" id="ts-yes">Save</button></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status"></div>
 
   <div class="drag-overlay hidden" id="drag-overlay">
@@ -1896,6 +2018,9 @@
   <script src="js/maintenance.js"></script>
   <script src="js/countdowns.js"></script>
   <script src="js/backup.js"></script>
+  <script src="js/shortcuts.js"></script>
+  <script src="js/apps.js"></script>
+  <script src="js/internet.js"></script>
   <script src="js/main.js"></script>
   <script src="js/preview.js"></script>
 </body>

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Net.NetworkInformation;
@@ -29,8 +30,7 @@ public sealed class NetUsage(Action<Action> ui) : IDisposable
     public static readonly int[] Spans = [1, 7, 30];
 
     private readonly Dictionary<string, App> _live = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string?> _icons = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, (string Name, string? Icon)> _known = new(StringComparer.OrdinalIgnoreCase);
     private NamedPipeServerStream? _pipe;
     private Timer? _speedTimer;
     private (long Received, long Sent, long At)? _last;
@@ -129,19 +129,19 @@ public sealed class NetUsage(Action<Action> ui) : IDisposable
     {
         foreach (var app in apps)
         {
-            if (app.Path is not { } path || !_icons.ContainsKey(path) && GameGuard.GameRunning) continue;
-            if (!_icons.TryGetValue(path, out var icon))
+            if (app.Path is not { } path || !_known.ContainsKey(path) && GameGuard.GameRunning) continue;
+            if (!_known.TryGetValue(path, out var known))
             {
-                _names[path] = await Task.Run(() =>
+                var name = await Task.Run(() =>
                 {
                     try { return File.Exists(path) && FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() is { Length: > 1 and < 80 } text ? text : Short(path); }
                     catch (Exception ex) { Log.Quiet(ex); return Short(path); }
                 });
+                string? icon = null;
                 try { icon = File.Exists(path) ? await Thumbnails.ForFileAsync(path, 32) : null; } catch (Exception ex) { Log.Quiet(ex); }
-                _icons[path] = icon;
+                _known[path] = known = (name, icon);
             }
-            app.Name = _names[path];
-            app.Icon = icon;
+            (app.Name, app.Icon) = known;
         }
     }
 
@@ -238,7 +238,7 @@ public sealed class NetUsage(Action<Action> ui) : IDisposable
             while (await lines.ReadLineAsync() is { } line)
             {
                 if (line != ".") { if (Parse(line) is { } app) second.Add(app); continue; }
-                await TellAsync(second);
+                Tell(second);
                 second = [];
             }
             if (_pipe is not null) problem = "Measuring stopped by itself. Start it again.";
@@ -260,25 +260,21 @@ public sealed class NetUsage(Action<Action> ui) : IDisposable
             ? (parts[3] is { Length: > 0 } path ? path : "Closed programs", received, sent) : null;
     }
 
-    private async Task TellAsync(List<(string Path, long Received, long Sent)> second)
+    private void Tell(List<(string Path, long Received, long Sent)> second) => ui(() =>
     {
-        var done = new TaskCompletionSource<List<App>>();
-        ui(() =>
+        foreach (var app in _live.Values) app.NowReceived = app.NowSent = 0;
+        var fresh = new List<App>();
+        foreach (var (path, received, sent) in second)
         {
-            foreach (var app in _live.Values) app.NowReceived = app.NowSent = 0;
-            var fresh = new List<App>();
-            foreach (var (path, received, sent) in second)
-            {
-                if (!_live.TryGetValue(path, out var app))
-                    fresh.Add(_live[path] = app = new App { Key = path, Path = path.Contains('\\') ? path : null, Name = Short(path) });
-                app.NowReceived += received; app.NowSent += sent;
-                app.Received += received; app.Sent += sent;
-            }
-            Changed?.Invoke();
-            done.SetResult(fresh);
-        });
-        await NameAsync(await done.Task);
-    }
+            if (!_live.TryGetValue(path, out var app))
+                fresh.Add(_live[path] = app = new App { Key = path, Path = path.Contains('\\') ? path : null, Name = Short(path) });
+            app.NowReceived += received; app.NowSent += sent;
+            app.Received += received; app.Sent += sent;
+        }
+        Changed?.Invoke();
+        // Not waited for: the next second comes meanwhile.
+        if (fresh.Count > 0) _ = NameAsync(fresh);
+    });
 
     public void StopLive()
     {

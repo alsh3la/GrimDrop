@@ -60,6 +60,7 @@ public sealed partial class WebBridge : IDisposable
         _window.Files.Changed += PushFiles;
         _window.Files.Folder.Changed += PushFolder;
         ListenToChanges(true);
+        ListenToTools(true);
         _window.Updater.Changed += PushUpdate;
         _window.Spotlight.Changed += PushSpotlight;
         _window.Shelf.Changed += PushSpotlight;
@@ -160,6 +161,9 @@ public sealed partial class WebBridge : IDisposable
                     PushGames();
                     PushMaintenance();
                     PushNetBlock();
+                    PushShortcuts();
+                    PushApps();
+                    PushInternet();
                     PushGit();
                     PushUpdate();
                     PushCountdowns();
@@ -386,6 +390,7 @@ public sealed partial class WebBridge : IDisposable
                 case "mtAuto": _window.Maintenance.SetAutoDays(msg?["days"]?.GetValue<int>() ?? 0); break;
                 case "mtRestorePoint": await _window.Maintenance.CreateRestorePointAsync(); break;
                 case "mtTool": Maintenance.OpenTool(Str(msg, "name")); break;
+                case { } tool when tool.StartsWith("ts") || tool.StartsWith("ap") || tool.StartsWith("in"): await OnToolsAsync(tool, msg); break;
                 case "nbShow": PushNetBlock(); break;
                 case "nbProgram":
                     if (await _window.PickProgramAsync() is { } program) await _window.NetBlock.BlockAsync(program);
@@ -1023,6 +1028,7 @@ public sealed partial class WebBridge : IDisposable
         _window.Files.Changed -= PushFiles;
         _window.Files.Folder.Changed -= PushFolder;
         ListenToChanges(false);
+        ListenToTools(false);
         _window.Updater.Changed -= PushUpdate;
         _window.Spotlight.Changed -= PushSpotlight;
         _window.Shelf.Changed -= PushSpotlight;

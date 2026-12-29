@@ -58,7 +58,8 @@ using (var p = Process.Start(new ProcessStartInfo(copy, ["-sL", "-o", "NUL", "-m
     var app = usage.LiveApps.SingleOrDefault(a => a.Path?.EndsWith("grim meter it's.exe") == true);
     Console.WriteLine($"     downloaded {size:N0}, counted {app?.Received:N0} received and {app?.Sent:N0} sent, fastest {top:N0} a second");
     Check(size > 100_000 && app is not null && app.Received >= size && app.Received < size * 1.3 + 100_000, "a download is counted, for the right program");
-    Check(app!.Sent > 0 && app.Sent < app.Received && app.NowReceived == 0, "what it sent too, and it's quiet afterwards");
+    Check(app!.Sent > 0 && app.Sent < app.Received, "what it sent too");
+    Check(app.NowReceived == 0 && app.NowSent == 0, $"quiet afterwards ({app.NowReceived}, {app.NowSent})");
     Check(top > 0, "the speed of the PC");
 }
 var meters = () => Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Environment.ProcessPath)).Length;

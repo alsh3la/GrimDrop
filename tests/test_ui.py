@@ -12,7 +12,7 @@ import threading
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "discord", "countdowns", "settings"]
+PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "discord", "countdowns", "shortcuts", "apps", "internet", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -139,7 +139,7 @@ with sync_playwright() as p:
     # what Grim has saved wins; an old state still on its way does not undo a change; bad data is repaired
     page.evaluate("""() => { const s = JSON.stringify({ v: 1, items: ["settings", "home", "home", "gone", 5, null, { name: "", icon: "constructor", items: ["git", "git"] }] });
         onMessage({ ...state, sidebar: s }); }""")
-    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "discord", "countdowns", "settings", "home", ["Group", "git"]], order()
+    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "discord", "countdowns", "shortcuts", "apps", "internet", "settings", "home", ["Group", "git"]], order()
     assert page.evaluate("() => navLayout.at(-1).icon") == "folder"
     page.click(".group-btn"); page.evaluate("() => onMessage(state)")
     assert page.is_hidden('[data-page="git"]'), "an old state must not reopen the group"
@@ -534,6 +534,66 @@ with sync_playwright() as p:
     assert page.is_visible("#games-waiting") and page.is_hidden("#games-bar") and page.is_hidden("#games-empty")
     page.evaluate("() => onMessage({ type: 'games', busy: false, waiting: false, scanned: true, games: [] })")
     assert "No games found" in page.inner_text("#games-empty")
+
+    # text shortcuts: the list, the editor, what is wrong with one, and the ideas when there is none
+    page.click('[data-page="shortcuts"]')
+    assert page.locator(".ts-row").count() == 4 and "<b>" in page.inner_text("#ts-list")
+    page.click("label:has(#ts-on)"); expect("tsOn {on: false}", "off")
+    page.click("#ts-add"); assert page.input_value("#ts-keys") == ";"
+    page.keyboard.type("addr"); page.fill("#ts-text", "Road 1"); page.click('[data-insert="{date}"]')
+    assert page.input_value("#ts-text") == "Road 1{date}"
+    page.click('[data-insert="{cursor}"]'); page.click('[data-insert="{cursor}"]')
+    assert page.input_value("#ts-text").count("{cursor}") == 1
+    page.keyboard.press("Control+1"); assert page.is_visible("#page-shortcuts"), "no jumping away behind the editor"
+    page.click("#ts-yes"); expect("keys: ;addr", "save a shortcut")
+    page.evaluate("() => onMessage({ type: 'shortcutSaved', problem: ';a is already a shortcut.' })")
+    assert "already" in page.inner_text("#ts-problem")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "shortcuts-editor.png"))
+    page.evaluate("() => onMessage({ type: 'shortcutSaved', problem: null })"); assert page.is_hidden("#ts-editor")
+    page.click('.ts-row:has-text(";sig") .ts-body'); assert page.input_value("#ts-text") == "Best regards,\nRS"
+    page.keyboard.press("Control+Enter"); expect("old: ;sig", "change a shortcut")
+    page.keyboard.press("Escape"); assert page.is_hidden("#ts-editor")
+    page.click('.ts-row:has-text(";sig") [data-remove]'); page.click("#ask-yes"); expect("tsRemove {keys: ;sig}", "delete a shortcut")
+    page.evaluate("() => onMessage({ type: 'shortcuts', on: true, items: [] })")
+    page.click('[data-idea="1"]'); page.click("#ts-yes"); expect("keys: ;date", "an idea"); page.click("#ts-no")
+
+    # apps: updates with a question first, uninstalling, searching and sorting
+    page.click('[data-page="apps"]'); expect("apShow", "the page is opened")
+    name = lambda box, i=0: page.locator(f"{box} .app-name").nth(i).inner_text()
+    page.click("#ap-all"); assert "Update 3 apps?" in page.inner_text("#ask")
+    page.click("#ask-yes"); expect("apUpdate {keys: Array(3)}", "update all")
+    page.click('#ap-updates [data-update] >> nth=0'); page.click("#ask-no"); expect("apUpdate {keys: Array(3)}", "nothing without a yes")
+    page.click('#ap-updates [data-update] >> nth=2'); page.click("#ask-yes"); expect("apUpdate {keys: Array(1)}", "try one again")
+    page.evaluate("() => onMessage({ ...appUps, busy: 'updating', items: appUps.items.map((u, i) => ({ ...u, note: null, state: ['done', 'downloading', 'waiting'][i], progress: .4 })) })")
+    assert page.is_hidden("#ap-all") and page.is_disabled("#ap-list [data-uninstall] >> nth=0") and "40%" == page.evaluate("() => document.querySelector('#ap-updates .bar i').style.width")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "apps-updating.png"))
+    page.click("#ap-cancel"); expect("apCancel", "stop updating")
+    page.evaluate("() => onMessage({ ...appUps, busy: null, items: [], missing: true })"); page.click("[data-winget]"); expect("apWinget", "get winget")
+    page.select_option("#ap-sort", "size"); assert name("#ap-list").startswith("Visual Studio")
+    page.select_option("#ap-sort", "new"); assert name("#ap-list") == "Google Chrome"
+    page.fill("#ap-search", "spotify"); assert page.locator("#ap-list .ap-row").count() == 1 and "Store" in name("#ap-list")
+    page.click("#ap-list [data-uninstall]"); page.click("#ask-yes"); expect("apRemove {key: Spotify_x}", "uninstall")
+    page.fill("#ap-search", "nvidia"); assert page.is_disabled("#ap-list [data-uninstall]")
+
+    # internet: spans, blocking, the live meter, and a list that changes under the mouse
+    page.click('[data-page="internet"]'); expect("inShow {days: 1}", "today")
+    assert page.locator(".in-row").count() == 5 and page.locator("#in-list [data-block]").count() == 3 and page.locator("#in-list .in-dot").count() == 2
+    page.click('[aria-label="Block Google Chrome"]'); page.click("#ask-yes"); expect("chrome.exe", "block")
+    page.evaluate("() => onMessage({ ...nb, busy: null, items: [{ path: 'C:\\\\PROGRAM FILES\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe', name: 'chrome', programs: 1, folder: false, grim: true }, { path: 'D:\\\\Tools', name: 'Tools', programs: 3, folder: true, grim: true }] })")
+    assert page.locator("#in-list .app-tag.still").count() == 2 and page.locator("#in-list [data-allow]").count() == 1
+    page.click('[aria-label="Allow Google Chrome"]'); expect("nbAllow", "allow")
+    page.click('[data-span="30"]'); expect("inShow {days: 30}", "30 days"); assert page.locator(".in-row").count() == 0 and page.is_visible("#in-busy")
+    page.click('[data-span="live"]'); assert page.is_visible("#in-live-bar") and "/s down" in page.inner_text("#in-list")
+    box = page.locator('[aria-label="Block Steam"]').bounding_box()
+    page.mouse.move(box["x"] + 5, box["y"] + 5); page.mouse.down()
+    page.evaluate("() => onMessage({ ...net, liveApps: net.liveApps.map((a) => ({ ...a, received: a.received + 5e9 })) })")
+    page.mouse.up(); page.wait_for_timeout(50); assert page.is_visible("#ask"), "a click lands although the list moved on"
+    page.click("#ask-no"); page.click("#in-stop"); expect("inLive {on: false}", "stop")
+    page.evaluate("() => onMessage({ ...net, live: null, liveProblem: 'Cancelled.', liveApps: [] })")
+    page.click("#in-start"); expect("inLive {on: true}", "start"); assert "Cancelled." in page.inner_text("#in-start-card")
+    page.click('[data-page="home"]'); page.wait_for_timeout(80); assert any("inWatch {on: false}" in s for s in sent[-4:]), "not measured behind another page"
 
     # search, menus, pairing
     page.keyboard.press("Control+k"); page.keyboard.type("maint"); page.keyboard.press("Enter")

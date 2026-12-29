@@ -174,6 +174,24 @@ if (!wv) {
       }
     };
   }
+  onMessage({ type: "shortcuts", on: true, items: [
+    { keys: ";mail", text: "rs@example.com" }, { keys: ";شكرا", text: "شكراً لك، سأرد عليك قريباً." }, { keys: ";sig", text: "Best regards,\nRS" }, { keys: "/meet", text: "Can we meet on {date} at {cursor}? <b>" }] });
+  {
+    const GB = 2 ** 30, app = (key, name, publisher, version, size, installed, more = {}) => ({ key, code: key, name, publisher, version, size, installed, icon: null, store: false, folder: true, canRemove: true, ...more });
+    onMessage({ type: "apps", busy: null, result: null, failed: false, scanned: true, apps: [
+      app("{7z}", "7-Zip 24.08 (x64)", "Igor Pavlov", "24.08", 5.6e6, "2026-03-14"), app("{chrome}", "Google Chrome", "Google LLC", "159.0.8154.59", 0, "2026-12-12"),
+      app("Discord", "Discord", "Discord Inc.", "1.0.9180", 620e6, "2026-11-02"), app("Driver", "NVIDIA Graphics Driver 581.42 with a very long name that has to be cut <b>", "NVIDIA Corporation", "581.42", 1.1 * GB, "2026-12-01", { canRemove: false, folder: false }),
+      app("Spotify_x", "Spotify", "Spotify AB", "1.274.0.0", 0, "2026-09-21", { store: true, folder: false }), app("vs", "Visual Studio Community 2026", "Microsoft Corporation", "18.13.0", 14 * GB, "2026-10-30")] });
+    const up = (key, name, from, to, codes, more = {}) => ({ key, id: key, name, from, to, codes, state: null, progress: 0, note: null, ...more });
+    onMessage({ type: "appUpdates", busy: null, problem: null, missing: false, result: null, checked: "1:58 AM", items: [
+      up("7zip.7zip|24", "7-Zip", "24.08", "26.01", ["{7Z}"]), up("Google.Chrome|1", "Google Chrome", "159.0.8154.59", "159.0.8154.113", ["{chrome}"]),
+      up("Discord|1", "Discord", "1.0.9180", "1.0.9201", ["discord"], { state: "failed", note: "It's open. Close it and try again." })] });
+    const used = (name, path, received, sent, nowReceived = 0, nowSent = 0) => ({ key: path || name, name, path, icon: null, received, sent, nowReceived, nowSent });
+    const list = [used("Steam", "C:\\Program Files (x86)\\Steam\\steam.exe", 18.4 * GB, 0.2 * GB, 24e6, 3e5), used("Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", 3.1 * GB, 0.4 * GB, 2e5, 1e4),
+      used("Overwolf", "D:\\Tools\\Overwolf\\Overwolf.exe", 210e6, 88e6), used("Host Process for Windows Services", "C:\\Windows\\System32\\svchost.exe", 640e6, 31e6), used("System", null, 12e6, 3e6)];
+    onMessage({ type: "internet", days: 1, busy: false, problem: null, network: "Home 5G", connected: [list[0].path, list[1].path], apps: list, live: "on", liveProblem: null, liveSince: "1:40 AM", liveApps: list.slice(0, 3) });
+    onMessage({ type: "internetSpeed", received: 24.3e6, sent: 3.2e5 });
+  }
   onMessage({ type: "awake", on: true, mode: "app", text: "Awake while vmware-vmx is running", screen: false });
   onMessage({ type: "displays", status: null, inputs: [{ code: 15, name: "DisplayPort 1" }, { code: 17, name: "HDMI 1" }],
     presets: {}, list: [{ id: "\\\\.\\DISPLAY1#0", name: "AOC Q27G2 · Display 1", brightness: 45, contrast: 50, input: 15, primary: true }] });
