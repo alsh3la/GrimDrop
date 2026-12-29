@@ -11,7 +11,7 @@ let paletteSel = 0;
 function commands() {
   const c = [];
   const add = (group, title, run, hint = "") => c.push({ group, title, run, hint });
-  [["home", "Home"], ["send", "Send"], ["clipboard", "Clipboard"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music Bot"], ["discord", "Discord Bot"], ["countdowns", "Countdowns"], ["settings", "Settings"]]
+  [["home", "Home"], ["send", "Send"], ["clipboard", "Clipboard"], ["games", "Games"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music Bot"], ["discord", "Discord Bot"], ["countdowns", "Countdowns"], ["settings", "Settings"]]
     .forEach(([id, name]) => { const n = navOrder().indexOf(id) + 1; add("Pages", name, () => goTo(id), id === "settings" ? "Ctrl ," : n < 10 ? `Ctrl ${n}` : ""); });
   [["general", "General"], ["devices", "Devices & access"], ["mic", "Microphone"], ["shortcuts", "Shortcuts"]]
     .forEach(([id, name]) => add("Pages", `Settings › ${name}`, () => { goTo("settings"); openTab(id); }));
@@ -22,6 +22,7 @@ function commands() {
   add("Actions", mic?.muted ? "Unmute microphone" : "Mute microphone", () => send("micToggle"), mic?.hotkey || "");
   add("Actions", "New countdown", () => { goTo("countdowns"); cdOpen(null); });
   add("Actions", "Grab text from the screen", () => send("grabNow"), grab?.hotkey || "");
+  add("Actions", "Add a game…", () => { goTo("games"); send("gamesAdd"); });
   add("Actions", "Game Boost now", () => send("gbBoostNow"));
   if (boost?.closed?.length) add("Actions", "Reopen closed apps", () => send("gbReopen"));
   add("Actions", "Scan for junk files", () => { goTo("maint"); send("mtScan"); });

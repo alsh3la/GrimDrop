@@ -61,6 +61,8 @@ jobs:
         run: dotnet run --project tests/botfiles
       - name: Backing up and restoring the setup
         run: dotnet run --project tests/backup
+      - name: Finding installed games
+        run: dotnet run --project tests/games
 
   # The Discord bot the way Grim runs it: one-click setup, on, off, quitting; then the bot's own tests with the Python it got.
   discord:

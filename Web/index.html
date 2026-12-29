@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://grim-art.example; script-src 'self'">
   <title>Grim</title>
   <link rel="stylesheet" href="accents.css">
   <link rel="stylesheet" href="app.css">
@@ -47,6 +47,10 @@
         <button class="nav-item" data-page="clipboard">
           <svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4.5V3.5h6v1M9 10h6M9 14h4"/></svg>
           <span>Clipboard</span>
+        </button>
+        <button class="nav-item" data-page="games">
+          <svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="16" rx="1.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5"/><rect x="13.5" y="14" width="7" height="6" rx="1.5"/></svg>
+          <span>Games</span>
         </button>
         <button class="nav-item" data-page="boost">
           <svg viewBox="0 0 24 24"><path d="M6 11h4M8 9v4"/><path d="M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.9 7.5A2.6 2.6 0 0 0 4.4 19c.9 0 1.7-.4 2.2-1.2L8 16h8l1.4 1.8c.5.8 1.3 1.2 2.2 1.2a2.6 2.6 0 0 0 2.6-2.9l-.9-7.5A4 4 0 0 0 17.3 5z"/></svg>
@@ -358,6 +362,41 @@
         </div>
         </div>
         </div>
+      </section>
+
+      <!-- Games -->
+      <section class="page hidden" id="page-games">
+        <header class="page-head head-row">
+          <div>
+            <h1>Games</h1>
+            <p>Every game installed on this PC, with its artwork.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="games-scan">Look again</button>
+            <button class="btn" id="games-add">Add a game…</button>
+            <button class="btn" id="games-art">Artwork settings</button>
+          </div>
+        </header>
+        <div id="games-library">
+        <button class="games-top hidden" id="games-top"></button>
+        <div class="banner hidden" id="games-waiting">A game is running. Grim looks for installed games when it closes.</div>
+        <div class="games-bar hidden" id="games-bar">
+          <div class="games-filter" id="games-filter"></div>
+          <input class="search" id="games-search" type="search" placeholder="Find a game" aria-label="Find a game">
+          <select class="select" id="games-sort" aria-label="Order">
+            <option value="played">Last played first</option>
+            <option value="name">By name</option>
+          </select>
+          <select class="select" id="games-look" aria-label="Pictures">
+            <option value="cover">Covers</option>
+            <option value="banner">Banners</option>
+          </select>
+        </div>
+        <div class="row-sub games-status hidden" id="games-status" role="status"></div>
+        <div class="games-grid" id="games-grid"></div>
+        <div class="card clip-empty" id="games-empty">Looking for your games…</div>
+        </div>
+        <div class="hidden" id="game-page"></div>
       </section>
 
       <!-- Game Boost -->
@@ -1460,6 +1499,63 @@
   </div>
 
   <!-- Game Boost: which apps close for one game -->
+  <div class="scrim hidden" id="art">
+    <div class="welcome art" role="dialog" aria-modal="true" aria-labelledby="art-title">
+      <h2 id="art-title">Artwork</h2>
+      <div class="seg" id="art-kind">
+        <button class="seg-btn" data-kind="cover">Cover</button>
+        <button class="seg-btn" data-kind="banner">Banner</button>
+        <button class="seg-btn" data-kind="background">Background</button>
+        <button class="seg-btn" data-kind="logo">Logo</button>
+      </div>
+      <form class="art-find" id="art-find">
+        <input class="search grow" id="art-text" type="search" aria-label="Name to search for" maxlength="100">
+        <button class="btn">Search</button>
+      </form>
+      <div class="art-list" id="art-list"></div>
+      <div class="row-sub" id="art-note" role="status"></div>
+      <div class="dialog-actions">
+        <button class="btn" id="art-file">Use a picture from this PC…</button>
+        <button class="btn" id="art-auto">Back to automatic</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="art-close">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrim hidden" id="art-set">
+    <div class="welcome" role="dialog" aria-modal="true" aria-labelledby="art-set-title">
+      <h2 id="art-set-title">Artwork settings</h2>
+      <p>Grim uses the pictures Steam has on this PC first, then Steam's store. Nothing is fetched while you play.</p>
+      <div class="card">
+        <label class="row switch-row">
+          <div>
+            <div class="row-title">Find artwork online</div>
+            <div class="row-sub">Sends the names and Steam numbers of your games to Steam, and to SteamGridDB if you add a key.</div>
+          </div>
+          <input type="checkbox" class="switch" id="art-online">
+        </label>
+        <div class="row art-key">
+          <div>
+            <div class="row-title">SteamGridDB</div>
+            <div class="row-sub">Optional. Covers made by fans, also for games Steam doesn't sell. It needs your own free key: sign in, open Preferences, then API.</div>
+            <form class="art-find" id="art-key-form">
+              <input class="search grow" type="password" id="art-key" placeholder="Your key" autocomplete="off" spellcheck="false" aria-label="SteamGridDB key">
+              <button class="btn" id="art-key-save">Save</button>
+            </form>
+            <div class="row-sub" id="art-key-note" role="status"></div>
+          </div>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn" id="art-key-page">Get a key</button>
+        <button class="btn danger" id="art-key-forget">Forget the key</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="art-set-close">Done</button>
+      </div>
+    </div>
+  </div>
+
   <div class="scrim hidden" id="game-edit">
     <div class="welcome game-edit">
       <h2 id="ge-title">Game</h2>
@@ -1572,6 +1668,7 @@
   <script src="js/files.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/boost.js"></script>
+  <script src="js/games.js"></script>
   <script src="js/input.js"></script>
   <script src="js/git.js"></script>
   <script src="js/maintenance.js"></script>

@@ -26,6 +26,10 @@ function onMessage(msg) {
   if (msg.type === "state") render(msg);
   else if (msg.type === "invite") { invites.push(msg); showNextInvite(); }
   else if (msg.type === "boost") renderBoost(msg);
+  else if (msg.type === "games") renderLibrary(msg);
+  else if (msg.type === "artFound") artFound(msg);
+  else if (msg.type === "artPicked") artPicked(msg);
+  else if (msg.type === "artKey") artKeySaved(msg);
   else if (msg.type === "thumb") { thumbs.set(msg.id, msg.src); if (state) { renderTransfers(state.transfers || []); renderHome(state); } }
   else if (msg.type === "stats") renderStats(msg.stats || {});
   else if (msg.type === "maint") renderMaint(msg);
