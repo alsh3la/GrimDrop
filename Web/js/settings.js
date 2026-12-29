@@ -3,22 +3,28 @@
 
 // Updates from GitHub Releases
 let upd = null;
+const readyText = (u) => `Grim ${u.ready} is downloaded. It starts by itself when Grim is free${u.waiting ? ` (now ${u.waiting})` : ""}.`;
 function renderUpdate(u) {
   upd = u;
   $("up-current").textContent = u.current || "";
   $("up-auto").checked = !!u.auto;
+  $("up-auto-sub").textContent = u.autoInstall
+    ? "Downloads a new Grim by itself and restarts into it when you aren’t using it: no game, no transfer, no music, and the window closed or untouched for 10 minutes."
+    : "This copy was built on this PC, so it only tells you when there’s a new Grim. A Grim.exe from GitHub updates itself.";
+  $("up-place").classList.toggle("hidden", !u.installed);
+  $("up-place").textContent = u.installed ? `Installed in ${u.installed}. Any Grim.exe you open uses this one.` : "";
   $("up-check").disabled = !!u.busy;
-  $("up-status").textContent = u.busy || u.status
+  $("up-status").textContent = u.busy || u.status || (u.ready ? readyText(u) : "")
     || (u.available ? `Grim ${u.available.version} is available.` : u.checkedAt ? `Up to date · checked at ${u.checkedAt}` : "Not checked yet.");
   const a = u.available;
   $("update-card").classList.toggle("hidden", !a);
   if (!a) return;
   const downloading = (u.busy || "").startsWith("Downloading") || (u.busy || "").startsWith("Restarting");
   $("update-title").textContent = `Grim ${a.version} is available`;
-  $("update-sub").textContent = u.busy || u.status
+  $("update-sub").textContent = u.busy || u.status || (u.ready ? readyText(u) : "")
     || (u.selfUpdate ? `You have ${u.current}. Grim will download it, restart and keep your settings.`
                      : `You have ${u.current}. This copy isn't the one-file Grim.exe, so Update opens the download page.`);
-  $("update-go").textContent = u.selfUpdate ? "Update" : "Download";
+  $("update-go").textContent = u.ready ? "Restart now" : u.selfUpdate ? "Update" : "Download";
   $("update-go").disabled = !!u.busy;
   $("update-skip").disabled = !!u.busy;
   $("update-notes").classList.toggle("hidden", !a.notes);

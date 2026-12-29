@@ -11,8 +11,8 @@ let paletteSel = 0;
 function commands() {
   const c = [];
   const add = (group, title, run, hint = "") => c.push({ group, title, run, hint });
-  [["home", "Home"], ["send", "Send"], ["clipboard", "Clipboard"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music Bot"], ["discord", "Discord Bot"], ["settings", "Settings"]]
-    .forEach(([id, name], i) => add("Pages", name, () => goTo(id), `Ctrl ${i + 1}`));
+  [["home", "Home"], ["send", "Send"], ["clipboard", "Clipboard"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music Bot"], ["discord", "Discord Bot"], ["countdowns", "Countdowns"], ["settings", "Settings"]]
+    .forEach(([id, name], i) => add("Pages", name, () => goTo(id), id === "settings" ? "Ctrl ," : `Ctrl ${i + 1}`));
   [["general", "General"], ["devices", "Devices & access"], ["mic", "Microphone"], ["shortcuts", "Shortcuts"]]
     .forEach(([id, name]) => add("Pages", `Settings › ${name}`, () => { goTo("settings"); openTab(id); }));
 
@@ -20,6 +20,7 @@ function commands() {
   add("Actions", "Send a folder…", () => send("pickFolder"));
   add("Actions", "Open received files", () => send("openFolder"));
   add("Actions", mic?.muted ? "Unmute microphone" : "Mute microphone", () => send("micToggle"), mic?.hotkey || "");
+  add("Actions", "New countdown", () => { goTo("countdowns"); cdOpen(null); });
   add("Actions", "Grab text from the screen", () => send("grabNow"), grab?.hotkey || "");
   add("Actions", "Game Boost now", () => send("gbBoostNow"));
   if (boost?.closed?.length) add("Actions", "Reopen closed apps", () => send("gbReopen"));

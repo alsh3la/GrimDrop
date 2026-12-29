@@ -54,6 +54,11 @@
     <PackageReference Include="System.Data.OleDb" Version="10.*" />
   </ItemGroup>
 
+  <!-- Set by the Release workflow: only published builds install and update themselves (AppInstall.cs) -->
+  <ItemGroup Condition="'$(GrimRelease)' == 'true'">
+    <AssemblyMetadata Include="GrimRelease" Value="true" />
+  </ItemGroup>
+
   <!-- Release: standalone (no .NET install needed), Arabic + English resources only -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <SelfContained>true</SelfContained>

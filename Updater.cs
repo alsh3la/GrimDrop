@@ -11,6 +11,8 @@ namespace Drop;
 /// Updates from GitHub Releases (alsh3la/GrimDrop). A release whose tag is newer than this build (v2.2.0 > 2.1.0)
 /// and that carries a file named Grim.exe is offered; Update downloads it, checks it (size, SHA-256, a Windows program
 /// with the release's version) and swaps it in place of the running Grim.exe, keeping the old one as Grim.old.exe.
+/// With automatic updates on, a published Grim does that by itself: it downloads in the background and restarts when nothing
+/// is going on (MainWindow.WhyNotRestart), or takes the new version at its next start.
 /// Only the one-file Grim.exe updates itself; a folder build (zip, Debug) gets "Open download page" instead.
 public sealed class Updater
 {
@@ -30,7 +32,25 @@ public sealed class Updater
         CleanUpAfterUpdate();
         _timer = new Timer(_ => _ui.TryEnqueue(() => { if (_config.Auto) _ = CheckAsync(quiet: true); }),
             null, TimeSpan.FromSeconds(30), Every);
+        _install = new Timer(_ => _ui.TryEnqueue(InstallWhenQuiet), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+        if (_config.Installed is { } updated)                // the first start after an automatic update
+        {
+            _config.Installed = null;
+            _config.Save();
+            if (updated == CurrentVersion.Split('+')[0]) _ui.TryEnqueue(() => Notice?.Invoke($"Grim is now {updated}", "It updated itself."));
+        }
     }
+
+    private readonly Timer _install;
+    /// Why Grim shouldn't restart now (null = it may), and how to restart into an exe. Set by the window.
+    public Func<string?>? WhyNotNow { get; set; }
+    public Action<string>? Restart { get; set; }
+    /// Downloaded, checked and waiting for a quiet moment.
+    public string? Ready => _config.Ready?.Version;
+    public string? Waiting { get; private set; }
+
+    /// Only a published Grim.exe updates without being asked.
+    public static bool CanAutoInstall => AppInstall.IsRelease;
 
     public event Action? Changed;
     public event Action<string, string>? Notice;
@@ -50,7 +70,14 @@ public sealed class Updater
     public bool Auto
     {
         get => _config.Auto;
-        set { _config.Auto = value; _config.Save(); Changed?.Invoke(); }
+        set
+        {
+            _config.Auto = value;
+            if (!value) DropReady();
+            _config.Save();
+            Changed?.Invoke();
+            if (value) _ = CheckAsync(quiet: true);
+        }
     }
 
     public string? Busy { get; private set; }
@@ -67,6 +94,7 @@ public sealed class Updater
     public async Task CheckAsync(bool quiet = false)
     {
         if (Busy is not null) return;
+        Release? background = null;
         Set(() => { Busy = "Checking for updates…"; Status = null; });
         try
         {
@@ -79,7 +107,9 @@ public sealed class Updater
                 Available = newer ? release : null;
                 Status = newer ? null : $"Grim {CurrentVersion} is up to date.";
             });
-            if (newer && !skipped && (quiet ? _config.Notified != release!.Version : false))
+            var auto = newer && !skipped && _config.Auto && CanAutoInstall && release!.DownloadUrl is not null && release.Sha256 is not null;
+            if (auto && _config.Ready?.Version != release!.Version) background = release;
+            if (newer && !skipped && !auto && (quiet ? _config.Notified != release!.Version : false))
             {
                 _config.Notified = release!.Version;
                 _config.Save();
@@ -93,11 +123,13 @@ public sealed class Updater
             Set(() => Status = quiet ? null : $"Couldn't check for updates: {Friendly(ex)}");
         }
         finally { Set(() => Busy = null); }
+        if (background is not null) await DownloadReadyAsync(background);
     }
 
     public void Skip()
     {
         if (Available is null) return;
+        DropReady();
         _config.Skipped = Available.Version;
         _config.Save();
         Set(() => { Status = $"Skipped {Available.Version}. Check now to see it again."; Available = null; });
@@ -134,8 +166,9 @@ public sealed class Updater
         if (!CanSelfUpdate || release.DownloadUrl is null) { OpenPage(); return; }
 
         var exe = Environment.ProcessPath!;
-        var folder = Path.Combine(AppPaths.Data, "update");
+        var folder = UpdateFolder;
         var download = Path.Combine(folder, $"Grim-{release.Version}.exe");
+        if (_config.Ready is { } ready && ready.Version == release.Version && InstallReady(restartInto)) return;
         Set(() => { Busy = $"Downloading Grim {release.Version}…"; Progress = 0; Status = null; });
         try
         {
@@ -143,13 +176,7 @@ public sealed class Updater
             await DownloadAsync(release.DownloadUrl, download, release.Size);
             Verify(download, release);
 
-            // A running exe can be renamed but not overwritten: move it aside, put the new one in its place.
-            var old = Path.Combine(Path.GetDirectoryName(exe)!, "Grim.old.exe");
-            if (File.Exists(old)) File.Delete(old);
-            File.Move(exe, old);
-            try { File.Move(download, exe); }
-            catch { File.Move(old, exe); throw; }
-
+            AppInstall.Swap(download, exe);
             Log.Info("update", $"Updated to {release.Version}; restarting");
             Set(() => Busy = "Restarting…");
             restartInto(exe);
@@ -167,6 +194,93 @@ public sealed class Updater
             Set(() => { Busy = null; Status = message; });
         }
     }
+
+    // MARK: By itself
+
+    private static string UpdateFolder => Path.Combine(AppPaths.Data, "update");
+
+    private async Task DownloadReadyAsync(Release release)
+    {
+        if (Busy is not null) return;
+        var path = Path.Combine(UpdateFolder, $"Grim-{release.Version}.ready.exe");
+        Set(() => { Busy = $"Downloading Grim {release.Version}…"; Progress = 0; });
+        try
+        {
+            DropReady();
+            Directory.CreateDirectory(UpdateFolder);
+            await DownloadAsync(release.DownloadUrl!, path + ".part", release.Size);
+            Verify(path + ".part", release);
+            File.Move(path + ".part", path, overwrite: true);
+            _config.Ready = new ReadyFile(release.Version, path, release.Sha256!);
+            _config.Save();
+            Log.Info("update", $"Grim {release.Version} is downloaded and checked");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("update", $"Background download failed: {ex.Message}");       // tried again at the next check
+            try { File.Delete(path + ".part"); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
+        }
+        finally { Set(() => Busy = null); }
+        InstallWhenQuiet();
+    }
+
+    private void InstallWhenQuiet()
+    {
+        if (!_config.Auto || !CanAutoInstall || Busy is not null || _config.Ready is null || Restart is null) return;
+        var why = WhyNotNow?.Invoke();
+        if (why != Waiting) Set(() => Waiting = why);
+        if (why is null) InstallReady(Restart);
+    }
+
+    /// Swaps in the downloaded version and restarts. False when the file is gone or was changed.
+    private bool InstallReady(Action<string> restartInto)
+    {
+        if (!TakeReady(_config, Environment.ProcessPath!)) { Changed?.Invoke(); return false; }
+        Set(() => Busy = "Restarting…");
+        restartInto(Environment.ProcessPath!);
+        return true;
+    }
+
+    /// At start: an update that was waiting takes this exe's place. True when it did.
+    public static bool ApplyDownloaded()
+    {
+        var config = Config.Load();
+        return config is { Auto: true, Ready: not null } && TakeReady(config, Environment.ProcessPath!);
+    }
+
+    private static bool TakeReady(Config config, string exe)
+    {
+        var ready = config.Ready!;
+        config.Ready = null;                                  // whatever happens, tried once: a bad file can't loop
+        try
+        {
+            if (!IsNewer(ready.Version, CurrentVersion) || !File.Exists(ready.Path)) { config.Save(); return false; }
+            using (var stream = File.OpenRead(ready.Path))
+                if (Convert.ToHexStringLower(SHA256.HashData(stream)) != ready.Sha256) throw new InvalidDataException("the file changed after it was downloaded.");
+            config.Installed = ready.Version;
+            config.Save();
+            AppInstall.Swap(ready.Path, exe);
+            Log.Info("update", $"Updated to {ready.Version} by itself");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("update", $"Couldn't put Grim {ready.Version} in place", ex);
+            config.Installed = null;
+            config.Save();
+            return false;
+        }
+    }
+
+    private void DropReady()
+    {
+        if (_config.Ready is not { } ready) return;
+        _config.Ready = null;
+        _config.Save();
+        try { File.Delete(ready.Path); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
+    }
+
+    private sealed record ReadyFile(string Version, string Path, string Sha256);
 
     private async Task DownloadAsync(string url, string path, long expected)
     {
@@ -282,6 +396,8 @@ public sealed class Updater
         public bool Auto { get; set; } = true;
         public string? Skipped { get; set; }
         public string? Notified { get; set; }
+        public ReadyFile? Ready { get; set; }
+        public string? Installed { get; set; }               // updated by itself; said once after the restart
 
         private static string FilePath => AppPaths.File("update.json");
 

@@ -55,6 +55,8 @@ jobs:
           python tests/protocol/make_vectors.py --check
       - name: Windows code
         run: dotnet run --project tests/protocol
+      - name: Countdowns (merge, repeating, alerts)
+        run: dotnet run --project tests/countdowns
 
   # The Discord bot the way Grim runs it: one-click setup, on, off, quitting; then the bot's own tests with the Python it got.
   discord:
@@ -82,3 +84,15 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Block and allow
         run: dotnet run --project tests/netblock
+
+  # Grim.exe installs itself in one place, a newer one takes over, an older one never does, and a waiting update goes in at start.
+  install:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install, take over, hand over, update
+        shell: pwsh
+        run: ./tests/install.ps1

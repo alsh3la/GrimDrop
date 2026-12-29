@@ -268,6 +268,10 @@ public sealed partial class DropSession
                         await HandleMicAsync(link, peer, message.Header);
                         break;
 
+                    case FrameKind.Countdowns:
+                        await HandleCountdownsAsync(link, peer, message.Header);
+                        break;
+
                     case FrameKind.Audio:
                         Mic.Feed(peer, message.Data.Span);
                         break;

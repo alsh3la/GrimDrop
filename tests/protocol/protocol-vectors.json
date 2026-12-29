@@ -31,7 +31,8 @@
   "status": 21,
   "search": 22,
   "mic": 23,
-  "audio": 24
+  "audio": 24,
+  "countdowns": 25
  },
  "handshakes": [
   {
@@ -249,6 +250,22 @@
     "id": "6",
     "name": "start",
     "rate": 48000
+   }
+  },
+  {
+   "kind": "countdowns",
+   "header": {
+    "id": "7",
+    "name": "pull",
+    "size": 1
+   }
+  },
+  {
+   "kind": "countdowns",
+   "header": {
+    "id": "8",
+    "name": "push",
+    "text": "{\"v\":1,\"events\":[],\"deleted\":{}}"
    }
   }
  ],

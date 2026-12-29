@@ -1,0 +1,57 @@
+# Builds three published Grim.exe versions and opens them like someone with several downloads would. For a build machine: it uses
+# the account's own %LOCALAPPDATA% and ends every Grim that's running.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$work = Join-Path ([IO.Path]::GetTempPath()) 'grim-install-test'
+$home_ = Join-Path $env:LOCALAPPDATA 'Programs\Grim'
+$exe = Join-Path $home_ 'Grim.exe'
+$data = Join-Path $env:LOCALAPPDATA 'Grim'
+
+foreach ($v in '90.0.1', '90.0.2', '90.0.3') {
+  dotnet publish "$root\Drop.csproj" -c Release -p:Platform=x64 -p:PublishProfile=Grim-Single-x64 "-p:PublishDir=$work\$v\" "-p:Version=$v" -p:GrimRelease=true -p:EnableCompressionInSingleFile=false -v q --nologo
+  if ($LASTEXITCODE) { throw "Building $v failed" }
+}
+
+function Running { @(Get-Process | Where-Object { $_.ProcessName -like 'Grim*' }) }
+function Show { Get-ChildItem "$data\logs" -ErrorAction Ignore | Get-Content; Running | Format-Table Id, Path, ProductVersion | Out-String }
+function Expect($what, $version) {
+  # settled: one Grim, from the installed place, with that version, for 5 seconds
+  $good = 0
+  foreach ($i in 1..90) {
+    Start-Sleep 1
+    $now = Running
+    if ($now.Count -eq 1 -and $now[0].Path -eq $exe -and $now[0].MainModule.FileVersionInfo.ProductVersion.StartsWith($version)) { $good++ } else { $good = 0 }
+    if ($good -ge 5) { Write-Host "ok      $what"; return }
+  }
+  Show; throw "FAILED  $what (expected $version)"
+}
+function Quit { Running | Stop-Process -Force; Start-Sleep 2 }
+
+# "Start with Windows" and a pinned icon made for a download
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if (-not (Test-Path $run)) { New-Item $run -Force | Out-Null }
+Set-ItemProperty $run Grim "`"$work\90.0.1\Grim.exe`" --tray"
+$link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'My Grim.lnk'
+$shell = New-Object -ComObject WScript.Shell
+$s = $shell.CreateShortcut($link); $s.TargetPath = "$work\90.0.1\Grim.exe"; $s.Save()
+
+Start-Process "$work\90.0.1\Grim.exe" '--tray'; Expect 'the first one installs itself' '90.0.1'
+Start-Sleep 5
+if ((Get-ItemProperty $run).Grim -ne "`"$exe`" --tray") { throw "Start with Windows still opens $((Get-ItemProperty $run).Grim)" }
+if ($shell.CreateShortcut($link).TargetPath -ne $exe) { throw 'the shortcut still opens the download' }
+Write-Host 'ok      start with Windows and the shortcut open the installed one'
+
+Start-Process "$work\90.0.2\Grim.exe" '--tray'; Expect 'a newer download takes over while the old one runs' '90.0.2'
+Start-Process "$work\90.0.1\Grim.exe" '--tray'; Expect 'an older download does not' '90.0.2'
+Quit
+Start-Process "$work\90.0.1\Grim.exe" '--tray'; Expect 'not when nothing runs either' '90.0.2'
+Quit
+
+# An update that was downloaded and waits: a changed file is refused, the right one goes in
+New-Item "$data\update" -ItemType Directory -Force | Out-Null
+$ready = "$data\update\Grim-90.0.3.ready.exe"
+Copy-Item "$work\90.0.3\Grim.exe" $ready -Force
+function Wait-Update($sha) { @{ Auto = $true; Ready = @{ Version = '90.0.3'; Path = $ready; Sha256 = $sha } } | ConvertTo-Json | Set-Content "$data\update.json" -Encoding utf8NoBOM }
+Wait-Update ('0' * 64); Start-Process $exe '--tray'; Expect 'a changed update file is refused' '90.0.2'; Quit
+Wait-Update (Get-FileHash $ready).Hash.ToLower(); Start-Process $exe '--tray'; Expect 'the waiting update goes in at start' '90.0.3'; Quit
+Show
