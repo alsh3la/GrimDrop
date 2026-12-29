@@ -74,7 +74,9 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .main { overflow-y: auto; margin-top: 36px; padding: 14px 28px 36px; min-width: 0; scrollbar-gutter: stable; }
 :root[data-theme="black"] .sidebar { border-right: 1px solid var(--line); }
 
-.nav { display: flex; flex-direction: column; gap: 1px; }
+.nav { display: flex; flex-direction: column; gap: 1px; flex: 0 1 auto; min-height: 105px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--raised-2) transparent; }
+.nav > *, .group-items > * { flex: none; }
+.nav :focus-visible { outline-offset: -2px; }
 .nav-item {
   position: relative; display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 10px;
   border: 0; border-radius: var(--r-control); background: none; color: var(--text-2);
@@ -88,7 +90,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
 .search-btn {
   display: flex; align-items: center; gap: 11px; height: 34px; margin-bottom: 8px; padding: 0 8px 0 10px;
-  border: 0; border-radius: var(--r-control); background: var(--card); color: var(--text-3); cursor: pointer; text-align: left;
+  border: 0; border-radius: var(--r-control); background: var(--card); color: var(--text-3); cursor: pointer; text-align: left; flex: none;
 }
 .search-btn:hover { background: var(--raised); color: var(--text); }
 .search-btn span { flex: 1; }
@@ -96,7 +98,7 @@ kbd { font: 500 12px/1 var(--sans); }
 .search-btn kbd, .palette-input kbd { padding: 3px 6px; border-radius: 5px; background: var(--raised); color: var(--text-3); }
 
 .side-label { margin: 18px 10px 4px; font-size: 12.5px; font-weight: 500; color: var(--text-3); }
-.devices { display: flex; flex-direction: column; gap: 1px; overflow-y: auto; min-height: 0; }
+.devices { display: flex; flex-direction: column; gap: 1px; overflow-y: auto; min-height: 0; flex-shrink: 1000; }  /* gives way before the pages do */
 .device { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px 6px 10px; border: 0; border-radius: var(--r-control); background: none; text-align: left; cursor: pointer; flex: none; }
 .device:hover { background: var(--hover); }
 .device-icon { width: 18px; display: grid; place-items: center; color: var(--text-3); flex: none; }
@@ -125,11 +127,60 @@ kbd { font: 500 12px/1 var(--sans); }
 .side-toggle { display: flex; align-items: center; gap: 11px; height: 34px; margin-bottom: 4px; padding: 0 10px; border: 0; border-radius: var(--r-control); background: none; color: var(--text-3); font-weight: 500; text-align: left; cursor: pointer; flex: none; }
 .side-toggle:hover { background: var(--hover); color: var(--text); }
 
+/* Groups (sidebar.js): the open one's pages hang off a line under its icon. */
+.group-head { display: flex; align-items: center; border-radius: var(--r-control); }
+.group-btn { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 10px; border: 0; border-radius: var(--r-control); background: none; color: var(--text-2); font-weight: 500; text-align: left; cursor: pointer; }
+.group-btn > svg { color: var(--text-3); }
+.group-btn span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.group-btn .group-chev { width: 15px; height: 15px; transition: transform .15s; }
+.nav-group.open .group-chev { transform: rotate(180deg); }
+.group-btn:hover { background: var(--hover); color: var(--text); }
+.group-btn .nav-dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+/* Closed: it stands in for the page that is open, and for a bot that is on. */
+.nav-group:is(:not(.open), :root[data-side="mini"] *):has(.nav-item.active) .group-btn { background: var(--raised); color: var(--text); font-weight: 600; }
+.nav-group:is(:not(.open), :root[data-side="mini"] *):has(.nav-item.active) .group-btn > svg:first-child { color: var(--lilac); }
+.nav-group:is(:not(.open), :root[data-side="mini"] *):has(.nav-item .nav-dot:not(.hidden)) .group-btn .nav-dot { display: block; }
+.group-items { display: none; flex-direction: column; gap: 1px; padding: 1px 0 4px 31px; }
+.nav-group.open .group-items { display: flex; }
+.group-items .nav-item { height: 32px; padding: 0 8px; gap: 9px; }
+.group-items .nav-item > svg { width: 16px; height: 16px; }
+.group-items .nav-item::before { content: ""; position: absolute; left: -12px; top: -2px; width: 9px; height: 18px; border: solid var(--line-2); border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 8px; pointer-events: none; }
+.group-items .nav-item:not(:last-child)::after { content: ""; position: absolute; left: -12px; top: 0; bottom: -2px; border-left: 1.5px solid var(--line-2); pointer-events: none; }
+.group-empty { display: none; padding: 6px 8px; border: 1px dashed var(--line-2); border-radius: var(--r-control); font-size: 12.5px; color: var(--text-3); }
+
+.side-edit-bar, .group-edit { display: none; }
+.side-editing .side-edit-bar { display: block; flex: none; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.side-editing .side-toggle { display: none; }
+.side-editing .group-empty { display: block; }
+.side-editing :is(.nav-item, .group-btn) { cursor: grab; touch-action: none; }
+.side-editing .nav-item::selection { background: none; }
+.side-editing .group-edit { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 0; border-radius: var(--r-control); background: none; color: var(--text-3); cursor: pointer; }
+.group-edit:hover { background: var(--raised-2); color: var(--text); }
+.group-edit svg { width: 15px; height: 15px; }
+.side-add { display: flex; align-items: center; gap: 11px; width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: var(--r-control); background: none; color: var(--lilac); font-weight: 600; text-align: left; cursor: pointer; }
+.side-add:hover { background: var(--hover); }
+.side-edit-hint { padding: 2px 10px 8px; font-size: 12.5px; color: var(--text-3); }
+.side-edit-row { display: flex; gap: 6px; }
+.side-edit-row .btn { flex: 1; }
+.dragging { opacity: .35; }
+.nav-dragging, .nav-dragging * { cursor: grabbing !important; }
+.nav-ghost { position: fixed !important; z-index: 30; pointer-events: none; background: var(--raised-2) !important; color: var(--text) !important; box-shadow: var(--shadow); }
+.drop-line { position: fixed; z-index: 29; height: 2px; border-radius: 1px; background: var(--lilac); pointer-events: none; }
+.group-head.drop-into { background: var(--violet-soft); box-shadow: inset 0 0 0 1.5px var(--lilac); }
+
+.group-editor { position: fixed; z-index: 20; width: 268px; padding: 14px; background: var(--raised); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: var(--shadow); }
+.ge-label { display: block; margin-bottom: 6px; font-size: 13px; color: var(--text-3); }
+.ge-name { width: 100%; height: 34px; margin-bottom: 14px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--r-control); background: var(--well); user-select: text; }
+.ge-icons { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-bottom: 14px; }
+.ge-icons button { display: grid; place-items: center; height: 34px; padding: 0; border: 0; border-radius: var(--r-control); background: none; color: var(--text-2); cursor: pointer; }
+.ge-icons button:hover { background: var(--raised-2); color: var(--text); }
+.ge-icons button.active { background: var(--violet); color: #fff; }
+
 /* Collapsed: icons only. core.js sets data-side when it is collapsed by hand or the window is narrow. */
 :root[data-side="mini"] .shell { grid-template-columns: 56px minmax(0, 1fr); }
 :root[data-side="mini"] .sidebar { padding-left: 8px; padding-right: 8px; }
-:root[data-side="mini"] :is(.nav-item span, .search-btn span, .search-btn kbd, .account-text, .account-chev, .side-label, .device-name, .device-browse, .device > .spinner, .devices-empty, .side-toggle span) { display: none; }
-:root[data-side="mini"] :is(.nav-item, .device, .search-btn, .side-toggle) { justify-content: center; gap: 0; padding: 0; min-height: 34px; }
+:root[data-side="mini"] :is(.nav-item span, .group-btn span, .group-chev, .nav-group.open .group-items, .search-btn span, .search-btn kbd, .account-text, .account-chev, .side-label, .device-name, .device-browse, .device > .spinner, .devices-empty, .side-toggle span) { display: none; }
+:root[data-side="mini"] :is(.nav-item, .group-btn, .device, .search-btn, .side-toggle) { justify-content: center; gap: 0; padding: 0; min-height: 34px; }
 :root[data-side="mini"] .nav-dot { position: absolute; top: 6px; right: 6px; }
 :root[data-side="mini"] .devices { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); scrollbar-width: none; }
 :root[data-side="mini"] .devices:empty { display: none; }

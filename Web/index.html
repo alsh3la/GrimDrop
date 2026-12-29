@@ -60,6 +60,14 @@
           <span>Settings</span>
         </button>
       </nav>
+      <div class="side-edit-bar">
+        <button class="side-add" id="side-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New group</span></button>
+        <div class="side-edit-hint">Drag pages and groups to move them.</div>
+        <div class="side-edit-row">
+          <button class="btn small" id="side-reset">Reset</button>
+          <button class="btn small primary" id="side-done">Done</button>
+        </div>
+      </div>
 
       <div class="side-label">Devices</div>
       <div id="devices" class="devices"></div>
@@ -1085,6 +1093,13 @@
             </div>
             <div class="accents" id="accents" role="group" aria-label="Accent color"></div>
           </div>
+          <label class="row switch-row">
+            <div>
+              <div class="row-title">Edit the sidebar</div>
+              <div class="row-sub">Make groups, choose their icons, and drag pages where you want them. While this is off, nothing in the sidebar can be moved.</div>
+            </div>
+            <input type="checkbox" class="switch" id="side-edit">
+          </label>
         </div>
 
         <div class="section-label">Updates</div>
@@ -1282,8 +1297,9 @@
         <div class="card list keys">
           <div class="key-row"><span>Search and run anything</span><kbd class="hotkey">Ctrl + K</kbd></div>
           <div class="key-row"><span>Spotlight (change it in Spotlight &amp; Shelf)</span><kbd class="hotkey" id="spot-hotkey-echo">Alt + Space</kbd></div>
-          <div class="key-row"><span>Go to a page (Home, Send, Clipboard…)</span><kbd class="hotkey">Ctrl + 1 … 8</kbd></div>
+          <div class="key-row"><span>Go to a page, in the sidebar’s order</span><kbd class="hotkey">Ctrl + 1 … 9</kbd></div>
           <div class="key-row"><span>Collapse or expand the sidebar</span><kbd class="hotkey">Ctrl + B</kbd></div>
+          <div class="key-row"><span>Move the selected page or group while editing the sidebar</span><kbd class="hotkey">Alt + ↑ ↓</kbd></div>
           <div class="key-row"><span>Send files</span><kbd class="hotkey">Ctrl + O</kbd></div>
           <div class="key-row"><span>Settings</span><kbd class="hotkey">Ctrl + ,</kbd></div>
           <div class="key-row"><span>Close a dialog or menu</span><kbd class="hotkey">Esc</kbd></div>
@@ -1492,6 +1508,16 @@
     </div>
   </div>
 
+  <!-- Sidebar editing (js/sidebar.js) -->
+  <div class="group-editor hidden" id="group-editor" role="dialog" aria-label="Group">
+    <label class="ge-label" for="ge-name">Name</label>
+    <input class="ge-name" id="ge-name" maxlength="24" autocomplete="off" spellcheck="false">
+    <div class="ge-label">Icon</div>
+    <div class="ge-icons" id="ge-icons" role="group" aria-label="Icon"></div>
+    <button class="btn small danger" id="ge-remove" title="Its pages stay in the sidebar">Remove group</button>
+  </div>
+  <div class="drop-line hidden" id="drop-line"></div>
+
   <div class="toast" id="toast" role="status"></div>
 
   <div class="drag-overlay hidden" id="drag-overlay">
@@ -1502,6 +1528,7 @@
   <script src="js/core.js"></script>
   <script src="js/palette.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/sidebar.js"></script>
   <script src="js/welcome.js"></script>
   <script src="js/home.js"></script>
   <script src="js/musicbot.js"></script>

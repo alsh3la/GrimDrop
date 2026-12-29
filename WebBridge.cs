@@ -450,6 +450,12 @@ public sealed class WebBridge : IDisposable
                         Schedule();
                         break;
                     }
+                    if (key == "sidebar")
+                    {
+                        _session.Sidebar = SidebarLayout.Known(value?.ToString());
+                        Schedule();
+                        break;
+                    }
                     if (key == "tempAlert")
                     {
                         _session.TempAlert = int.TryParse(value?.ToString(), out var limit) ? Math.Clamp(limit, 0, 100) : 0;
@@ -532,6 +538,7 @@ public sealed class WebBridge : IDisposable
             notifications = s.Notifications,
             theme = s.Theme,
             accent = s.Accent,
+            sidebar = s.Sidebar,
             version = Log.Version,
             onboarded = s.Onboarded,
             clips = s.ClipHistory.Select(c => new { id = c.Id, text = c.Text.Length > 2000 ? c.Text[..2000] : c.Text, from = c.From, time = c.Time.ToString("t"), pinned = c.Pinned }),

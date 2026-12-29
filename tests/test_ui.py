@@ -76,6 +76,75 @@ with sync_playwright() as p:
     page.set_viewport_size({"width": 1240, "height": 800}); page.wait_for_timeout(60)
     assert side() == 216, "a narrow window must not change the choice"
 
+    # sidebar groups: only while editing, by mouse and keyboard, and they survive a restart
+    order = lambda: page.evaluate("() => navLayout.map((e) => isGroup(e) ? [e.name, ...e.items] : e)")
+
+    def drag(what, to, part=0.5):
+        a, b = page.locator(what).bounding_box(), page.locator(to).bounding_box()
+        page.mouse.move(a["x"] + 40, a["y"] + a["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(a["x"] + 46, a["y"] + a["height"] / 2 + 8)
+        page.mouse.move(b["x"] + 40, b["y"] + b["height"] * part, steps=4)
+
+    default = order()
+    assert default == PAGES
+    drag('[data-page="git"]', '[data-page="home"]', 0.1); page.mouse.up()
+    assert order() == default, "nothing moves until editing is on"
+    page.click('[data-page="settings"]'); page.click("label:has(#side-edit)")
+    page.click("#side-add"); expect("key: sidebar", "new group")
+    page.fill("#ge-name", "Play & <b>tools</b>"); page.click('#ge-icons [data-icon="game"]')
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#group-editor")
+    drag('[data-page="boost"]', ".group-empty")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "groups-drag.png"))
+    page.mouse.up(); expect("boost", "drop in a group")
+    drag('[data-page="maint"]', '[data-page="boost"]', 0.9); page.mouse.up()
+    drag('[data-page="music"]', '[data-page="boost"]', 0.1); page.mouse.up()
+    assert order()[-2] == ["Play & <b>tools</b>", "music", "boost", "maint"], order()
+    assert page.inner_text(".group-btn span") == "Play & <b>tools</b>" and page.is_hidden("#page-boost"), "a drag is not a click"
+    drag(".group-btn", '[data-page="send"]', 0.1); page.mouse.up()
+    assert order()[1][0].startswith("Play") and order()[2] == "send", order()
+    drag('[data-page="git"]', '[data-page="home"]', 0.1); page.keyboard.press("Escape"); page.mouse.up()
+    assert order()[0] == "home", "Esc cancels a drag"
+    page.focus('[data-page="maint"]')
+    page.keyboard.press("Alt+ArrowDown"); assert order()[2] == "maint"
+    page.keyboard.press("Alt+ArrowUp"); assert order()[1][-1] == "maint"
+    page.keyboard.press("Alt+ArrowUp"); assert order()[1][1:] == ["music", "maint", "boost"], order()
+    if shots:
+        page.screenshot(path=os.path.join(shots, "groups-editing.png"))
+        page.click(".group-edit"); page.screenshot(path=os.path.join(shots, "groups-icon.png")); page.keyboard.press("Escape")
+    page.click("#side-done")
+    assert not page.is_checked("#side-edit") and page.is_hidden("#side-add") and page.is_hidden(".group-edit")
+    made = order()
+    page.keyboard.press("Control+2"); assert page.is_visible("#page-music"), "Ctrl+number follows the sidebar"
+    if shots:
+        page.screenshot(path=os.path.join(shots, "groups-open.png"))
+    page.click(".group-btn"); assert page.is_hidden('[data-page="music"]')
+    page.reload(); page.wait_for_timeout(300)
+    assert order() == made and page.is_hidden('[data-page="music"]'), "groups must be remembered"
+    # collapsed to icons: the group's pages open beside it
+    page.keyboard.press("Control+b"); page.click(".group-btn")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "groups-mini.png"))
+    page.click('#device-menu button:text-is("Maintenance")')
+    assert page.is_visible("#page-maint") and page.is_hidden("#device-menu")
+    page.keyboard.press("Control+b")
+    # what Grim has saved wins; an old state still on its way does not undo a change; bad data is repaired
+    page.evaluate("""() => { const s = JSON.stringify({ v: 1, items: ["settings", "home", "home", "gone", 5, null, { name: "", icon: "constructor", items: ["git", "git"] }] });
+        onMessage({ ...state, sidebar: s }); }""")
+    assert order() == ["send", "clipboard", "boost", "maint", "music", "discord", "countdowns", "settings", "home", ["Group", "git"]], order()
+    assert page.evaluate("() => navLayout.at(-1).icon") == "folder"
+    page.click(".group-btn"); page.evaluate("() => onMessage(state)")
+    assert page.is_hidden('[data-page="git"]'), "an old state must not reopen the group"
+    # removing a group keeps its pages, and Reset goes back to the start
+    page.keyboard.press("Control+k"); page.keyboard.type("edit the sidebar"); page.keyboard.press("Enter")
+    page.click(".group-edit"); page.click("#ge-remove")
+    assert order()[-1] == "git" and page.locator(".nav-group").count() == 0
+    page.click("#side-reset"); page.click("#ask-yes"); expect("value: }", "reset")
+    assert order() == default
+    page.click("#side-done")
+
     # music bot: player
     page.keyboard.press("Control+7")
     page.click('#mb-tabs [data-tab="player"]')

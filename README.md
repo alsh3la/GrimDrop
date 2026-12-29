@@ -184,7 +184,11 @@ iPhone/Mac: clip, info, alert). Grim on iPhone/Mac hides PC buttons the PC doesn
 - **Shortcuts** tab: the two global shortcuts (microphone, text grab) and the keys inside Grim.
 - **Ctrl+K** (or Search in the sidebar): pages, actions, devices and repositories, by typing.
 - **Ctrl+B** (or Collapse at the bottom of the sidebar) shrinks the sidebar to icons; Grim remembers it.
-- **Ctrl+1…7** pages, **Ctrl+O** send files, **Ctrl+,** settings.
+- **Edit the sidebar** (Settings › General › Appearance, right-click the sidebar, or Ctrl+K): make groups, give each a name and
+  icon, and drag pages and groups to move them (or Alt+↑/↓). Nothing moves while it is off. Open groups show their pages as a tree;
+  in the collapsed sidebar a group's pages open beside its icon. Saved as `Sidebar` in `settings.json` (`SidebarLayout.cs`,
+  `Web\js\sidebar.js`).
+- **Ctrl+1…9** pages in the sidebar's order, **Ctrl+O** send files, **Ctrl+,** settings.
 - **Settings › General › Appearance**: dark or black theme, and the accent color (violet, blue, teal, green, orange, pink,
   graphite) for Grim, Spotlight and the Shelf. Colors: `Web\accents.css`; the Shelf's are in `Accents.cs`.
 - **Setup guide** opens on first start (and from Settings › General): connect the iPhone, choose what devices may do,
