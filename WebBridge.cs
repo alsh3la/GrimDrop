@@ -14,7 +14,7 @@ namespace Drop;
 /// Connects the web UI (Web\index.html) to DropSession.
 ///   C# → JS: {type:"state", ...} on every change (coalesced), {type:"invite", id, name, code}.
 ///   JS → C#: {cmd:"...", ...}; dropped files arrive as WebView2 additional objects (CoreWebView2File).
-public sealed class WebBridge : IDisposable
+public sealed partial class WebBridge : IDisposable
 {
     public const string Host = "drop.app";
 
@@ -54,6 +54,7 @@ public sealed class WebBridge : IDisposable
         _window.Maintenance.Changed += PushMaintenance;
         _window.NetBlock.Changed += PushNetBlock;
         _window.Git.Changed += PushGit;
+        _window.Files.Changed += PushFiles;
         _window.Updater.Changed += PushUpdate;
         _window.Spotlight.Changed += PushSpotlight;
         _window.Shelf.Changed += PushSpotlight;
@@ -95,6 +96,7 @@ public sealed class WebBridge : IDisposable
         core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppContext.BaseDirectory, "Web"),
                                                CoreWebView2HostResourceAccessKind.DenyCors);
         core.WebMessageReceived += OnMessage;
+        ServeThumbs(core);
         // Never leave the app page (links open in the default browser).
         core.NavigationStarting += (_, e) =>
         {
@@ -342,6 +344,7 @@ public sealed class WebBridge : IDisposable
                     _window.Mic.Set(Str(msg, "key"), new JsonElementLike(
                         micValue is JsonValue v && v.TryGetValue<bool>(out var b) && b, micValue?.ToString() ?? ""));
                     break;
+                case { } fl when fl.StartsWith("fl", StringComparison.Ordinal): await OnFilesAsync(fl, msg); break;
                 case "gitRefresh": await _window.Git.RefreshAsync(); break;
                 case "gitFetchAll": await _window.Git.RefreshAsync(fetch: true); break;
                 case "gitPullAll": await _window.Git.PullAllAsync(); break;
@@ -924,6 +927,7 @@ public sealed class WebBridge : IDisposable
         _window.Maintenance.Changed -= PushMaintenance;
         _window.NetBlock.Changed -= PushNetBlock;
         _window.Git.Changed -= PushGit;
+        _window.Files.Changed -= PushFiles;
         _window.Updater.Changed -= PushUpdate;
         _window.Spotlight.Changed -= PushSpotlight;
         _window.Shelf.Changed -= PushSpotlight;

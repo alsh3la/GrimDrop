@@ -78,6 +78,33 @@ jobs:
           $python = Get-ChildItem "$env:LOCALAPPDATA\Grim\DiscordMusic\python\cpython-3.13.*\python.exe" | Select-Object -First 1
           & $python -X utf8 tests/discord/test_bot.py
 
+  # The list behind the Files page on Windows' own file system, then the page in the real app.
+  files:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: The list of files
+        run: dotnet run --project tests/files
+      - name: The page in Grim
+        shell: pwsh
+        run: |
+          pip install --quiet playwright
+          dotnet build Drop.csproj -c Debug -p:Platform=x64 -o app -v q --nologo
+          if ($LASTEXITCODE) { throw 'The build failed' }
+          python tests/files/app.py app\Grim.exe shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: files-page
+          path: shots
+          if-no-files-found: ignore
+
   # Maintenance › Internet access against the real Windows Firewall: a program goes offline and comes back.
   netblock:
     runs-on: windows-latest

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://thumbs.grim.invalid; script-src 'self'">
   <title>Grim</title>
   <link rel="stylesheet" href="accents.css">
   <link rel="stylesheet" href="app.css">
@@ -43,6 +43,10 @@
         <button class="nav-item" data-page="send">
           <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
           <span>Send</span>
+        </button>
+        <button class="nav-item" data-page="files">
+          <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <span>Files</span>
         </button>
         <button class="nav-item" data-page="clipboard">
           <svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4.5V3.5h6v1M9 10h6M9 14h4"/></svg>
@@ -296,6 +300,56 @@
         </div>
         </div>
 
+      </section>
+
+      <!-- Files (js/filelib.js) -->
+      <section class="page hidden" id="page-files">
+        <div id="fl-overview">
+          <header class="page-head head-row">
+            <div>
+              <h1>Files</h1>
+              <p class="fl-status"><span class="spinner hidden" id="fl-spin"></span><span id="fl-sub">Your files by kind.</span></p>
+            </div>
+            <div class="btn-row">
+              <button class="btn" id="fl-rescan">Scan again</button>
+              <button class="btn" id="fl-choose">Choose folders</button>
+            </div>
+          </header>
+          <div class="fl-tiles" id="fl-tiles"></div>
+          <div class="foot-note fl-other" id="fl-other"></div>
+          <div class="fl-drives" id="fl-drives"></div>
+          <div class="section-label hidden" id="fl-recent-head">Recent</div>
+          <div class="card list" id="fl-recent"></div>
+          <div class="card clip-empty" id="fl-none">Your files show up here as Grim finds them.</div>
+        </div>
+
+        <div id="fl-list" class="fl-list hidden">
+          <header class="page-head head-row">
+            <div class="fl-head">
+              <button class="icon-btn" id="fl-back" title="Back to the overview" aria-label="Back to the overview"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
+              <div><h1 id="fl-title"></h1><p id="fl-list-sub"></p></div>
+            </div>
+            <div class="btn-row">
+              <select class="select" id="fl-folder" aria-label="Folder"></select>
+              <input type="text" class="search" id="fl-q" placeholder="Search by name" aria-label="Search by name" autocomplete="off" spellcheck="false" dir="auto">
+            </div>
+          </header>
+          <div class="card fl-card">
+            <div class="fl-cols" id="fl-cols"><span></span><button data-sort="name">Name</button><button data-sort="date">Date</button><button data-sort="size">Size</button></div>
+            <div class="fl-scroll" id="fl-scroll" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="Files">
+              <div class="fl-rows" id="fl-rows"></div>
+              <div class="clip-empty hidden" id="fl-empty"></div>
+            </div>
+            <div class="fl-actions" id="fl-actions">
+              <span id="fl-chosen"></span>
+              <button class="btn small" data-do="flOpen" data-one>Open</button>
+              <button class="btn small" data-do="flShow" data-one>Show in folder</button>
+              <button class="btn small" data-do="flSend">Send</button>
+              <button class="btn small" data-do="flShelf">Put on Shelf</button>
+              <button class="btn small" data-do="flCopy" title="Ctrl+Shift+C">Copy path</button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- Clipboard -->
@@ -1544,6 +1598,20 @@
     </div>
   </div>
 
+  <!-- Files › Choose folders (js/filelib.js) -->
+  <div class="scrim hidden" id="fl-places">
+    <div class="dialog fl-dialog" role="dialog" aria-labelledby="fl-places-title">
+      <h2 id="fl-places-title">Folders in Files</h2>
+      <p>Grim lists names, sizes and dates, and never changes a file. Windows, program, game and developer folders are left out, also when you add a whole drive.</p>
+      <div class="card list fl-place-list" id="fl-place-list"></div>
+      <div class="dialog-actions">
+        <button class="btn" id="fl-add">Add a folder or drive…</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="fl-done">Done</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Sidebar editing (js/sidebar.js) -->
   <div class="group-editor hidden" id="group-editor" role="dialog" aria-label="Group">
     <label class="ge-label" for="ge-name">Name</label>
@@ -1570,6 +1638,7 @@
   <script src="js/musicbot.js"></script>
   <script src="js/discordmusic.js"></script>
   <script src="js/files.js"></script>
+  <script src="js/filelib.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/boost.js"></script>
   <script src="js/input.js"></script>

@@ -137,6 +137,21 @@ for that point and put back. Buttons open System Restore and System Protection.
 **Automatic cleaning**: weekly / every 2 weeks / monthly, for the ticked safe items, while Drop runs and not while a game
 is detected by Game Boost. **Windows tools**: Disk Cleanup, Storage Sense, Optimize drives, Windows Update, Startup apps.
 
+## Files
+Sidebar › **Files** lists your files by kind: pictures, videos, audio, documents, screenshots, archives, installers and what came from
+your devices, with counts and sizes, how full the drives are, and the newest files. A tile opens its list: search, sort, one folder only,
+then Open, Show in folder, Send, Put on Shelf or Copy path. Nothing on this page changes a file.
+- **Choose folders**: Desktop, Downloads, Documents, Pictures, Videos, Music and the received-files folder to begin with; add any folder or
+  drive. Left out everywhere: hidden and system files, links, Windows, Program Files, AppData, game libraries, developer folders
+  (`node_modules`, `.git`, a project's `bin` and `obj`), unfinished downloads and shortcuts.
+- **The index** (`FileIndex.cs`, `%LOCALAPPDATA%\Grim\files.db`, SQLite): names, places, sizes and dates only, never contents, so files that
+  are only in OneDrive aren't downloaded. A low-priority thread scans at every start, follows changes while Grim runs, and waits while a game
+  runs. It can be deleted: the next start makes it again. Kinds and what is left out: `FileKinds.cs`.
+- **files-history.db** can't be made again: which device a file came from (also after it's moved or renamed) and each drive's free space, once a day.
+- **files.json**: the chosen folders. It goes in the setup backup; the two databases stay on the PC.
+- The page (`Web\js\filelib.js`) names files by their id in the index. Small pictures come from `https://thumbs.grim.invalid/<id>`, an
+  address that can't exist, which `WebBridge.Files.cs` answers itself.
+
 ## Browsing this PC from Grim
 Settings › **Files** › *Let paired devices browse files* (off by default). Grim on iPhone can then open Desktop, Downloads,
 Documents, Pictures, Videos, Music and the received-files folder (plus every drive with *Include every drive*) and
@@ -273,6 +288,8 @@ node --test tests/worker.test.mjs      # the music bot on Cloudflare
 python -m unittest discover tests      # the music bot on the PC
 dotnet run --project tests/botfiles    # fetching the music bot's files from GitHub
 dotnet run --project tests/backup      # backing up and restoring the setup
+dotnet run --project tests/files       # the list of files behind the Files page
+python tests/files/app.py Grim.exe     # the Files page in the real app (Windows, a build machine: it adds files to the user's folders)
 dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)
 dotnet run --project tests/netblock    # blocking a program's internet (Windows, as administrator)
 python tests/test_ui.py                # clicks through every page (pip install playwright)

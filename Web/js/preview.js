@@ -87,6 +87,35 @@ if (!wv) {
   onMessage({ type: "discordmusic", token: true, on: true, phase: "on", detail: null, failed: false, awake: false, helper: true, memory: 71 * 2 ** 20,
     log: ["INFO bot: ready", "INFO bot.music: ready in 1.4 s: Desert Lights"],
     state: { name: "Grim-Music#0001", servers: 1, helper: true, playing: [{ server: "RS Lounge", title: "Desert Lights", paused: false, queue: 4 }] } });
+  {
+    // A made-up PC with 1,240 pictures; answers flList like Grim does.
+    const at = (h) => Date.now() - h * 3600e3, home = "C:\\Users\\rs\\";
+    const file = (id, name, folder, size, h, kind, more = {}) => ({ id, name, folder: home + folder, size, date: at(h), kind, shot: false, cloud: false, device: null, ...more });
+    const files = [
+      file(1, "IMG_4821.HEIC", "Downloads\\Grim", 3.1e6, 1, "picture", { device: "RS iPhone" }), file(2, "Clip 2026-12-28.mp4", "Videos\\Captures", 214e6, 20, "video"),
+      file(3, "Invoice December.pdf", "Downloads", 182e3, 26, "document"), file(4, "backup.zip", "Desktop", 1.4e9, 50, "archive"),
+      file(5, "Desert Lights.flac", "Music\\Albums", 31e6, 70, "audio"), file(6, "setup-x64.exe", "Downloads", 88e6, 90, "app"),
+      file(7, "Screenshot 2026-12-20 <b>.png", "Pictures\\Screenshots", 1.2e6, 200, "picture", { shot: true }), file(8, "تقرير السنة.docx", "Documents\\Work", 640e3, 300, "document", { cloud: true }),
+      file(9, "save.dat", "Documents", 4e3, 400, "other"),
+      ...Array.from({ length: 1237 }, (_, i) => file(100 + i, `Photo ${String(i + 1).padStart(4, "0")}.jpg`, "Pictures\\Trips", 2e6 + (i * 7919) % 5e6, 500 + i * 5, "picture")),
+    ];
+    const inView = (v) => files.filter((f) => v === "all" || (v === "shots" ? f.shot : v === "received" ? f.device : f.kind === v));
+    const total = (l) => ({ count: l.length, bytes: l.reduce((a, f) => a + f.size, 0) });
+    onMessage({ type: "files", revision: 1, scanning: false, paused: false, thumbs: false, recent: files.slice(0, 8),
+      totals: ["other", "picture", "video", "audio", "document", "archive", "app", "shots", "received"].map((view) => ({ view, ...total(inView(view)) })),
+      places: [["desktop", "Desktop", "Desktop"], ["downloads", "Downloads", "Downloads"], ["documents", "Documents", "Documents"], ["pictures", "Pictures", "Pictures"], ["videos", "Videos", "Videos"], ["music", "Music", "Music"], ["received", "Received files", "Downloads\\Grim"]]
+        .map(([id, name, path]) => ({ id, name, path: home + path, on: true, here: true })).concat({ id: null, name: "E:\\", path: "E:\\", on: true, here: false }),
+      drives: [{ name: "C:", label: "Windows", free: 212e9, total: 1e12 }, { name: "D:", label: "Games", free: 90e9, total: 2e12 }] });
+    const real = send;
+    send = (cmd, x = {}) => {
+      real(cmd, x);
+      if (cmd !== "flList") return;
+      const words = x.text.toLowerCase().split(" ").filter(Boolean), key = { name: "name", size: "size" }[x.sort] || "date";
+      const l = inView(x.view).filter((f) => words.every((w) => f.name.toLowerCase().includes(w)) && f.folder.startsWith(x.folder))
+        .sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0) * (x.desc ? -1 : 1));
+      setTimeout(() => onMessage({ type: "fileList", token: x.token, revision: 1, offset: x.offset, ...total(l), rows: l.slice(x.offset, x.offset + 100) }), 10);
+    };
+  }
   onMessage({ type: "awake", on: true, mode: "app", text: "Awake while vmware-vmx is running", screen: false });
   onMessage({ type: "displays", status: null, inputs: [{ code: 15, name: "DisplayPort 1" }, { code: 17, name: "HDMI 1" }],
     presets: {}, list: [{ id: "\\\\.\\DISPLAY1#0", name: "AOC Q27G2 · Display 1", brightness: 45, contrast: 50, input: 15, primary: true }] });

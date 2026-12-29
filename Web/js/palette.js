@@ -11,11 +11,13 @@ let paletteSel = 0;
 function commands() {
   const c = [];
   const add = (group, title, run, hint = "") => c.push({ group, title, run, hint });
-  [["home", "Home"], ["send", "Send"], ["clipboard", "Clipboard"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music Bot"], ["discord", "Discord Bot"], ["countdowns", "Countdowns"], ["settings", "Settings"]]
+  [["home", "Home"], ["send", "Send"], ["files", "Files"], ["clipboard", "Clipboard"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music Bot"], ["discord", "Discord Bot"], ["countdowns", "Countdowns"], ["settings", "Settings"]]
     .forEach(([id, name]) => { const n = navOrder().indexOf(id) + 1; add("Pages", name, () => goTo(id), id === "settings" ? "Ctrl ," : n < 10 ? `Ctrl ${n}` : ""); });
   [["general", "General"], ["devices", "Devices & access"], ["mic", "Microphone"], ["shortcuts", "Shortcuts"]]
     .forEach(([id, name]) => add("Pages", `Settings › ${name}`, () => { goTo("settings"); openTab(id); }));
 
+  Object.entries(FL_VIEWS).forEach(([id, [name]]) => add("Files", `Files › ${name}`, () => { goTo("files"); flOpenView(id); }));
+  add("Files", "Choose the folders in Files", () => { goTo("files"); flPlaces(true); });
   add("Actions", "Send files…", () => send("pickFiles"), "Ctrl O");
   add("Actions", "Send a folder…", () => send("pickFolder"));
   add("Actions", "Open received files", () => send("openFolder"));
@@ -76,7 +78,7 @@ function renderPalette() {
   paletteItems = words.length
     ? all.filter((c) => words.every((w) => c.title.toLowerCase().includes(w) || c.group.toLowerCase().includes(w)))
          .sort((a, b) => Number(!a.title.toLowerCase().startsWith(words[0])) - Number(!b.title.toLowerCase().startsWith(words[0])))
-    : all.filter((c) => c.group !== "Repositories");
+    : all.filter((c) => c.group !== "Repositories" && c.group !== "Files");
   paletteSel = Math.min(paletteSel, Math.max(0, paletteItems.length - 1));
   let group = null;
   $("palette-list").innerHTML = paletteItems.length

@@ -42,6 +42,8 @@ function onMessage(msg) {
   else if (msg.type === "countdowns") renderCountdowns(msg);
   else if (msg.type === "remoteFiles") renderRemoteFiles(msg);
   else if (msg.type === "remoteFetch") remoteFetched(msg);
+  else if (msg.type === "files") renderFiles(msg);
+  else if (msg.type === "fileList") renderFileList(msg);
   else if (msg.type === "git") renderGit(msg);
   else if (msg.type === "gitFiles") { if (gitOpenFiles.has(msg.path)) { gitOpenFiles.set(msg.path, msg.files || []); if (git) renderGit(git); } }
   else if (msg.type === "mic") renderMic(msg);

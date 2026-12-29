@@ -30,9 +30,8 @@ public static class PcFiles
             if (roots.Any(r => string.Equals(r.Path, path, StringComparison.OrdinalIgnoreCase))) return;
             roots.Add(new FsEntry { Name = name, IsFolder = true, Path = path });
         }
-        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Add("Desktop", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
-        Add("Downloads", System.IO.Path.Combine(profile, "Downloads"));
+        Add("Downloads", AppPaths.UserDownloads);
         Add("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
         Add("Pictures", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
         Add("Videos", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos));

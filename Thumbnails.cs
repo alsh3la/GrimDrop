@@ -9,6 +9,12 @@ public static class Thumbnails
 {
     public static async Task<string?> ForFileAsync(string path, uint size = 48, bool preview = true)
     {
+        return await BytesAsync(path, size, preview) is var (bytes, type) ? $"data:{type};base64,{Convert.ToBase64String(bytes)}" : null;
+    }
+
+    /// The picture itself and its type ("image/png"), or null.
+    public static async Task<(byte[] Bytes, string Type)?> BytesAsync(string path, uint size, bool preview = true)
+    {
         try
         {
             var file = await StorageFile.GetFileFromPathAsync(path);
@@ -19,7 +25,7 @@ public static class Thumbnails
             using var memory = new MemoryStream();
             await stream.CopyToAsync(memory);
             var type = string.IsNullOrEmpty(thumb.ContentType) ? "image/png" : thumb.ContentType;
-            return $"data:{type};base64,{Convert.ToBase64String(memory.ToArray())}";
+            return (memory.ToArray(), type);
         }
         catch { return null; }
     }

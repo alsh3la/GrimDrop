@@ -12,7 +12,7 @@ import threading
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "clipboard", "boost", "maint", "git", "music", "discord", "countdowns", "settings"]
+PAGES = ["home", "send", "files", "clipboard", "boost", "maint", "git", "music", "discord", "countdowns", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -80,6 +80,7 @@ with sync_playwright() as p:
     order = lambda: page.evaluate("() => navLayout.map((e) => isGroup(e) ? [e.name, ...e.items] : e)")
 
     def drag(what, to, part=0.5):
+        page.locator(to).scroll_into_view_if_needed()        # the sidebar scrolls when it is full
         a, b = page.locator(what).bounding_box(), page.locator(to).bounding_box()
         page.mouse.move(a["x"] + 40, a["y"] + a["height"] / 2)
         page.mouse.down()
@@ -133,7 +134,7 @@ with sync_playwright() as p:
     # what Grim has saved wins; an old state still on its way does not undo a change; bad data is repaired
     page.evaluate("""() => { const s = JSON.stringify({ v: 1, items: ["settings", "home", "home", "gone", 5, null, { name: "", icon: "constructor", items: ["git", "git"] }] });
         onMessage({ ...state, sidebar: s }); }""")
-    assert order() == ["send", "clipboard", "boost", "maint", "music", "discord", "countdowns", "settings", "home", ["Group", "git"]], order()
+    assert order() == ["send", "files", "clipboard", "boost", "maint", "music", "discord", "countdowns", "settings", "home", ["Group", "git"]], order()
     assert page.evaluate("() => navLayout.at(-1).icon") == "folder"
     page.click(".group-btn"); page.evaluate("() => onMessage(state)")
     assert page.is_hidden('[data-page="git"]'), "an old state must not reopen the group"
@@ -145,8 +146,52 @@ with sync_playwright() as p:
     assert order() == default
     page.click("#side-done")
 
+    # files: counted only while the page is open, a tile opens its list, and a long list keeps few rows in the page
+    page.keyboard.press("Control+3"); expect("flWatch {on: true}", "watch the files")
+    assert page.locator("#fl-tiles .fl-tile").count() == 8 and "1,246 files in 7 folders" in page.inner_text("#fl-sub")
+    page.click('#fl-recent [data-id="3"] .row-title'); expect("flOpen {ids: Array(1)}", "open a recent file")
+    page.click('#fl-recent [data-id="3"] [data-show]'); expect("flShow", "show a recent file")
+    page.click('[data-view="picture"]'); page.wait_for_timeout(120)
+    assert page.is_hidden("#fl-overview") and page.inner_text("#fl-list-sub").startswith("1,239 files") and page.is_disabled('[data-do="flSend"]')
+    names = lambda: page.evaluate("() => [...document.querySelectorAll('.fl-row')].sort((a, b) => a.dataset.i - b.dataset.i).map((r) => r.querySelector('.row-title')?.textContent)")
+    chosen = lambda: page.evaluate("() => [...flList.chosen]")
+    assert names()[:3] == ["IMG_4821.HEIC", "Screenshot 2026-12-20 <b>.png", "Photo 0001.jpg"] and len(names()) < 40, names()
+    page.click(".fl-row >> nth=2"); page.click(".fl-row >> nth=4", modifiers=["Shift"]); page.click(".fl-row >> nth=0", modifiers=["Control"])
+    assert sorted(chosen()) == [1, 100, 101, 102] and page.is_disabled('[data-do="flOpen"]')
+    page.click('[data-do="flSend"]'); expect("flSend {ids: Array(4)}", "send several")
+    page.click('[data-do="flShelf"]'); expect("flShelf", "shelf")
+    page.keyboard.press("End"); page.wait_for_timeout(200)
+    assert names()[-1] == "Photo 1237.jpg" and chosen() == [1336], chosen()
+    page.keyboard.press("ArrowUp"); assert chosen() == [1335], chosen()
+    page.keyboard.press("Enter"); expect("flOpen", "open with Enter")
+    page.keyboard.press("Control+Shift+C"); expect("flCopy", "copy the path")
+    page.dblclick(".fl-row >> nth=8"); expect("flOpen", "open with a double click")
+    page.click('[data-sort="name"]'); page.wait_for_timeout(80)
+    assert names()[0] == "IMG_4821.HEIC" and names()[1] == "Photo 0001.jpg" and page.evaluate("() => $('fl-scroll').scrollTop") == 0
+    page.click('[data-sort="name"]'); page.wait_for_timeout(80); assert names()[0].startswith("Screenshot")
+    page.fill("#fl-q", "photo 12"); page.wait_for_timeout(300)
+    assert names()[0] == "Photo 1237.jpg" and "70 files" in page.inner_text("#fl-list-sub"), page.inner_text("#fl-list-sub")
+    page.fill("#fl-q", "nothing like it"); page.wait_for_timeout(300); assert page.inner_text("#fl-empty") == "Nothing matches."
+    page.keyboard.press("Escape"); page.wait_for_timeout(300); assert len(names()) > 5
+    page.select_option("#fl-folder", label="Received files"); page.wait_for_timeout(80); assert names() == ["IMG_4821.HEIC"]
+    # new files arrive while a list is open: it is asked for again and keeps its place; an answer to an older question is ignored
+    page.evaluate("() => onMessage({ ...fl, revision: 2 })"); expect("flList", "refresh")
+    page.evaluate("() => onMessage({ type: 'fileList', token: flList.token - 1, revision: 3, offset: 0, count: 0, bytes: 0, rows: [] })")
+    page.wait_for_timeout(60); assert names() == ["IMG_4821.HEIC"]
+    page.focus("#fl-scroll"); page.keyboard.press("Escape"); assert page.is_visible("#fl-overview")
+    page.click("#fl-choose"); page.click('[data-place="music"]'); expect("flPlace {id: music, on: false}", "turn a folder off")
+    page.click("#fl-place-list [data-remove]"); expect("flRemove", "remove a folder")
+    page.click("#fl-add"); expect("flAdd", "add a folder")
+    page.keyboard.press("Escape"); assert page.is_hidden("#fl-places")
+    page.keyboard.press("Control+k"); page.keyboard.type("files › audio"); page.keyboard.press("Enter"); page.wait_for_timeout(80)
+    assert page.inner_text("#fl-title") == "Audio" and names() == ["Desert Lights.flac"]
+    page.click('[data-page="files"]'); assert page.is_visible("#fl-overview"), "the sidebar leads back to the overview"
+    page.evaluate("() => onMessage({ ...fl, scanning: true, places: [], recent: [], totals: [] })")
+    assert page.is_visible("#fl-spin") and page.is_disabled("#fl-rescan") and "as Grim finds them" in page.inner_text("#fl-none")
+    page.keyboard.press("Control+1"); expect("flWatch {on: false}", "stop counting")
+
     # music bot: player
-    page.keyboard.press("Control+7")
+    page.keyboard.press("Control+8")
     page.click('#mb-tabs [data-tab="player"]')
     page.click("#mb-pp"); expect("text: pause", "pause")
     page.click('[data-mb="stop"]')
@@ -205,7 +250,7 @@ with sync_playwright() as p:
     page.click("#sb-mic"); expect("micToggle", "mic")
 
     # Discord bot
-    page.keyboard.press("Control+8")
+    page.keyboard.press("Control+9")
     assert page.inner_text("#dm-title") == "Desert Lights" and not page.is_visible("#dm-setup")
     assert "Connected" in page.inner_text("#dm-helper-sub")
     page.click("#dm-helper-off"); page.click("#ask-yes"); expect('dmHelper {link: }', "unlink")
@@ -227,7 +272,7 @@ with sync_playwright() as p:
         page.screenshot(path=os.path.join(shots, "discord-setup.png"))
 
     # countdowns
-    page.keyboard.press("Control+9"); page.click('#cd-filter [data-filter="upcoming"]')
+    page.click('[data-page="countdowns"]'); page.click('#cd-filter [data-filter="upcoming"]')
     assert page.inner_text("#cd-hero-title") == "Flight to Istanbul" and page.locator("#cd-list .cd-row").count() == 4
     assert page.inner_text("#cd-d") in ("11", "12") and "RS iPhone" in page.inner_text("#cd-sync-title")
     page.click('#cd-filter [data-filter="past"]')
