@@ -672,7 +672,11 @@
           <div class="row">
             <div>
               <div class="row-title">Not set up yet</div>
-              <div class="row-sub" id="mb-setup-text">In the Drop folder run MusicBot\setup.bat, then MusicBot\cloud\deploy.bat.</div>
+              <div class="row-sub" id="mb-setup-text">Fetch the bot's files from GitHub, then run setup.bat and cloud\deploy.bat in their folder.</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn small hidden" id="mb-setup-folder">Open folder</button>
+              <button class="btn small primary" data-mbfetch>Fetch files</button>
             </div>
           </div>
         </div>
@@ -880,6 +884,10 @@
             <div class="row">
               <div><div class="row-title">MusicBot folder</div><div class="row-sub mono" id="mb-folder">–</div></div>
               <button class="btn small" id="mb-open-folder">Open</button>
+            </div>
+            <div class="row">
+              <div><div class="row-title">Fetch from GitHub</div><div class="row-sub">Gets the newest bot files. Your settings stay, and replaced files are kept in “previous”.</div></div>
+              <button class="btn small" id="mb-fetch" data-mbfetch>Fetch files</button>
             </div>
           </div>
 

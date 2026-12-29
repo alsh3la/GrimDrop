@@ -253,6 +253,7 @@ yt-dlp) into `%LOCALAPPDATA%\Grim\DiscordMusic`; nothing is installed on the PC.
 ```
 node --test tests/worker.test.mjs      # the music bot on Cloudflare
 python -m unittest discover tests      # the music bot on the PC
+dotnet run --project tests/botfiles    # fetching the music bot's files from GitHub
 dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)
 dotnet run --project tests/netblock    # blocking a program's internet (Windows, as administrator)
 python tests/test_ui.py                # clicks through every page (pip install playwright)

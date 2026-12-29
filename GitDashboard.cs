@@ -237,6 +237,25 @@ public sealed class GitDashboard
         Set(() => repo.Busy = null);
     }
 
+    /// Pulls one folder's repository for another page (Music Bot › Fetch), only when it's on that branch. null when it worked.
+    public async Task<string?> PullFolderAsync(string path, string branch)
+    {
+        if (!await EnsureGitAsync()) return "Git isn't installed. Install Git for Windows (git-scm.com), then try again.";
+        var repo = Find(path) ?? new GitRepo { Path = path };
+        if (repo.Busy is not null) return "Grim is already working on that repository.";
+        Set(() => repo.Busy = "Pulling…");
+        try
+        {
+            await StatusAsync(repo);
+            if (repo.Error is { } error) return error;
+            if (repo.Branch != branch) return $"{repo.Name} is on {repo.Branch}. Switch it to {branch} first.";
+            var problem = await PullOneAsync(repo);
+            await StatusAsync(repo);
+            return problem;
+        }
+        finally { Set(() => repo.Busy = null); }
+    }
+
     /// Pushes the current branch to its upstream. Never forces: if the remote moved on, it says to pull first.
     public async Task PushAsync(string path)
     {

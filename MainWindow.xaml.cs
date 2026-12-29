@@ -122,7 +122,7 @@ public sealed partial class MainWindow : Window
         Updater.Notice += (title, text) => Notify(title, text, ShowWindow);
         Updater.WhyNotNow = WhyNotRestart;
         Updater.Restart = RestartInto;
-        MusicBot = new MusicBotLink(DispatcherQueue);
+        MusicBot = new MusicBotLink(DispatcherQueue) { PullClone = Git.PullFolderAsync };
         // A friend's request shows even with the window in front: clicking it starts the bot.
         MusicBot.Notice += (title, text, onClick) => _tray.Notify(title, text, onClick);
         // The music bot stops when Windows sleeps, so the PC stays awake while it's on (the screen may still turn off).
@@ -276,6 +276,7 @@ public sealed partial class MainWindow : Window
         if (Session.Mic.ActivePeer is not null) return "the iPhone is this PC's microphone";
         if (Speaker.ConnectedId is not null) return "iPhone audio plays here";
         if (MusicBot.Running || MusicBot.Busy) return "the music bot is on";
+        if (MusicBot.Fetching) return "the music bot's files are being fetched";
         if (DiscordMusic.Playing) return "music plays in Discord";
         if (Awake.IsOn) return "Grim keeps the PC awake";
         if (Maintenance.Busy is not null || Git.Busy is not null) return "Grim is working";
