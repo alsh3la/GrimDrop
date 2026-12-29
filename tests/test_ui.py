@@ -581,7 +581,7 @@ with sync_playwright() as p:
     page.click('[data-page="internet"]'); expect("inShow {days: 1}", "today")
     assert page.locator(".in-row").count() == 5 and page.locator("#in-list [data-block]").count() == 3 and page.locator("#in-list .in-dot").count() == 2
     page.click('[aria-label="Block Google Chrome"]'); page.click("#ask-yes"); expect("chrome.exe", "block")
-    page.evaluate("() => onMessage({ ...nb, busy: null, items: [{ path: 'C:\\\\PROGRAM FILES\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe', name: 'chrome', programs: 1, folder: false, grim: true }, { path: 'D:\\\\Tools', name: 'Tools', programs: 3, folder: true, grim: true }] })")
+    page.evaluate("() => { window.nbWas = nb; onMessage({ ...nb, busy: null, items: [{ path: 'C:\\\\PROGRAM FILES\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe', name: 'chrome', programs: 1, folder: false, grim: true }, { path: 'D:\\\\Tools', name: 'Tools', programs: 3, folder: true, grim: true }] }); }")
     assert page.locator("#in-list .app-tag.still").count() == 2 and page.locator("#in-list [data-allow]").count() == 1
     page.click('[aria-label="Allow Google Chrome"]'); expect("nbAllow", "allow")
     page.click('[data-span="30"]'); expect("inShow {days: 30}", "30 days"); assert page.locator(".in-row").count() == 0 and page.is_visible("#in-busy")
@@ -594,6 +594,7 @@ with sync_playwright() as p:
     page.evaluate("() => onMessage({ ...net, live: null, liveProblem: 'Cancelled.', liveApps: [] })")
     page.click("#in-start"); expect("inLive {on: true}", "start"); assert "Cancelled." in page.inner_text("#in-start-card")
     page.click('[data-page="home"]'); page.wait_for_timeout(80); assert any("inWatch {on: false}" in s for s in sent[-4:]), "not measured behind another page"
+    page.evaluate("() => onMessage(nbWas)")
 
     # search, menus, pairing
     page.keyboard.press("Control+k"); page.keyboard.type("maint"); page.keyboard.press("Enter")
