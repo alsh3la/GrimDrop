@@ -54,6 +54,9 @@ function onMessage(msg) {
   else if (msg.type === "musicbot") renderMusicBot(msg);
   else if (msg.type === "discordmusic") renderDiscordMusic(msg);
   else if (msg.type === "mbReply") { if (msg.text) mbToast(msg.text); }
+  else if (msg.type === "account") renderAccountSync(msg);
+  else if (msg.type === "accountIn") accountIn(msg);
+  else if (msg.type === "accountBusy") requestRefused(msg.text);
   else if (msg.type === "backupPicked") confirmRestore(msg);
   else if (msg.type === "restored") pageRestored(msg.page || {});
   else if (msg.type === "go") goTo(msg.page);

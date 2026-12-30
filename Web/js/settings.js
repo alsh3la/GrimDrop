@@ -174,33 +174,14 @@ function renderAccount(s) {
   $("account-name").textContent = profile.name || s.device;
   const connected = (s.devices || []).filter((d) => d.connected).length;
   $("account-dot").className = connected ? "avatar-dot ok" : "avatar-dot";
-  $("account-sub").textContent = s.device;
+  $("account-sub").textContent = account?.signedIn && account.offer ? "Setup waiting" : s.device;
   $("account").title = `${s.device} · ` + (connected ? `${connected} device${connected > 1 ? "s" : ""} connected` : "No device connected");
   const initials = (profile.name || s.device || "?").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-  $("avatar").innerHTML = profile.picture ? `<img alt="" src="${esc(profile.picture)}">` : `<span>${esc(initials)}</span>`;
+  $("avatar").innerHTML = $("acc-avatar").innerHTML = profile.picture ? `<img alt="" src="${esc(profile.picture)}">` : `<span>${esc(initials)}</span>`;
+  $("acc-who").textContent = profile.name || s.device;
+  $("acc-pc").textContent = s.device;
+  $("acc-windows").classList.toggle("hidden", !profile.custom);
 }
-
-$("account").addEventListener("click", (e) => {
-  e.stopPropagation();
-  const r = $("account").getBoundingClientRect();
-  menu.innerHTML = `<div class="menu-title">${esc(profile.name || "")}${state ? " · " + esc(state.device) : ""}</div>
-    <button data-act="profilePick">Choose picture…</button>
-    ${profile.custom ? '<button data-act="profileReset">Use Windows picture</button>' : ""}
-    <hr>
-    <button data-act="go-home">Home</button>
-    <button data-act="go-settings">Settings</button>`;
-  menu.querySelectorAll("button").forEach((x) =>
-    (x.onclick = () => {
-      const act = x.dataset.act;
-      if (act.startsWith("go-")) goTo(act.slice(3)); else send(act);
-      hideMenu();
-    })
-  );
-  menu.classList.remove("hidden");
-  menu.style.left = r.left + "px";
-  menu.style.top = r.top - menu.offsetHeight - 6 + "px";      // the account sits at the bottom: open upwards
-  menu.style.minWidth = r.width + "px";
-});
 
 // MARK: Displays and keep awake
 

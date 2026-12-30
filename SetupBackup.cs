@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -13,7 +15,8 @@ public static partial class SetupBackup
     public const string Extension = ".grimbackup";
     private const string Format = "grim-setup";
     private const int FormatVersion = 1;
-    private const long MaxBytes = 100_000_000, MaxPicture = 50_000_000;
+    public const long MaxBytes = 100_000_000;
+    private const long MaxPicture = 50_000_000;
     /// Pictures of your own for games, all together. With the profile picture and base64 this still fits in MaxBytes.
     private const long MaxArtwork = 20_000_000;
     private const string PendingFile = "restore-pending.json", PageFile = "restore-page.json";
@@ -102,16 +105,126 @@ public static partial class SetupBackup
     [GeneratedRegex(@"^[0-9a-f]{16}/(cover|banner|background|logo)-p-[0-9a-f]{16}\.(jpg|png|webp)\z")]
     private static partial Regex ArtworkFile();
 
+    /// What the page remembers only because of where someone last was. It goes along, but isn't a change worth syncing.
+    private static readonly string[] Passing = ["fl-last", "fl-second", "fl-tree"];
+
+    /// The same for two backups with the same setup, whichever PC, user folder or moment they're from.
+    public static string Fingerprint(JsonObject backup)
+    {
+        var home = Text(backup, "home");
+        var page = (JsonObject?)backup["page"]?.DeepClone() ?? [];
+        foreach (var key in Passing) page.Remove(key);
+        var same = new JsonObject
+        {
+            ["files"] = Move(backup["files"], home, "~"),
+            ["page"] = Move(page, home, "~"),
+            ["picture"] = backup["picture"]?.DeepClone(),
+            ["artwork"] = backup["artwork"]?.DeepClone(),
+            ["startWithWindows"] = backup["startWithWindows"]?.DeepClone(),
+        };
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Sorted(same)!.ToJsonString())));
+    }
+
+    /// What a person calls each part of the setup, to say what changed. What isn't here is one of the "Settings".
+    private static readonly Dictionary<string, string> PartNames = new()
+    {
+        ["settings.json/Theme"] = "Look", ["settings.json/Accent"] = "Look", ["page/theme"] = "Look", ["page/accent"] = "Look",
+        ["settings.json/Sidebar"] = "Sidebar", ["page/navLayout"] = "Sidebar", ["page/sidebar"] = "Sidebar",
+        ["shortcuts.json"] = "Text shortcuts", ["apps.json"] = "App categories", ["countdowns.json"] = "Countdowns",
+        ["games.json"] = "Games", ["page/gamesLook"] = "Games", ["artwork.json"] = "Game artwork", ["artwork"] = "Game artwork", ["gameboost-settings.json"] = "Game Boost",
+        ["files.json"] = "Files", ["git.json"] = "Git", ["maintenance.json"] = "Maintenance", ["spotlight.json"] = "Spotlight", ["shelf.json"] = "Shelf",
+        ["displays.json"] = "Displays", ["mic.json"] = "Microphone", ["textgrab.json"] = "Copy text from the screen", ["phone-speaker.json"] = "iPhone audio",
+        ["musicbot-settings.json"] = "Music Bot", ["DiscordMusic/settings.json"] = "Discord Bot", ["picture"] = "Account picture",
+    };
+
+    public const string CountdownPart = "Countdowns";
+
+    /// Everything in a backup, one by one, with the part it belongs to. Its place is a file, a setting in settings.json, something the page remembers, or the rest.
+    private static IEnumerable<(string Part, string Item, JsonNode? Value)> Items(JsonObject backup)
+    {
+        foreach (var (file, content) in backup["files"] as JsonObject ?? [])
+            if (file == "settings.json")
+                foreach (var (key, value) in content as JsonObject ?? []) yield return (PartNames.GetValueOrDefault($"{file}/{key}", "Settings"), $"{file}/{key}", value);
+            else yield return (PartNames.GetValueOrDefault(file, "Settings"), file, content);
+        foreach (var (key, value) in backup["page"] as JsonObject ?? [])
+            if (!Passing.Contains(key)) yield return (PartNames.GetValueOrDefault($"page/{key}", key.StartsWith("fl-") ? "Files" : "Settings"), $"page/{key}", value);
+        foreach (var item in new[] { "picture", "artwork", "startWithWindows" })
+            if (backup[item] is { } value) yield return (PartNames.GetValueOrDefault(item, "Settings"), item, value);
+    }
+
+    /// The object an item is in, and its name there.
+    private static (JsonObject In, string Key) Place(JsonObject backup, string item)
+    {
+        JsonObject Inside(JsonObject of, string name) => of[name] as JsonObject ?? (JsonObject)(of[name] = new JsonObject())!;
+        if (item is "picture" or "artwork" or "startWithWindows") return (backup, item);
+        if (item.StartsWith("page/")) return (Inside(backup, "page"), item[5..]);
+        if (item.StartsWith("settings.json/")) return (Inside(Inside(backup, "files"), "settings.json"), item[14..]);
+        return (Inside(backup, "files"), item);
+    }
+
+    /// A short fingerprint for each part: two setups differ in the parts where these do.
+    public static Dictionary<string, string> Parts(JsonObject backup)
+    {
+        var home = Text(backup, "home");
+        return Items(backup).GroupBy(i => i.Part).ToDictionary(part => part.Key, part =>
+        {
+            var all = new JsonObject(part.Select(i => KeyValuePair.Create(i.Item, Move(i.Value, home, "~"))));
+            return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Sorted(all)!.ToJsonString())))[..12];
+        });
+    }
+
+    /// This PC's setup with some parts from another one. With `both`, countdowns are put together one by one instead: the last edit wins, and deletions count.
+    public static JsonObject Combine(JsonObject mine, JsonObject other, IReadOnlyCollection<string> parts, bool both)
+    {
+        var next = (JsonObject)mine.DeepClone();
+        foreach (var (part, item, _) in Items(mine))
+            if (parts.Contains(part) && !(both && part == CountdownPart)) { var (from, key) = Place(next, item); from.Remove(key); }
+        foreach (var (part, item, value) in Items(other))
+            if (parts.Contains(part) && !(both && part == CountdownPart)) { var (to, key) = Place(next, item); to[key] = Move(value, Text(other, "home"), Text(mine, "home") ?? ""); }
+        if (both)
+        {
+            var (a, b) = (mine["files"]?["countdowns.json"] as JsonObject, other["files"]?["countdowns.json"] as JsonObject);
+            var merged = CountdownMerge.Merge(CountdownMerge.List.Parse(a?.ToJsonString()), CountdownMerge.List.Parse(b?.ToJsonString()));
+            var list = merged.ToJson(merged.Events.OrderBy(CountdownMerge.Id, StringComparer.Ordinal));        // the same on whichever PC
+            list["alerts"] = (a is null ? null : Flag(a, "alerts")) ?? (b is null ? null : Flag(b, "alerts")) ?? true;
+            ((JsonObject)next["files"]!)["countdowns.json"] = list;
+        }
+        return next;
+    }
+
+    /// Only these parts of a combined setup, to put in place as they are. The rest of this PC's settings isn't touched.
+    public static JsonObject Only(JsonObject combined, IReadOnlyCollection<string> parts)
+    {
+        var some = new JsonObject { ["exact"] = true, ["files"] = new JsonObject(), ["page"] = new JsonObject() };
+        foreach (var key in new[] { "format", "version", "grim", "made", "pc", "home" }) some[key] = combined[key]?.DeepClone();
+        foreach (var (part, item, value) in Items(combined))
+            if (parts.Contains(part)) { var (to, key) = Place(some, item); to[key] = value?.DeepClone(); }
+        if (parts.Contains(PartNames["picture"]) && some["picture"] is null) some["picture"] = null;      // it was taken away there
+        return some;
+    }
+
+    private static JsonNode? Sorted(JsonNode? node) => node switch
+    {
+        JsonObject o => new JsonObject(o.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Sorted(p.Value)))),
+        JsonArray a => new JsonArray([.. a.Select(Sorted)]),
+        _ => node?.DeepClone(),
+    };
+
     // MARK: Restoring
 
     /// Reads and checks a backup. The message of what it throws is for the page.
     public static JsonObject Read(string path)
     {
         if (new FileInfo(path).Length > MaxBytes) throw new InvalidDataException("This file is too big to be a Grim backup.");
+        return Parse(File.ReadAllText(path));
+    }
+
+    public static JsonObject Parse(string text)
+    {
         JsonObject? root = null;
         try
         {
-            root = JsonNode.Parse(File.ReadAllText(path), documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject;
+            root = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject;
         }
         catch (JsonException ex) { Log.Quiet(ex); }
         if (root is null || Text(root, "format") != Format || root["files"] is not JsonObject)
@@ -163,7 +276,8 @@ public static partial class SetupBackup
             if (saved[name] is not JsonObject content) continue;
             var path = Path.Combine(data, name);
             var mine = ReadObject(path);
-            var next = name == "countdowns.json" ? Countdowns(content, mine) : (JsonObject)Move(content, from, home)!;
+            // A backup never takes countdowns away. A combined setup (Combine) already has them right.
+            var next = name == "countdowns.json" && Flag(backup, "exact") != true ? Countdowns(content, mine) : (JsonObject)Move(content, from, home)!;
             foreach (var key in local) next.Remove(key);
             foreach (var (key, value) in mine ?? [])           // this PC's own, and settings newer than the backup
                 if (!next.ContainsKey(key)) next[key] = value?.DeepClone();
@@ -187,8 +301,12 @@ public static partial class SetupBackup
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllBytes(path, bytes);
         }
-        if (picture is null) return;
         var avatar = Path.Combine(data, "Avatar");
+        if (picture is null)
+        {
+            if (backup.ContainsKey("picture") && backup["picture"] is null && Directory.Exists(avatar)) Directory.Delete(avatar, recursive: true);
+            return;
+        }
         Directory.CreateDirectory(avatar);
         foreach (var old in Directory.EnumerateFiles(avatar)) File.Delete(old);
         File.WriteAllBytes(Path.Combine(avatar, "avatar" + type), picture);

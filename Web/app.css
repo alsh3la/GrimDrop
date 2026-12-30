@@ -607,6 +607,41 @@ button.art-item { cursor: pointer; }
 .ts-body { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
 .ts-dialog { width: min(520px, calc(100vw - 40px)); max-height: calc(100vh - 40px); overflow-y: auto; }
 .ts-dialog input { width: 100%; }
+.acc-view { max-height: calc(100vh - 40px); overflow-y: auto; }
+.acc-view .btn-row { margin: 14px 0 18px; }
+.acc-top { display: flex; align-items: center; gap: 14px; }
+.acc-top h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-avatar { flex: none; width: 56px; height: 56px; font-size: 21px; }
+.acc-flow { display: flex; align-items: center; gap: 10px; margin: 18px 0; }
+.acc-node { flex: 0 1 130px; min-width: 0; text-align: center; }
+.acc-node svg { width: 30px; height: 30px; color: var(--violet-2); }
+.acc-node b, .acc-node span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-node b { font-weight: 600; }
+.acc-node span { min-height: 1.4em; font-size: 12px; color: var(--text-3); }
+.acc-wire { flex: 1; height: 2px; min-width: 24px; margin-bottom: 34px; background: repeating-linear-gradient(90deg, var(--line-2) 0 6px, transparent 6px 12px); }
+.acc-wire.left, .acc-wire.right, .acc-wire.go { background-image: repeating-linear-gradient(90deg, var(--violet-2) 0 6px, transparent 6px 12px); }
+.acc-wire.go { animation: acc-move .5s linear infinite; }
+.acc-wire.go.left { animation-direction: reverse; }
+@keyframes acc-move { to { background-position: 12px 0; } }
+@media (prefers-reduced-motion: reduce) { .acc-wire.go { animation: none; } }
+.acc-all { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.acc-all .row-sub { margin: 0 auto 0 0; }
+.acc-change { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
+.acc-change:first-child { border-top: 0; }
+.acc-change .row-sub { margin: 0; }
+.acc-change .seg { grid-row: span 2; display: grid; grid-template-columns: 1fr 1fr; margin: 0; }
+.acc-change .seg-btn { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-change .seg-btn.active { background: var(--violet); color: #fff; }
+.acc-change.open .row-sub { color: var(--warn, #fbbf24); }
+.acc-kept { grid-row: span 2; font-weight: 600; color: var(--ok); }
+.acc-sum { margin: 14px 0 0; font-weight: 500; }
+.acc-steps { margin: 14px 0 0; padding: 0; list-style: none; color: var(--text-3); }
+.acc-steps li { padding: 3px 0; }
+.acc-steps li::before { content: "○"; display: inline-block; width: 22px; }
+.acc-steps li.now { color: var(--text); font-weight: 600; }
+.acc-steps li.now::before { content: "●"; color: var(--violet-2); }
+.acc-steps li.done::before { content: "✓"; color: var(--ok); }
+.acc-code { font-size: 17px; letter-spacing: .04em; user-select: text; overflow-wrap: anywhere; }
 .ts-label { display: block; margin: 16px 0 6px; color: var(--text-2); font-weight: 500; }
 .ts-text { display: block; width: 100%; height: auto; margin-bottom: 10px; padding: 9px 11px; font: inherit; line-height: 1.45; resize: vertical; }
 #ts-problem { margin-top: 12px; }
