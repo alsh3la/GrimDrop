@@ -1,6 +1,6 @@
 # The account service - put it on Cloudflare (Worker, D1 and R2). Run with deploy.bat. Needs a Cloudflare account (free).
 # Google sign-in is optional: Enter skips it. To add or change it later: deploy.bat -Google
-# Game details from IGDB and GameBrain are optional too. To add or change their keys: deploy.bat -Games
+# Game details from IGDB and GameBrain, and prices from GG.deals, are optional too. To add or change their keys: deploy.bat -Games
 # Running it again updates the service and keeps the account. A lost setup code: deploy.bat -NewCode
 param([switch]$NewCode, [switch]$Google, [switch]$Games)
 $ErrorActionPreference = 'Continue'   # native tools write to stderr; PowerShell 5.1 would stop on that
@@ -85,7 +85,7 @@ if ($Google -or $secrets -notmatch 'GOOGLE_SECRET') {
     } else { Ok 'skipped' }
 } else { Ok 'kept from before (deploy.bat -Google changes it)' }
 
-Step 'Game details (IGDB and GameBrain)'
+Step 'Game details (IGDB, GameBrain and GG.deals)'
 if ($Games) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     Write-Host '  IGDB uses the client ID and secret of a Twitch app (client type "Confidential"):'
@@ -111,7 +111,16 @@ if ($Games) {
         } catch { Warn "GameBrain didn't accept it, so it wasn't saved: $($_.Exception.Message)" }
         if ($works) { if (Save-Secret 'GAMEBRAIN_KEY' $key) { Ok 'GameBrain works' } else { Warn 'GameBrain could not be saved. Run deploy.bat -Games again.' } }
     } else { Ok 'GameBrain skipped' }
-} elseif ($secrets -match 'TWITCH_SECRET|GAMEBRAIN_KEY') { Ok 'kept from before (deploy.bat -Games changes it)' }
+    Write-Host '  GG.deals (where to buy) has a free key in the settings of your account there:'
+    Write-Host '    https://gg.deals/api/' -ForegroundColor Cyan
+    $key = Hidden '  GG.deals API key (hidden, Enter to skip)'
+    if ($key) {
+        $works = $false
+        try { $works = [bool](Invoke-RestMethod -Uri "https://api.gg.deals/v1/prices/by-steam-app-id/?ids=620&key=$([Uri]::EscapeDataString($key))").success } catch { }
+        if (-not $works) { Warn "GG.deals didn't accept it, so it wasn't saved." }
+        elseif (Save-Secret 'GGDEALS_KEY' $key) { Ok 'GG.deals works' } else { Warn 'GG.deals could not be saved. Run deploy.bat -Games again.' }
+    } else { Ok 'GG.deals skipped' }
+} elseif ($secrets -match 'TWITCH_SECRET|GAMEBRAIN_KEY|GGDEALS_KEY') { Ok 'kept from before (deploy.bat -Games changes it)' }
 else { Ok 'off (deploy.bat -Games adds the keys)' }
 
 Write-Host "`nDone." -ForegroundColor Cyan

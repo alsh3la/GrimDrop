@@ -314,6 +314,17 @@ service.Trouble = null;
 await details.UpdateAsync([prey], force: true);
 Check("two games with one name: neither", details.Get(prey) is { Info: null });
 
+// Where to buy
+await details.OpenAsync(portal);
+Check("prices by the number on Steam", details.Price(portal) is { Stores: "9.99", StoresLow: "0.99", Keyshops: null, Currency: "USD", Url: "https://gg.deals/game/portal-2/" }, details.Price(portal));
+var pricesAsked = service.Asked.Count;
+await details.OpenAsync(portal);
+Check("prices aren't asked for twice", service.Asked.Count == pricesAsked);
+await details.OpenAsync(witcher);
+Check("a price from another address isn't shown", service.Asked.Contains("ggdeals?steam=292030") && details.Price(witcher) is null);
+await details.OpenAsync(fan);
+Check("by name, only for the same name", service.Asked.Contains("ggdeals?slug=fan-game") && details.Price(fan) is null);
+
 // Correcting
 IReadOnlyList<(GameChoice Choice, string? File)> choices = [];
 await details.FindAsync("Prey", (items, _, n) => (choices, note) = (items, n));
@@ -467,6 +478,9 @@ sealed class Service
         {
             "igdb?steam=620" or "igdb?id=72" or "igdb?name=Portal" => portal,
             "igdb?name=Prey" => Prey(1, 1493942400, "Arkane") + "," + Prey(2, 1152576000, "Human Head"),
+            "ggdeals?steam=620" => """{"title":"Portal 2","url":"https://gg.deals/game/portal-2/","prices":{"currentRetail":"9.99","currentKeyshops":null,"historicalRetail":"0.99","historicalKeyshops":"x","currency":"USD"}}""",
+            "ggdeals?steam=292030" => """{"title":"The Witcher 3: Wild Hunt","url":"https://evil.example/","prices":{"currentRetail":"9.99","currency":"USD"}}""",
+            "ggdeals?slug=fan-game" => """{"title":"Fan Game 2","url":"https://gg.deals/game/fan-game-2/","prices":{"currentRetail":"9.99","currency":"USD"}}""",
             "gamebrain?name=Fan Game" => """{"id":5,"name":"Fan Game"}""",
             "gamebrain?id=5" => """{"id":5,"name":"Fan Game","release_date":"2020-02-01","rating":{"mean":0.8,"count":3},"link":"https://gamebrain.co/game/fan"}""",
             _ => "",

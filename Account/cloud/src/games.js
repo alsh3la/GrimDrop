@@ -1,7 +1,8 @@
-// Game details for Grim (GameInfoSources.cs): asks IGDB and GameBrain with RS's own keys, which stay here, and keeps the answers in D1.
-// Only a signed-in device gets here. Both are used on their free, non-commercial plans.
+// Game details for Grim (GameInfoSources.cs): asks IGDB, GameBrain and GG.deals (prices) with RS's own keys, which stay here, and keeps the answers in D1.
+// Only a signed-in device gets here. All are used on their free, non-commercial plans.
 const DAY = 86_400_000;
 const KEEP = 30 * DAY, KEEP_NOTHING = 7 * DAY;                  // an answer, and "no such game"
+const KEEP_PRICE = 3 * 3_600_000;
 const BRAIN_A_DAY = 40;                                        // GameBrain's free plan: 50 tokens a day, and a call can cost more than one
 
 export const GAMES_TABLE = "games (ask TEXT PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL)";
@@ -37,6 +38,13 @@ export async function games(env, sql, path, params) {
       });
       return answer({ games: found });
     }
+    if (path === "ggdeals") {
+      if (!env.GGDEALS_KEY) throw new Trouble(503, "no-key");
+      const slug = params.get("slug");
+      if (!steam && !/^[a-z0-9-]{1,100}$/.test(slug ?? "")) throw new Trouble(400, "bad-request");
+      const by = steam ? ["by-steam-app-id", "ids", steam] : ["by-slug", "slugs", slug];
+      return answer({ games: await kept(sql, `ggdeals ${by[1]} ${by[2]}`, () => prices(env, ...by), KEEP_PRICE) });
+    }
     throw new Trouble(404, "not-found");
   } catch (e) {
     if (!(e instanceof Trouble)) console.warn("games", e.message);
@@ -47,9 +55,9 @@ export async function games(env, sql, path, params) {
 const isSteam = (game, id) => (game.external_games || []).some((e) => e.uid === id && (e.external_game_source ?? e.category) === 1);
 
 /** The saved answer, or a new one. */
-async function kept(sql, ask, get) {
+async function kept(sql, ask, get, keep = null) {
   const old = await sql("SELECT body, at FROM games WHERE ask = ?", ask).first(), now = Date.now();
-  if (old && now - old.at < (old.body === "[]" ? KEEP_NOTHING : KEEP)) return JSON.parse(old.body);
+  if (old && now - old.at < (keep ?? (old.body === "[]" ? KEEP_NOTHING : KEEP))) return JSON.parse(old.body);
   const found = await get();
   await sql("DELETE FROM games WHERE at < ?", now - KEEP).run();
   await sql("INSERT OR REPLACE INTO games (ask, body, at) VALUES (?, ?, ?)", ask, JSON.stringify(found), now).run();
@@ -83,6 +91,16 @@ async function twitch(env, sql, renew) {
   const { access_token: token, expires_in: seconds } = await response.json();
   await sql("INSERT OR REPLACE INTO games (ask, body, at) VALUES ('twitch', ?, ?)", JSON.stringify({ token, until: Date.now() + seconds * 1000 - DAY }), Date.now()).run();
   return token;
+}
+
+/** US prices, as GG.deals has no region for Bahrain. */
+async function prices(env, by, name, value) {
+  const response = await fetch(`${env.GGDEALS_API ?? "https://api.gg.deals/v1"}/prices/${by}/?${new URLSearchParams({ [name]: value, key: env.GGDEALS_KEY, region: "us" })}`, { headers: { Accept: "application/json" } });
+  if ([400, 401, 403].includes(response.status)) throw new Trouble(503, "bad-key");
+  if (response.status === 429) throw new Trouble(429, "limit");
+  if (!response.ok) throw new Error(`GG.deals answered ${response.status}`);
+  const found = (await response.json())?.data?.[value];
+  return found ? [found] : [];
 }
 
 async function brain(env, sql, path) {

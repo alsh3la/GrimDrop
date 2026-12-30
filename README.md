@@ -148,6 +148,8 @@ A game's page also shows what it is: description, release date, studios, genres,
   the account service: `deploy.bat -Games` (`Account/README.md`). Each part comes from the first source that has it; scores are shown side by side.
 - **Which game:** Steam games by their number, others by name, and only when exactly one game has that name. **Wrong game?** finds the right one, for the
   details and the artwork. Corrections are in `gamedetails.json` and go in the setup backup and sync.
+- **Where to buy:** the lowest price now and ever at official stores and at key shops, from [GG.deals](https://gg.deals), in US dollars. Asked for only when a
+  page is opened, and kept for 3 hours. Its free plan wants every buying link to go to GG.deals, so there are no links to the stores' own offers.
 - **Kept on this PC:** details in `%LOCALAPPDATA%\Grim\GameDetails`, small screenshots in `Artwork\details`. Once the Games page was opened, missing and
   old ones are looked up in the background, one game every few seconds: after 30 days, or 7 for games that aren't out or weren't found.
   Nothing is fetched while a game runs, or when **Artwork settings › Find artwork and details online** is off.

@@ -603,6 +603,12 @@ with sync_playwright() as p:
     text = page.inner_text("#game-info")
     for part in ("<b>made up</b>", "18 April 2011", "Overwhelmingly Positive", "Broadband connection", "Details from Steam IGDB", "Portal 2 (2011)"):
         assert part in text, part
+    assert page.locator(".gi-buy").count() == 0, "no prices, no card"
+    info("info: sampleGameInfo, price: samplePrice")
+    buy = page.inner_text(".gi-buy"); assert "$9.99" in buy and "Lowest ever $0.99" in buy and "Key shops" in buy and "Prices from GG.deals" in buy, buy
+    page.click(".gi-buy .btn"); expect("giLink {key: steam:620, url: https://gg.deals/game/portal-2/}", "open GG.deals")
+    info("info: sampleGameInfo, price: { ...samplePrice, stores: '0.00', keyshops: null }"); assert "Free" in page.inner_text(".gi-buy") and "Key shops" not in page.inner_text(".gi-buy")
+    info("info: sampleGameInfo, price: samplePrice")
     page.click('#game-info [data-act="about"]'); assert page.inner_text('#game-info [data-act="about"]') == "Show less" and page.locator(".gi-about.short").count() == 0
     page.click('#game-info [data-act="about"]')
     for width in (1600, 980, 600):

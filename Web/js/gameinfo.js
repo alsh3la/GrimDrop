@@ -28,6 +28,15 @@ function gameInfoCame(m) {
 
 const infoLink = (l) => `<button class="link" data-url="${esc(l.url)}">${esc(l.name)}</button>`;
 
+function drawPrice(p) {
+  if (!p) return "";
+  const money = (n) => (+n === 0 ? "Free" : new Intl.NumberFormat("en-US", { style: "currency", currency: p.currency }).format(+n));
+  const row = (name, now, low) => (now === null ? "" : `<div><span>${name}${low === null ? "" : `<small>Lowest ever ${money(low)}</small>`}</span><b>${money(now)}</b></div>`);
+  return `<div class="card gi-buy"><h2>Where to buy</h2>${row("Official stores", p.stores, p.storesLow)}${row("Key shops", p.keyshops, p.keyshopsLow)}
+    <button class="btn" data-url="${esc(p.url)}">See the deals on GG.deals</button>
+    <small>Prices from ${infoLink({ name: "GG.deals", url: p.url })}, in the US. Check them before you buy.</small></div>`;
+}
+
 function drawGameInfo() {
   const m = gameInfo, i = m.info;
   const fact = (name, html) => (html ? `<div><dt>${name}</dt><dd>${html}</dd></div>` : "");
@@ -58,6 +67,7 @@ function drawGameInfo() {
           ${i.minimum.length || i.recommended.length ? `<h2>PC requirements</h2><div class="card gi-pc">${needs("Minimum", i.minimum)}${needs("Recommended", i.recommended)}</div>` : ""}
         </div>
         <div class="gi-side">
+          ${drawPrice(m.price)}
           ${i.scores.length ? `<div class="card gi-scores">${i.scores.map((s) => `<div><b>${esc(s.value)}</b><span>${s.url ? infoLink({ name: s.from, url: s.url }) : `<span class="gi-from">${esc(s.from)}</span>`}<small>${esc(s.about || "")}</small></span></div>`).join("")}</div>` : ""}
           <dl class="card gi-facts">
             ${fact(i.coming ? "Coming" : "Released", esc(i.released || ""))}

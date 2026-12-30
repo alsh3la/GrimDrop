@@ -240,7 +240,7 @@ public sealed partial class ArtworkSources(HttpClient http, Func<string?> gridKe
         return null;
     }
 
-    private static string Plain(string name)
+    public static string Plain(string name)
     {
         var text = new StringBuilder();
         foreach (var c in name.Replace("&", " and ").Normalize(NormalizationForm.FormD))

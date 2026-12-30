@@ -2,6 +2,7 @@
 "use strict";
 
 let sampleGameInfo = null;
+const samplePrice = { url: "https://gg.deals/game/portal-2/", currency: "USD", stores: "9.99", storesLow: "0.99", keyshops: "4.5", keyshopsLow: null };
 if (!wv) {
   onMessage({ type: "speaker", supported: true, busy: false, connected: "bt1", auto: true, last: "bt1", status: "Playing RS iPhone's audio on this PC.",
     devices: [{ id: "bt1", name: "RS iPhone" }] });

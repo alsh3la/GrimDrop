@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 
 const { games, GAMES_TABLE } = await import("data:text/javascript," + encodeURIComponent(readFileSync(new URL("../Account/cloud/src/games.js", import.meta.url), "utf8")));
-const KEYS = { TWITCH_ID: "id", TWITCH_SECRET: "secret", GAMEBRAIN_KEY: "brain-key" };
+const KEYS = { TWITCH_ID: "id", TWITCH_SECRET: "secret", GAMEBRAIN_KEY: "brain-key", GGDEALS_KEY: "gg-key" };
 const PORTAL = { id: 72, name: "Portal 2", external_games: [{ uid: "620", external_game_source: 1 }] };
 
 function service(env = KEYS, reply = {}) {
@@ -73,6 +73,22 @@ test("trouble isn't kept, answers are renewed after a month", async () => {
   s.db.exec(`UPDATE games SET at = at - ${31 * 864e5} WHERE ask LIKE 'igdb%'`);
   await s.ask("igdb?id=72");
   assert.equal(s.asked.length, before + 1);
+});
+
+test("prices, kept for three hours", async () => {
+  const price = { title: "Portal 2", url: "https://gg.deals/game/portal-2/", prices: { currentRetail: "9.99", currency: "USD" } };
+  const s = service(KEYS, { "api.gg.deals": () => Response.json({ success: true, data: { 620: price, fortnite: null } }) });
+  assert.deepEqual(await s.ask("ggdeals?steam=620"), [200, { games: [price] }]);
+  assert.match(s.asked[0].url, /by-steam-app-id\/\?ids=620&key=gg-key/);
+  assert.deepEqual(await s.ask("ggdeals?slug=fortnite"), [200, { games: [] }]);
+  await s.ask("ggdeals?steam=620");
+  assert.equal(s.asked.length, 2);
+  s.db.exec(`UPDATE games SET at = at - ${4 * 36e5}`);
+  await s.ask("ggdeals?steam=620");
+  assert.equal(s.asked.length, 3);
+  for (const bad of ["ggdeals", "ggdeals?slug=a/b", "ggdeals?slug=A"]) assert.equal((await s.ask(bad))[0], 400, bad);
+  assert.deepEqual(await service({}).ask("ggdeals?steam=620"), [503, { error: "no-key" }]);
+  assert.deepEqual(await service(KEYS, { "api.gg.deals": () => new Response("", { status: 429 }) }).ask("ggdeals?steam=620"), [429, { error: "limit" }]);
 });
 
 test("GameBrain: the day's questions are limited, saved answers still come", async () => {

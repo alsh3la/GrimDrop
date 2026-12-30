@@ -12,6 +12,9 @@ public sealed record GameIds(string? Steam = null, string? Igdb = null, string? 
 /// A game someone can choose under "Wrong game?".
 public sealed record GameChoice(GameIds Ids, string Name, string? Year, string? Studio, string? Cover, string From);
 
+/// What GG.deals knows about buying a game. Amounts are like "9.99", null when nobody sells it. Its rules: link only to GG.deals, and name it.
+public sealed record GamePrice(string Url, string Currency, string? Stores, string? StoresLow, string? Keyshops, string? KeyshopsLow);
+
 /// Why RS's account service gave no details. Ready = false: it isn't there or has no keys, so asking again soon is pointless.
 public sealed class GameServiceException(bool ready, string message) : Exception(message) { public bool Ready => ready; }
 
@@ -57,6 +60,22 @@ public sealed class GameInfoSources(ArtworkSources web)
         if (id is null) return null;
         var games = await AskAsync("gamebrain?id=" + id, ct);
         return games.Count > 0 ? (id, GameInfoReader.GameBrain(games[0])) : null;
+    }
+
+    /// By its number on Steam; without one by name, and only when GG.deals calls it the same.
+    public async Task<GamePrice?> PriceAsync(string? steam, string name, CancellationToken ct = default)
+    {
+        var slug = ArtworkSources.Plain(name).Replace(' ', '-');
+        if (steam is null && (slug.Length is 0 or > 100 || !slug.All(c => c == '-' || char.IsAsciiLetterOrDigit(c)))) return null;
+        var games = await AskAsync(steam is not null ? "ggdeals?steam=" + steam : "ggdeals?slug=" + slug, ct);
+        if (games.Count == 0 || (steam is null && ArtworkSources.Match(name, [("1", GameInfoReader.Text(games[0], "title") ?? "")]) is null)) return null;
+        var prices = GameInfoReader.Get(games[0], "prices");
+        if (GameInfoReader.Web(GameInfoReader.Text(games[0], "url")) is not { } url || new Uri(url) is not { Scheme: "https", Host: "gg.deals" or "www.gg.deals" }
+            || GameInfoReader.Text(prices, "currency") is not { Length: 3 } currency) return null;
+        string? Amount(string key) => decimal.TryParse(GameInfoReader.Text(prices, key), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var amount)
+            ? amount.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+        var price = new GamePrice(url, currency, Amount("currentRetail"), Amount("historicalRetail"), Amount("currentKeyshops"), Amount("historicalKeyshops"));
+        return price is { Stores: null, Keyshops: null } ? null : price;
     }
 
     private static JsonElement? Same(string name, List<JsonElement> games)

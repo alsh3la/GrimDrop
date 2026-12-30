@@ -24,6 +24,8 @@ public sealed class GameDetails
         public string Asked { get; set; } = "";
         /// null: no source knows it, or more than one game has this name.
         public GameInfo? Info { get; set; }
+        /// Its number on Steam, also for a game from another launcher.
+        public string? Steam { get; set; }
         public DateTimeOffset At { get; set; }
         /// Whether IGDB could be asked. If not, it's worth looking again once it can.
         public bool Full { get; set; }
@@ -129,6 +131,31 @@ public sealed class GameDetails
     public async Task OpenAsync(LibraryGame game)
     {
         if (Due(game, false) && _mayRun() && _online()) await LookAsync(game);
+        await LookForPriceAsync(game);
+    }
+
+    // MARK: Where to buy
+
+    private static readonly TimeSpan PriceAge = TimeSpan.FromHours(3);
+    private readonly Dictionary<string, (string Asked, GamePrice? Price, DateTimeOffset At)> _prices = [];
+
+    /// Only a recent one: an old price is a wrong price, so they aren't saved.
+    public GamePrice? Price(LibraryGame game) =>
+        !Skipped(game) && _prices.TryGetValue(game.Key, out var known) && known.Asked == Asked(game) && DateTimeOffset.Now - known.At < PriceAge ? known.Price : null;
+
+    /// Only for a page someone opens.
+    private async Task LookForPriceAsync(LibraryGame game)
+    {
+        if (Get(game) is not { Info: { } info } entry || !_mayRun() || !_online() || !_sources.HasService()) return;
+        if (entry.Steam is null && IsFixed(game.Key)) return;                                  // another game has its name, perhaps at GG.deals too
+        var asked = Asked(game);
+        if (_prices.TryGetValue(game.Key, out var known) && known.Asked == asked && DateTimeOffset.Now - known.At < PriceAge) return;
+        try
+        {
+            _prices[game.Key] = (asked, await _sources.PriceAsync(entry.Steam, info.Name), DateTimeOffset.Now);
+            Changed?.Invoke(game.Key);
+        }
+        catch (GameServiceException ex) { Log.Info("games", $"No prices: {ex.Message}"); }
     }
 
     /// Asks the sources about one game. False when they couldn't be reached.
@@ -196,7 +223,7 @@ public sealed class GameDetails
         if (fix?.Brain is not null || (fix is null && fromSteam is null && fromIgdb is null && mayAskBrain))
             try { fromBrain = (await _sources.GameBrainAsync(new(Brain: fix?.Brain), name))?.Info; }
             catch (GameServiceException ex) { full = false; Log.Info("games", $"No details from GameBrain: {ex.Message}"); }
-        return new() { Asked = asked, Info = GameInfo.Merge(fromSteam, fromIgdb, fromBrain), At = DateTimeOffset.Now, Full = full };
+        return new() { Asked = asked, Steam = steam, Info = GameInfo.Merge(fromSteam, fromIgdb, fromBrain), At = DateTimeOffset.Now, Full = full };
     }
 
     // MARK: By hand

@@ -50,7 +50,7 @@ public sealed partial class WebBridge
                 // Only an address that is part of these details.
                 var url = Str(msg, "url");
                 if (details.Get(game)?.Info is { } info && GameInfoReader.Web(url) is not null
-                    && info.Links.Concat(info.Sources).Select(l => l.Url).Concat(info.Scores.Select(s => s.Url)).Contains(url))
+                    && info.Links.Concat(info.Sources).Select(l => l.Url).Concat(info.Scores.Select(s => s.Url)).Append(details.Price(game)?.Url).Contains(url))
                     Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
                 break;
         }
@@ -70,6 +70,7 @@ public sealed partial class WebBridge
             busy = details.Busy(key), problem = details.Problem(key), @fixed = details.IsFixed(key), skipped = details.Skipped(game),
             online = _window.Games.Art.Online, playing = _boost.ActiveGame is not null, looked = entry is not null, account = _window.Games.DetailSources.HasService(),
             at = entry?.At.ToUnixTimeMilliseconds(),
+            price = details.Price(game) is { } p ? new { url = p.Url, currency = p.Currency, stores = p.Stores, storesLow = p.StoresLow, keyshops = p.Keyshops, keyshopsLow = p.KeyshopsLow } : null,
             info = info is null ? null : new
             {
                 name = info.Name, summary = info.Summary, about = info.About, released = info.Released, coming = info.Coming,
