@@ -1,6 +1,7 @@
 // Sample data, only when the page is opened in a normal browser (tests and design work).
 "use strict";
 
+let sampleGameInfo = null;
 if (!wv) {
   onMessage({ type: "speaker", supported: true, busy: false, connected: "bt1", auto: true, last: "bt1", status: "Playing RS iPhone's audio on this PC.",
     devices: [{ id: "bt1", name: "RS iPhone" }] });
@@ -82,6 +83,18 @@ if (!wv) {
     { key: "added:c:\\cod.exe", source: "added", name: "Call of Duty", boost: "c:\\cod.exe" },
     { key: "steam:1", source: "steam", name: "Some <b>Tool</b>", hidden: true },
   ].map((g) => ({ start: { steam: "Steam", epic: "Epic", added: "cod.exe" }[g.source] || null, exePicked: false, art: {}, icon: null, boost: null, played: null, playing: false, hidden: false, ...g })) });
+  sampleGameInfo = {
+    name: "Portal 2", summary: "A puzzle game about walking through walls. This text is a sample <b>made up</b> for the preview.", coming: false, released: "18 April 2011",
+    about: Array.from({ length: 6 }, (_, n) => `Paragraph ${n + 1}. A sample description that is long enough to need more than one line on the page, so the button that shows all of it appears.\n\u2022 A point in a list\n\u2022 Another point`).join("\n\n"),
+    developers: ["Valve"], publishers: ["Valve"], genres: ["Action", "Adventure"],
+    scores: [{ from: "Steam players", value: "98%", about: "Overwhelmingly Positive, 400,000 reviews", url: "https://store.steampowered.com/app/620/" }, { from: "Metacritic", value: "95", about: "out of 100", url: null },
+      { from: "IGDB players", value: "91", about: "out of 100, 3,000 ratings", url: "https://www.igdb.com/games/portal-2" }],
+    shots: ["#a8622c", "#33506e", "#4a3f8c", "#3c6b4f", "#7a3b4a"].map((c, index) => ({ index, url: drawn(1600, 900, c) })),
+    minimum: [{ name: "OS", value: "Windows 7" }, { name: "Processor", value: "3.0 GHz P4" }, { name: "Memory", value: "2 GB RAM" }, { name: "", value: "Broadband connection" }],
+    recommended: [{ name: "OS", value: "Windows 10" }, { name: "Memory", value: "4 GB RAM" }],
+    links: [{ name: "Official site", url: "https://example.com/" }, { name: "Steam", url: "https://store.steampowered.com/app/620/" }, { name: "Wikipedia", url: "https://en.wikipedia.org/wiki/Portal_2" }],
+    sources: [{ name: "Steam", url: "https://store.steampowered.com/app/620/" }, { name: "IGDB", url: "https://www.igdb.com/games/portal-2" }],
+  };
   for (let i = 0; i < 60; i++)
     onMessage({ type: "stats", stats: { cpu: 18 + 14 * Math.sin(i / 6) + (i % 7), ram: (12 + i / 30) * 2 ** 30, ramTotal: 31.9 * 2 ** 30,
       gpuName: "NVIDIA GeForce RTX 3060", gpu: i > 30 ? 92 + (i % 5) : 12 + (i % 9), gpuTemp: i > 30 ? 60 + i / 10 : 44, gpuPower: 158,

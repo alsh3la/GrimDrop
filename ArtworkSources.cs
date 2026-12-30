@@ -72,7 +72,7 @@ public sealed partial class ArtworkSources(HttpClient http, Func<string?> gridKe
 
     // MARK: Steam's store
 
-    public sealed record StoreItem(string Id, string Name, bool Software, List<ArtImage> Images);
+    public sealed record StoreItem(string Id, string Name, bool Software, List<ArtImage> Images, string? Year = null, string? Studio = null);
 
     /// Names and pictures by Steam app id. Ids Steam doesn't know are left out.
     public async Task<List<StoreItem>> StoreAsync(IEnumerable<string> appIds, CancellationToken ct = default)
@@ -84,7 +84,7 @@ public sealed partial class ArtworkSources(HttpClient http, Func<string?> gridKe
             {
                 ids = ids.Select(id => new { appid = uint.Parse(id, CultureInfo.InvariantCulture) }),
                 context = new { language = "english", country_code = "US" },
-                data_request = new { include_assets = true },
+                data_request = new { include_assets = true, include_release = true, include_basic_info = true },
             });
             using var json = await GetJsonAsync("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + Uri.EscapeDataString(input), null, ct);
             if (json is null || !Object(json.RootElement, "response", out var response) || !Array(response, "store_items", out var list)) continue;
@@ -92,7 +92,10 @@ public sealed partial class ArtworkSources(HttpClient http, Func<string?> gridKe
             {
                 if (item.ValueKind != JsonValueKind.Object || Number(item, "success") != 1 || Number(item, "appid") is not { } id) continue;
                 var name = Text(item, "name") ?? "";
-                items.Add(new(id.ToString(CultureInfo.InvariantCulture), name, Number(item, "type") == 6, StoreImages(item, id, name)));
+                var year = Object(item, "release", out var release) && Number(release, "steam_release_date") is > 0 and < 32503680000 and { } day
+                    ? DateTimeOffset.FromUnixTimeSeconds(day).Year.ToString(CultureInfo.InvariantCulture) : null;
+                var studio = Object(item, "basic_info", out var basic) && Array(basic, "developers", out var makers) ? makers.EnumerateArray().Select(m => Text(m, "name")).FirstOrDefault(n => n is not null) : null;
+                items.Add(new(id.ToString(CultureInfo.InvariantCulture), name, Number(item, "type") == 6, StoreImages(item, id, name), year, studio));
             }
         }
         return items;
@@ -177,10 +180,12 @@ public sealed partial class ArtworkSources(HttpClient http, Func<string?> gridKe
         return await ReadAsync(response, MaxPicture, ct) is { } data && TypeOf(data) is { } type ? (data, type) : null;
     }
 
-    /// Only Steam's and SteamGridDB's own servers, whatever an answer says.
+    /// Only the sources' own servers, whatever an answer says.
     public static bool Allowed(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && u.IsDefaultPort
-        && (u.Host.EndsWith(".steamstatic.com", StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith(".steamgriddb.com", StringComparison.OrdinalIgnoreCase));
+        && (u.Host.EndsWith(".steamstatic.com", StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith(".steamgriddb.com", StringComparison.OrdinalIgnoreCase)
+            || u.Host.Equals("images.igdb.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("gamebrain.co", StringComparison.OrdinalIgnoreCase)
+            || u.Host.EndsWith(".gamebrain.co", StringComparison.OrdinalIgnoreCase));
 
     /// By what's in it, not by its name.
     public static string? TypeOf(ReadOnlySpan<byte> data) =>
@@ -189,8 +194,8 @@ public sealed partial class ArtworkSources(HttpClient http, Func<string?> gridKe
         : data.Length > 12 && data.StartsWith("RIFF"u8) && data[8..12].SequenceEqual("WEBP"u8) ? ".webp"
         : null;
 
-    /// null = the service has nothing there. Too many requests, server errors and no connection are thrown: asking again later may work.
-    private async Task<JsonDocument?> GetJsonAsync(string url, string? key, CancellationToken ct)
+    /// `url` is one written in Grim's code, never one from an answer. null = the service has nothing there. Too many requests, server errors and no connection are thrown: asking again later may work.
+    public async Task<JsonDocument?> GetJsonAsync(string url, string? key, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Grim", "1"));

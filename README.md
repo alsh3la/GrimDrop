@@ -141,6 +141,17 @@ up by name, and only an exact match counts (the edition may differ), so a game w
 - Pictures are in `%LOCALAPPDATA%\Grim\Artwork`, which pictures belong to which game in `artwork.json`. What you chose goes in the setup backup:
   your own pictures (20 MB at most) inside it, the others by their address.
 
+### Details
+A game's page also shows what it is: description, release date, studios, genres, scores, screenshots, PC requirements and links
+(`GameDetails.cs`, `GameInfo.cs`, `GameInfoSources.cs`, `Web/js/gameinfo.js`).
+- **Sources:** Steam's store first (no key). Signed in to your account, also IGDB, and GameBrain for games neither of them has. Their keys stay in
+  the account service: `deploy.bat -Games` (`Account/README.md`). Each part comes from the first source that has it; scores are shown side by side.
+- **Which game:** Steam games by their number, others by name, and only when exactly one game has that name. **Wrong game?** finds the right one, for the
+  details and the artwork. Corrections are in `gamedetails.json` and go in the setup backup and sync.
+- **Kept on this PC:** details in `%LOCALAPPDATA%\Grim\GameDetails`, small screenshots in `Artwork\details`. Once the Games page was opened, missing and
+  old ones are looked up in the background, one game every few seconds: after 30 days, or 7 for games that aren't out or weren't found.
+  Nothing is fetched while a game runs, or when **Artwork settings › Find artwork and details online** is off.
+
 ## Internet access
 Maintenance › **Block a program…** keeps a program off the internet with Windows Firewall's own rules, in and out, so it holds when
 Grim is closed. **Block a folder…** does it for every .exe in a folder, e.g. a game with its launcher. Programs that another tool or

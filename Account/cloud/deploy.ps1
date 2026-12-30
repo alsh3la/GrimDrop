@@ -1,12 +1,22 @@
 # The account service - put it on Cloudflare (Worker, D1 and R2). Run with deploy.bat. Needs a Cloudflare account (free).
 # Google sign-in is optional: Enter skips it. To add or change it later: deploy.bat -Google
+# Game details from IGDB and GameBrain are optional too. To add or change their keys: deploy.bat -Games
 # Running it again updates the service and keeps the account. A lost setup code: deploy.bat -NewCode
-param([switch]$NewCode, [switch]$Google)
+param([switch]$NewCode, [switch]$Google, [switch]$Games)
 $ErrorActionPreference = 'Continue'   # native tools write to stderr; PowerShell 5.1 would stop on that
 Set-Location $PSScriptRoot
 function Step($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 function Ok($t)   { Write-Host "  OK  $t" -ForegroundColor Green }
 function Warn($t) { Write-Host "  !!  $t" -ForegroundColor Yellow }
+function Hidden($t) {
+    $s = Read-Host $t -AsSecureString
+    $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
+    try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($p).Trim() } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }
+}
+function Save-Secret($name, $value) {
+    $value | npx wrangler secret put $name --config wrangler.deploy.toml 2>&1 | Out-Null
+    -not $LASTEXITCODE
+}
 function Done { Read-Host "`nEnter to close"; exit }
 
 Step 'Node.js'
@@ -74,6 +84,35 @@ if ($Google -or $secrets -notmatch 'GOOGLE_SECRET') {
         if (-not $secret -or $failed -or $LASTEXITCODE) { Warn 'Google sign-in could not be saved. Run deploy.bat -Google.' } else { Ok 'on' }
     } else { Ok 'skipped' }
 } else { Ok 'kept from before (deploy.bat -Google changes it)' }
+
+Step 'Game details (IGDB and GameBrain)'
+if ($Games) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    Write-Host '  IGDB uses the client ID and secret of a Twitch app (client type "Confidential"):'
+    Write-Host '    https://dev.twitch.tv/console/apps' -ForegroundColor Cyan
+    Write-Host '  What you paste in a hidden line shows as stars, or not at all.'
+    $id = (Read-Host '  Twitch client ID (Enter to skip)').Trim()
+    if ($id) {
+        $secret = Hidden '  Twitch client secret (hidden)'
+        $works = $false
+        try {
+            $token = Invoke-RestMethod -Method Post -Uri 'https://id.twitch.tv/oauth2/token' -Body @{ client_id = $id; client_secret = $secret; grant_type = 'client_credentials' }
+            Invoke-RestMethod -Method Post -Uri 'https://api.igdb.com/v4/games' -Headers @{ 'Client-ID' = $id; Authorization = "Bearer $($token.access_token)" } -Body 'fields name; limit 1;' | Out-Null
+            $works = $true
+        } catch { Warn "IGDB didn't accept them, so nothing was saved: $($_.Exception.Message)" }
+        if ($works) { if ((Save-Secret 'TWITCH_ID' $id) -and (Save-Secret 'TWITCH_SECRET' $secret)) { Ok 'IGDB works' } else { Warn 'IGDB could not be saved. Run deploy.bat -Games again.' } }
+    } else { Ok 'IGDB skipped' }
+    $key = Hidden '  GameBrain API key (hidden, Enter to skip)'
+    if ($key) {
+        $works = $false
+        try {
+            Invoke-RestMethod -Uri 'https://api.gamebrain.co/v1/games?query=portal&limit=1&offset=0&generate-filter-options=false' -Headers @{ 'x-api-key' = $key } | Out-Null
+            $works = $true
+        } catch { Warn "GameBrain didn't accept it, so it wasn't saved: $($_.Exception.Message)" }
+        if ($works) { if (Save-Secret 'GAMEBRAIN_KEY' $key) { Ok 'GameBrain works' } else { Warn 'GameBrain could not be saved. Run deploy.bat -Games again.' } }
+    } else { Ok 'GameBrain skipped' }
+} elseif ($secrets -match 'TWITCH_SECRET|GAMEBRAIN_KEY') { Ok 'kept from before (deploy.bat -Games changes it)' }
+else { Ok 'off (deploy.bat -Games adds the keys)' }
 
 Write-Host "`nDone." -ForegroundColor Cyan
 Write-Host "  Address:     $($m.Value)"

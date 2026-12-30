@@ -86,6 +86,13 @@ Check("the password never leaves the PC", wire.Sent.Count > 0 && !wire.Sent.Any(
 Check("only one account", (await Refused(() => New("X", "x").Account.CreateAsync(address, "eve", Password, Code, _ => { }, default))).Contains("already"));
 Check("remembered after a restart", New("OLD-PC", old.Home).Account.SignedIn);
 
+// Game details come through the service, which has the keys
+Check("game details", (await old.Account.GamesAsync("igdb?steam=620", default))["games"]?[0]?["name"]?.ToString() == "Portal 2");
+async Task<GameServiceException?> NoGames(Pc pc, string ask) { try { await pc.Account.GamesAsync(ask, default); return null; } catch (GameServiceException ex) { return ex; } }
+Check("no key for a source is told", await NoGames(old, "gamebrain?name=x") is { Ready: false } noKey && noKey.Message.Contains("deploy.bat -Games"));
+Check("a source that's down", await NoGames(old, "igdb?id=500") is { Ready: true });
+Check("not without signing in", await NoGames(New("STRANGER", "x"), "igdb?steam=620") is { Ready: false } && (await browser.GetAsync($"{address}/v1/games/igdb?steam=620")).StatusCode == System.Net.HttpStatusCode.Unauthorized);
+
 // The first PC saves its setup
 await old.Sync.CheckAsync();
 Check("saved online", wire.Puts == 1 && old.Sync.Problem is null, old.Sync.Problem);
@@ -330,6 +337,13 @@ class FakeGoogle : IDisposable
                     (_nonce, _back) = (q["nonce"]!, q["redirect_uri"]!);
                     var good = q["client_id"] == "test-id" && q["scope"] == "openid email" && q["response_type"] == "code";
                     c.Response.Redirect($"{_back}?state={Uri.EscapeDataString(q["state"]!)}&{(Cancels || !good ? "error=access_denied" : "code=the-code")}");
+                }
+                else if (c.Request.Url.AbsolutePath == "/twitch") c.Response.OutputStream.Write("""{"access_token":"igdb-token","expires_in":5000000}"""u8);
+                else if (c.Request.Url.AbsolutePath == "/igdb/games")
+                {
+                    var ask = await new StreamReader(c.Request.InputStream).ReadToEndAsync();
+                    if (c.Request.Headers["Authorization"] != "Bearer igdb-token" || ask.Contains("id = 500")) c.Response.StatusCode = 500;
+                    c.Response.OutputStream.Write("""[{"id":72,"name":"Portal 2","external_games":[{"uid":"620","external_game_source":1}]}]"""u8);
                 }
                 else
                 {

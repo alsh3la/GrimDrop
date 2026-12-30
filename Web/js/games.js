@@ -182,6 +182,7 @@ function openGamePage(key) {
   gamesScroll = document.querySelector(".main").scrollTop;
   gameOpen = key;
   renderGamePage();
+  openGameInfo(key);
   document.querySelector(".main").scrollTop = 0;
   $("game-back").focus({ focusVisible: false });
 }
@@ -189,6 +190,7 @@ function closeGamePage() {
   if (!gameOpen) return;
   const key = gameOpen;
   gameOpen = null;
+  closeGameInfo();
   renderGamePage();
   document.querySelector(".main").scrollTop = gamesScroll;
   [...$("games-grid").children].find((t) => t.dataset.key === key)?.focus({ preventScroll: true, focusVisible: false });
@@ -196,7 +198,7 @@ function closeGamePage() {
 
 function renderGamePage() {
   const g = gameOpen && library?.games.find((v) => v.key === gameOpen);
-  if (!g) gameOpen = null;
+  if (!g && gameOpen) { gameOpen = null; closeGameInfo(); }
   $("games-library").classList.toggle("hidden", !!g);
   document.querySelector("#page-games > .page-head").classList.toggle("hidden", !!g);
   $("game-page").classList.toggle("hidden", !g);
@@ -406,6 +408,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !menu.classList.contains("hidden")) return;
   if (max) closeMax();
   else if (art) closeArt();
+  else if (shot) closeShot();
+  else if (wrong) closeWrong();
   else if (!$("art-set").classList.contains("hidden")) closeArtSettings();
   else if (gameOpen && !document.querySelector(".scrim:not(.hidden)") && !$("page-games").classList.contains("hidden")) closeGamePage();
 });

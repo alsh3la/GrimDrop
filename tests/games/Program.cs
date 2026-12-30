@@ -264,6 +264,125 @@ art = New();
 await art.UpdateAsync([witcher]);
 Check("no connection is told, and nothing breaks", art.Problem is not null && !art.Busy, art.Problem);
 
+// MARK: Details, against stand-ins for Steam and the account service
+web = new Web(jpg, png);
+data = In("Details", "Grim");
+Directory.CreateDirectory(data);
+playing = false;
+key = null;
+var service = new Service();
+bool signedIn = false, online = true;
+var sources = new GameInfoSources(new ArtworkSources(new HttpClient(web), () => null)) { Service = service.Ask, HasService = () => signedIn };
+GameDetails Details() => new(data, Path.Combine(data, "Artwork"), sources, () => !playing, () => online) { Pause = TimeSpan.Zero };
+var details = Details();
+GameInfo? Info(LibraryGame g) => details.Get(g)?.Info;
+int Times(string part) => web.Asked.Count(u => u.Contains(part));
+
+playing = true;
+await details.UpdateAsync([portal]);
+await details.OpenAsync(portal);
+(playing, online) = (false, false);
+await details.UpdateAsync([portal]);
+Check("details: nothing while playing or with looking online off", web.Asked.Count == 0 && details.Get(portal) is null);
+online = true;
+await details.UpdateAsync([portal, witcher, fan]);
+Check("details from Steam", Info(portal) is { Name: "Portal 2", Released: "18 April 2011", Coming: false } p2 && p2.Developers.SequenceEqual(["Valve"]) && p2.Genres.SequenceEqual(["Action", "Adventure"]), Info(portal)?.Released);
+Check("the text is plain", Info(portal)!.About == "Think & <play>\n\n• With portals\n• With friends\n\nThe end", Info(portal)!.About);
+Check("requirements", string.Join("|", Info(portal)!.Minimum.Select(n => n.Name + "=" + n.Value)) == "OS=Windows 7|Memory=2 GB: at least|=A mouse" && Info(portal)!.Recommended.Count == 0, string.Join("|", Info(portal)!.Minimum.Select(n => n.Name + "=" + n.Value)));
+Check("scores and links", string.Join("|", Info(portal)!.Scores.Select(s => s.Value + " " + s.About)) == "98% Overwhelmingly Positive, 400,000 reviews|95 out of 100" && Info(portal)!.Links.Select(l => l.Name).SequenceEqual(["Steam"]), string.Join("|", Info(portal)!.Scores.Select(s => s.Value + " " + s.About)));
+Check("screenshots, only from Steam's servers", Info(portal)!.Shots is [{ File: { } shotFile }] && File.Exists(Path.Combine(data, "Artwork", shotFile)));
+Check("games from elsewhere by name", Info(witcher)?.Name == "The Witcher 3: Wild Hunt");
+Check("an unknown one stays unknown", details.Get(fan) is { Info: null, Full: false });
+Check("signed out, the service isn't asked", service.Asked.Count == 0);
+var before = web.Asked.Count;
+details = Details();
+await details.UpdateAsync([portal, witcher, fan]);
+await details.OpenAsync(portal);
+Check("saved, and not asked again", web.Asked.Count == before && Info(portal)?.Shots[0].File is not null);
+Check("a screenshot in full size", await details.LargeAsync(portal, 0) is { } largeFile && File.Exists(Path.Combine(data, "Artwork", largeFile)) && await details.LargeAsync(portal, 5) is null);
+
+signedIn = true;
+await details.UpdateAsync([portal, witcher, fan], force: true);
+Check("signed in, IGDB adds to it", Info(portal)!.Sources.Select(s => s.Name).SequenceEqual(["Steam", "IGDB"]) && Info(portal)!.Scores.Any(s => s is { From: "IGDB players", Value: "91" })
+    && Info(portal)!.Links.Any(l => l.Name == "Wikipedia") && Info(portal)!.Links.All(l => l.Url.StartsWith("https:")), string.Join(",", Info(portal)!.Links.Select(l => l.Name)));
+Check("GameBrain only for what the others don't have", Info(fan) is { Name: "Fan Game", Released: "1 February 2020" } fanInfo && fanInfo.Scores is [{ Value: "80" }] && service.Asked.Count(a => a.StartsWith("gamebrain")) == 2, string.Join(" ", service.Asked));
+service.Trouble = new(true, "limit");
+var prey = Game("gog", "5", "Prey");
+await details.UpdateAsync([prey]);
+Check("IGDB used up: GameBrain isn't spent on it", details.Get(prey) is { Info: null, Full: false } && !service.Asked.Any(a => a == "gamebrain?name=Prey"));
+service.Trouble = null;
+await details.UpdateAsync([prey], force: true);
+Check("two games with one name: neither", details.Get(prey) is { Info: null });
+
+// Correcting
+IReadOnlyList<(GameChoice Choice, string? File)> choices = [];
+await details.FindAsync("Prey", (items, _, n) => (choices, note) = (items, n));
+Check("choices with year and studio", string.Join("|", choices.Select(c => $"{c.Choice.Name} {c.Choice.Year} {c.Choice.Studio}")) == "Prey 2017 Arkane|Prey 2006 Human Head" && note is null, string.Join("|", choices.Select(c => $"{c.Choice.Name} {c.Choice.Year} {c.Choice.Studio}")));
+await details.FindAsync("Portal", (items, _, n) => (choices, note) = (items, n));
+Check("the same game from both places is one choice", choices is [{ Choice: { Ids: { Steam: "620", Igdb: "72" }, From: "Steam" }, File: not null }], choices.Count);
+var pictures = new Artwork(data, new ArtworkSources(new HttpClient(web), () => null), () => null, () => true);
+await pictures.UpdateAsync([witcher]);
+var wrongCover = pictures.Get(witcher.Key, "cover")!.File;
+Check("choosing", details.Choose(witcher.Key, 0) && details.IsFixed(witcher.Key) && details.Get(witcher) is null && !details.Choose(witcher.Key, 7));
+await details.OpenAsync(witcher);
+await pictures.UpdateAsync([details.As(witcher)]);
+Check("details and artwork are the chosen game's", Info(witcher)?.Name == "Portal 2" && pictures.Get(witcher.Key, "cover") is { } newCover && newCover.File != wrongCover && !File.Exists(Path.Combine(pictures.Folder, wrongCover)));
+backup = SetupBackup.Make(data, "/home/a", "PC", false, null);
+var other = In("Details 2", "Grim");
+SetupBackup.Stage(backup, SetupMade(other));
+SetupBackup.ApplyPending(other, "/home/b");
+Check("the correction goes to another PC, the details don't", backup["files"]!["gamedetails.json"] is not null
+    && new GameDetails(other, Path.Combine(other, "Artwork"), sources, () => true, () => true) is var there && there.IsFixed(witcher.Key) && there.Get(witcher) is null && there.As(witcher).Id == "620");
+details = Details();
+Check("remembered after a restart", details.IsFixed(witcher.Key) && Info(witcher)?.Name == "Portal 2");
+details.Skip(witcher.Key);
+await details.UpdateAsync([witcher], force: true);
+await pictures.UpdateAsync([details.As(witcher)]);
+Check("no details", details.Skipped(witcher) && details.Get(witcher) is null && pictures.Get(witcher.Key, "cover") is null);
+details.Skip(portal.Key);
+Check("a Steam game without details keeps its artwork", details.Get(portal) is null && details.As(portal) == portal);
+details.Unfix(witcher.Key);
+details.Unfix(portal.Key);
+await details.UpdateAsync([witcher, portal]);
+await pictures.UpdateAsync([details.As(witcher)]);
+Check("back to automatic", Info(witcher)?.Name == "The Witcher 3: Wild Hunt" && Info(portal)?.Name == "Portal 2" && pictures.Get(witcher.Key, "cover") is not null && !details.IsFixed(witcher.Key));
+
+// A correction while the wrong game is on its way
+web.Wait = new TaskCompletionSource();
+var metro = Game("epic", "m", "Portal 2 Deluxe Edition");
+var looking = details.OpenAsync(metro);
+Check("busy", details.Busy(metro.Key));
+details.Skip(metro.Key);
+web.Wait.SetResult();
+web.Wait = null;
+await looking;
+Check("the wrong details that arrive late aren't kept", details.Get(metro) is null && !details.Busy(metro.Key));
+
+// Old details, and no connection
+void Older(int days)
+{
+    foreach (var f in Directory.GetFiles(Path.Combine(data, "GameDetails")))
+    {
+        var e = System.Text.Json.JsonSerializer.Deserialize<GameDetails.Entry>(File.ReadAllText(f))!;
+        e.At -= TimeSpan.FromDays(days);
+        File.WriteAllText(f, System.Text.Json.JsonSerializer.Serialize(e));
+    }
+    details = Details();
+}
+Older(8);
+before = Times("appdetails");
+await details.UpdateAsync([portal]);
+Check("a week later there's nothing to do", Times("appdetails") == before);
+Older(31);
+web.Down = true;
+await details.UpdateAsync([portal]);
+Check("no connection: the saved details stay, and it's told", Info(portal)?.Name == "Portal 2" && details.Problem(portal.Key) is not null && !details.Busy(portal.Key));
+web.Down = false;
+await details.UpdateAsync([portal]);
+Check("after a month they're renewed", Times("appdetails") > before && details.Problem(portal.Key) is null && details.Get(portal)!.At > DateTimeOffset.Now.AddMinutes(-5));
+Check("no game breaks on odd answers", GameInfoReader.Steam("1", System.Text.Json.JsonDocument.Parse("""{"name":5,"pc_requirements":[],"screenshots":[1,{}],"release_date":"x","metacritic":{"score":"9"},"website":"javascript:alert(1)"}""").RootElement, default) is { Name: "", Links.Count: 1, Shots.Count: 0 }
+    && GameInfoReader.Igdb(System.Text.Json.JsonDocument.Parse("""{"involved_companies":[3],"websites":[{"url":"file:///c:/x"}],"screenshots":[{"image_id":"../x"}]}""").RootElement) is { Links.Count: 0, Shots.Count: 0 });
+
 static string SetupMade(string folder) { Directory.CreateDirectory(folder); return folder; }
 
 Directory.Delete(root, true);
@@ -276,9 +395,11 @@ sealed class Web(byte[] jpg, byte[] png) : HttpMessageHandler
     public readonly List<string> Asked = [];
     public readonly HashSet<string> KeySentTo = [];
     public bool Down;
+    public TaskCompletionSource? Wait;
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        if (Wait is { } wait) await wait.Task;
         var url = Uri.UnescapeDataString(request.RequestUri!.ToString());
         lock (Asked) Asked.Add(url);
         if (Down) throw new HttpRequestException("down");
@@ -291,7 +412,25 @@ sealed class Web(byte[] jpg, byte[] png) : HttpMessageHandler
         string Item(int id, string name, int type) => $$"""{"success":1,"appid":{{id}},"name":"{{name}}","type":{{type}},"assets":{"asset_url_format":"steam/apps/{{id}}/${FILENAME}?t=1","library_capsule":"c.jpg","library_capsule_2x":"c2.jpg","header":"h.jpg","library_hero":"b.jpg"} }""";
 
         HttpResponseMessage answer;
-        if (url.Contains("GetItems"))
+        if (url.Contains("appdetails"))
+        {
+            var id = url.Split("appids=")[1].Split('&')[0];
+            answer = Json($$"""{"{{id}}":""" + (id switch
+            {
+                "620" => """
+                    {"success":true,"data":{"type":"game","name":"Portal 2","short_description":"Puzzles","about_the_game":"<h1>Think &amp; &lt;play&gt;</h1><ul class=\"bb_ul\"><li>With <b>portals</b><br></li><li>With friends</li></ul><script>x</script><p>The end<img src=x></p>",
+                    "developers":["Valve"],"publishers":["Valve"],"genres":[{"id":"1","description":"Action"},{"id":"2","description":"Adventure"}],"release_date":{"coming_soon":false,"date":"18 Apr, 2011"},
+                    "pc_requirements":{"minimum":"<strong>Minimum:</strong><br><ul class=\"bb_ul\"><li><strong>OS *:</strong> Windows 7<br></li><li><strong>Memory:</strong> 2 GB: at least</li><li>A mouse</li></ul>"},
+                    "metacritic":{"score":95,"url":"https://www.metacritic.com/x"},"website":"javascript:alert(1)",
+                    "screenshots":[{"path_thumbnail":"https://evil.example/s.jpg","path_full":"https://evil.example/l.jpg"},{"path_thumbnail":"https://shared.akamai.steamstatic.com/s.600x338.jpg?t=1","path_full":"https://shared.akamai.steamstatic.com/l.1920x1080.jpg?t=1"}]}}
+                    """,
+                "292030" => """{"success":true,"data":{"type":"game","name":"The Witcher 3: Wild Hunt"}}""",
+                _ => """{"success":false}""",
+            }) + "}");
+        }
+        else if (url.Contains("appreviews"))
+            answer = Json(url.Contains("/620?") ? """{"query_summary":{"review_score_desc":"Overwhelmingly Positive","total_positive":392000,"total_reviews":400000}}""" : """{"query_summary":{"total_reviews":0}}""");
+        else if (url.Contains("GetItems"))
             answer = Json("""{"response":{"store_items":[""" + string.Join(",", new[] { (620, "Portal 2", 0), (292030, "The Witcher 3: Wild Hunt", 0), (900, "Tool", 6) }
                 .Where(i => url.Contains($"\"appid\":{i.Item1}}}")).Select(i => Item(i.Item1, i.Item2, i.Item3)).Append("""{"success":15,"appid":0}""")) + "]}}");
         else if (url.Contains("storesearch"))
@@ -307,6 +446,31 @@ sealed class Web(byte[] jpg, byte[] png) : HttpMessageHandler
         else if (request.RequestUri.Host.EndsWith("steamstatic.com")) answer = Picture([.. jpg, (byte)url.Length, (byte)url[^8]]);
         else if (request.RequestUri.Host == "cdn2.steamgriddb.com") answer = Picture([.. png, 7]);
         else throw new InvalidOperationException("Asked a server it shouldn't: " + url);
-        return Task.FromResult(answer);
+        return answer;
+    }
+}
+
+/// Answers like the account service (Account/cloud/src/games.js).
+sealed class Service
+{
+    public readonly List<string> Asked = [];
+    public GameServiceException? Trouble;
+
+    public Task<System.Text.Json.Nodes.JsonObject> Ask(string ask, CancellationToken ct)
+    {
+        ask = Uri.UnescapeDataString(ask);
+        Asked.Add(ask);
+        if (Trouble is not null) throw Trouble;
+        const string portal = """{"id":72,"name":"Portal 2","url":"https://www.igdb.com/games/portal-2","rating":91.4,"rating_count":3000,"first_release_date":1303084800,"cover":{"image_id":"co1"},"external_games":[{"uid":"620","external_game_source":1}],"websites":[{"type":1,"url":"javascript:alert(1)"},{"type":3,"url":"https://en.wikipedia.org/wiki/Portal_2"}]}""";
+        string Prey(int id, long day, string studio) => $$"""{"id":{{id}},"name":"Prey","first_release_date":{{day}},"involved_companies":[{"developer":true,"company":{"name":"{{studio}}"} }]}""";
+        var games = ask switch
+        {
+            "igdb?steam=620" or "igdb?id=72" or "igdb?name=Portal" => portal,
+            "igdb?name=Prey" => Prey(1, 1493942400, "Arkane") + "," + Prey(2, 1152576000, "Human Head"),
+            "gamebrain?name=Fan Game" => """{"id":5,"name":"Fan Game"}""",
+            "gamebrain?id=5" => """{"id":5,"name":"Fan Game","release_date":"2020-02-01","rating":{"mean":0.8,"count":3},"link":"https://gamebrain.co/game/fan"}""",
+            _ => "",
+        };
+        return Task.FromResult((System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse($$"""{"games":[{{games}}]}""")!);
     }
 }

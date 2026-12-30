@@ -6,6 +6,8 @@
 //
 // With Google connected it's different: Google can't open the lock, so the service keeps the account's key and gives it to whoever signs in with
 // that one Google account. Then someone who gets into this Cloudflare account could read the data.
+import { games, GAMES_TABLE } from "./games.js";
+
 const MAX_BYTES = 50_000_000;
 const MAX_ALL = 5_000_000_000;                                // everything together: R2 is free up to 10 GB, and costs money above
 const MAX_KEYS = 20, MAX_TRIES = 10, MAX_TRIES_ALL = 100, TRIES_MS = 15 * 60_000;
@@ -37,6 +39,7 @@ const TABLES = [
   "data (app TEXT NOT NULL, key TEXT NOT NULL, revision TEXT NOT NULL, about TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (app, key))",
   "google (one INTEGER PRIMARY KEY CHECK (one = 1), sub TEXT NOT NULL, email TEXT NOT NULL, open TEXT NOT NULL)",
   "tries (id TEXT PRIMARY KEY, who TEXT NOT NULL, at INTEGER NOT NULL)",
+  GAMES_TABLE,
 ];
 let ready = null;                                             // once for each running Worker
 
@@ -79,6 +82,7 @@ class Service {
     }
     if (path === "google" && request.method === "GET") return json({ email: (await this.sql("SELECT email FROM google").first("email")) ?? null });
     if (path === "google" && request.method === "DELETE") { await this.sql("DELETE FROM google").run(); return json({}); }
+    if (path.startsWith("games/") && request.method === "GET") return games(this.env, this.sql.bind(this), path.slice(6), new URL(request.url).searchParams);
     const [, key, content] = /^data\/([^/]+)(\/content)?$/.exec(path) || [];
     if (!key || !KEY.test(key)) return no(404, "not-found");
     if (request.method === "GET") return content ? this.read(session.app, key) : this.about(session.app, key);

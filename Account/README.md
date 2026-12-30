@@ -43,6 +43,20 @@ The keys, the same in every app (`OwnAccount.cs` is the example):
    `spare` is the account key once more, locked with `HKDF-SHA256(code, info "rs-account:spare")`.
 6. Locked means AES-256-GCM: 12-byte nonce, data, 16-byte tag. The additional data says what it is: `vault`, `spare`, or in Grim `setup` and `setup:about`.
 
+## Game details
+Optional: Grim shows details from IGDB and GameBrain, asked for by `cloud/src/games.js` with your own keys, so that no key is in Grim. Both are free for
+non-commercial use. Make an app at [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) (redirect URL `http://localhost`, client type **Confidential**), then run
+`deploy.bat -Games` and paste its client ID and secret, and the GameBrain key. Each is tried before it's saved in Cloudflare.
+
+Answers are kept in D1 (table `games`) for 30 days, and "no such game" for 7. GameBrain's free plan has 50 tokens a day, so at most 40 questions go there each day.
+
+| Request | Answer |
+|---|---|
+| `GET games/igdb?steam=ID`, `?id=ID` or `?name=NAME` | `games`: IGDB's own entries · 503 `no-key`, `bad-key` · 429 `limit` · 502 `source-down` |
+| `GET games/gamebrain?name=NAME` or `?id=ID` | `games`: GameBrain's own entries · the same errors |
+
+Both need the token.
+
 ## Google
 Optional: a second way into the same account, without the password. In Google Cloud make an OAuth client of the type **Web application** with the redirect URI
 `ADDRESS/v1/google/back`, then run `deploy.bat -Google` and paste the client ID and secret. Google is only asked who it is (`openid email`); nothing goes to Google Drive.
