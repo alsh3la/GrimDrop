@@ -77,11 +77,14 @@ public sealed class SetupSync
         Offer = new(online, _saved.Revision is null ? "first" : changedHere ? "both" : "newer");
     }, ct);
 
-    /// This PC's setup replaces the one online.
+    /// This PC's setup replaces the one online that was offered. If another PC saved since, that one is offered instead: nobody has seen it yet.
     public Task KeepMineAsync(CancellationToken ct = default) => RunAsync(async () =>
     {
+        if (Offer is not { } seen) return;
+        var online = await _store.LatestAsync(ct);
+        if (online is not null && online.Revision != seen.Online.Revision) { Offer = new(online, "both"); return; }
         var mine = await _make();
-        await SendAsync(mine, SetupBackup.Fingerprint(mine), (await _store.LatestAsync(ct))?.Revision, ct);
+        await SendAsync(mine, SetupBackup.Fingerprint(mine), online?.Revision, ct);
     }, ct);
 
     /// The online setup, checked, for SetupBackup.Stage(). Call Loaded() once it's staged. null when it failed (Problem says why).

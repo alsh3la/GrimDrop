@@ -94,6 +94,12 @@ Check("the other PC is offered the change", old.Sync.Offer?.Why == "newer" && wi
 Theme(old, "mine");
 await old.Sync.CheckAsync();
 Check("both changed: it asks", old.Sync.Offer?.Why == "both" && wire.Puts == 3, old.Sync.Offer);
+Theme(pc2, "newest");
+await pc2.Sync.CheckAsync();                                                       // while the question is open on the other PC
+var puts = wire.Puts;
+var asked = old.Sync.Offer?.Online.Revision;
+await old.Sync.KeepMineAsync();
+Check("something newer online: it asks again and replaces nothing", wire.Puts == puts && old.Sync.Offer is { Why: "both" } o2 && o2.Online.Revision != asked && old.Sync.Problem is null, old.Sync.Offer);
 await old.Sync.KeepMineAsync();
 await pc2.Sync.CheckAsync();
 Check("this PC's setup won", old.Sync.Offer is null && pc2.Sync.Offer?.Online.Pc == "OLD-PC", pc2.Sync.Offer);
@@ -109,6 +115,7 @@ var race = await Task.WhenAll(Enumerable.Range(0, 6).Select(async i =>
 var winner = Array.FindIndex(race, r => r is not null);
 Check("six at the same moment: one wins, and its setup is the one online", race.Count(r => r is not null) == 1
     && (await old.Account.LatestAsync(default))!.Fingerprint == $"print {winner}" && await pc2.Account.ReadAsync(default) == $"race {winner}", string.Join(",", race));
+await old.Sync.CheckAsync();
 await old.Sync.KeepMineAsync();
 await Load(pc2);
 Check("and reached the other", (string?)Settings(pc2)["Theme"] == "mine");
