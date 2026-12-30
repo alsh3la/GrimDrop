@@ -15,18 +15,18 @@ function watchStats() {
 document.addEventListener("visibilitychange", watchStats);
 document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", watchStats));
 
-/** One slanted bar per sample (newest right), coloured by its own level. */
-function strip(id, values, warn, hot) {
-  const w = 240 / HISTORY, h = 40, lean = 8, bars = { floor: "", past: "", now: "", warn: "", hot: "" };
-  const from = HISTORY - values.length;
-  for (let i = 0; i < HISTORY; i++) {
-    const v = i < from ? 0 : Math.max(0, Math.min(values[i - from] / 100, 1));
-    const top = h - Math.max(2, v * h), x = i * w * (1 - lean / 240);
-    const kind = i < from ? "floor" : level(values[i - from], warn, hot) || (i >= HISTORY - 3 ? "now" : "past");
-    const dx = (h - top) / h * lean;
-    bars[kind] += `M${x.toFixed(1)} ${h}l${dx.toFixed(1)} ${(top - h).toFixed(1)}h${(w * 0.62).toFixed(1)}L${(x + w * 0.62).toFixed(1)} ${h}z`;
-  }
-  $(id).innerHTML = Object.entries(bars).map(([k, d]) => (d ? `<path class="${k}" d="${d}"/>` : "")).join("");
+/** A smooth line through the samples, newest at the right, with a soft fill under it. */
+function wave(id, values) {
+  const w = 240, h = 60, step = w / (HISTORY - 1), from = HISTORY - values.length;
+  // Each point is averaged with its neighbours, so the line flows; the number above it is exact.
+  const soft = values.map((_, i) => { const near = values.slice(Math.max(0, i - 2), i + 3); return near.reduce((a, b) => a + b) / near.length; });
+  const at = soft.map((v, i) => [(from + i) * step, h - 3 - Math.max(0, Math.min(v / 100, 1)) * (h - 6)]);
+  if (at.length === 1) at.unshift([at[0][0] - step, at[0][1]]);
+  const p = (...n) => n.map((v) => v.toFixed(1)).join(" ");
+  let d = `M${p(...at[0])}`;
+  for (let i = 1; i < at.length - 1; i++) d += `Q${p(...at[i], (at[i][0] + at[i + 1][0]) / 2, (at[i][1] + at[i + 1][1]) / 2)}`;
+  d += `L${p(...at.at(-1))}`;
+  $(id).innerHTML = `<path class="under" d="${d}V${h}H${at[0][0].toFixed(1)}z"/><path d="${d}"/>`;
 }
 
 function push(list, v) { list.push(v); if (list.length > HISTORY) list.shift(); }
@@ -36,25 +36,29 @@ function read(id, list, value, unit, sub, warn = 101, hot = 101) {
   const box = $(`r-${id}`);
   if (value == null) {
     $(`r-${id}-v`).textContent = "–";
-    $(`r-${id}-sub`).textContent = sub || "\u00a0";
+    $(`r-${id}-sub`).textContent = sub || "";
     return;
   }
   push(list, value);
   box.className = "read " + level(value, warn, hot);
   $(`r-${id}-v`).innerHTML = `${Math.round(value)}<small>${unit}</small>`;
-  $(`r-${id}-sub`).textContent = sub || "\u00a0";
-  strip(`r-${id}-strip`, list, warn, hot);
+  $(`r-${id}-sub`).textContent = sub || "";
+  wave(`r-${id}-wave`, list);
 }
 
 function renderStats(st) {
   const gb = (b) => (b / 2 ** 30).toFixed(1);
   $("r-gpu-name").textContent = (st.gpuName || "GPU").replace(/^NVIDIA (GeForce )?/, "");
-  read("gpu", hist.gpu, st.gpu, "%", st.gpu == null ? "No NVIDIA GPU found"
-    : st.vram != null && st.vramTotal ? `${gb(st.vram)} of ${gb(st.vramTotal)} GB VRAM` : "");
-  read("temp", hist.temp, st.gpuTemp, "°C", st.gpuTemp == null ? "" : `Peak ${Math.round(Math.max(st.gpuTemp, ...hist.temp))}°C`, 75, 85);
-  read("cpu", hist.cpu, st.cpu, "%", st.cpu == null ? "" : `Peak ${Math.round(Math.max(st.cpu, ...hist.cpu))}%`, 80, 95);
+  read("gpu", hist.gpu, st.gpu, "%", st.gpu == null ? "No NVIDIA GPU found" : `peak ${Math.round(Math.max(st.gpu, ...hist.gpu))}%`);
+  read("temp", hist.temp, st.gpuTemp, "°C", st.gpuTemp == null ? "" : `peak ${Math.round(Math.max(st.gpuTemp, ...hist.temp))}°C`, 75, 85);
+  read("cpu", hist.cpu, st.cpu, "%", st.cpu == null ? "" : `peak ${Math.round(Math.max(st.cpu, ...hist.cpu))}%`, 80, 95);
   const ram = st.ram != null && st.ramTotal ? (st.ram / st.ramTotal) * 100 : null;
-  read("ram", hist.ram, ram, "%", ram == null ? "" : `${gb(st.ram)} of ${gb(st.ramTotal)} GB in use`, 75, 90);
+  read("ram", hist.ram, ram, "%", ram == null ? "" : `peak ${Math.round(Math.max(ram, ...hist.ram))}%`, 75, 90);
+  const heat = st.gpuTemp == null ? "" : level(st.gpuTemp, 75, 85);
+  $("r-state").className = `rig-state ${heat}${st.gpuTemp == null ? " hidden" : ""}`;
+  $("r-state").textContent = { warn: "Warm", hot: "Hot" }[heat] || "Optimal";
+  $("f-vram").textContent = st.vram != null && st.vramTotal ? `${gb(st.vram)} of ${gb(st.vramTotal)} GB` : "–";
+  $("f-ram").textContent = ram == null ? "–" : `${gb(st.ram)} of ${gb(st.ramTotal)} GB`;
   $("f-power").textContent = st.gpuPower != null ? `${Math.round(st.gpuPower)} W` : "–";
   $("f-fan").textContent = st.fan != null ? `${Math.round(st.fan)}%` : "–";
   $("f-up").textContent = st.uptime ? duration(st.uptime) : "–";
@@ -124,7 +128,7 @@ function renderHome(s) {
     .map((d) => {
       const p = phones.get(d.name);
       const state = d.offline ? "Not around" : d.connected ? "Connected" : d.connecting ? "Connecting…" : "Nearby";
-      return `<div class="home-dev${p ? " rich" : ""}">
+      return `<div class="home-dev${p ? " rich" : ""}${d.connected ? " on" : ""}">
         <div class="home-dev-top">
           <span class="device-icon">${deviceIcon(d.name)}</span>
           <span class="home-dev-name">${esc(d.name)}</span>

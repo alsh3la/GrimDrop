@@ -42,8 +42,8 @@ with sync_playwright() as p:
         page.wait_for_timeout(80)
         assert sent and text in sent[-1], f"{what}: expected {text!r}, got {sent[-1] if sent else None!r}"
 
-    # every page and tab, at three sizes: nothing may stick out sideways
-    for width in (1600, 980, 600):
+    # every page and tab, at four sizes: nothing may stick out sideways
+    for width in (2560, 1600, 980, 600):
         page.set_viewport_size({"width": width, "height": 800})
         for name in PAGES:
             page.click(f'[data-page="{name}"]')
@@ -54,9 +54,14 @@ with sync_playwright() as p:
                 page.wait_for_timeout(60)
                 wide = page.evaluate("() => { const m = document.querySelector('.main'); return m.scrollWidth - m.clientWidth; }")
                 assert wide <= 0, f"{name} (tab {i}) is {wide}px too wide at {width}"
+                gap = page.evaluate("n => { const m = document.querySelector('.main'), r = m.getBoundingClientRect(); const p = document.getElementById('page-' + n).getBoundingClientRect(); return [p.left - r.left, r.left + m.clientWidth - p.right]; }", name)
+                assert max(gap) <= 60, f"{name} leaves {gap}px empty at the sides at {width}"
                 if shots:
                     page.screenshot(path=os.path.join(shots, f"{width}-{name}-{i}.png"))
     page.set_viewport_size({"width": 1240, "height": 800})
+    page.click('[data-page="home"]')
+    assert page.inner_text("#r-state") == "Optimal" and page.locator(".wave path").count() == 8 and page.inner_text("#f-power") == "158 W", "the GPU cell shows its readings"
+    page.evaluate("() => onMessage({ type: 'stats', stats: { gpuTemp: 88 } })"); assert page.inner_text("#r-state") == "Hot" and page.inner_text("#f-fan") == "–", "what can't be read is a dash"
 
     # sidebar: collapses to icons, remembers it, and a narrow window does not change the choice
     side = lambda: page.evaluate("() => document.querySelector('.sidebar').offsetWidth")

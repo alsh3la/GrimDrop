@@ -9,8 +9,8 @@
          This window only hosts it, plus a thin draggable title strip. -->
     <!-- The web page fills the whole window, title area included, so there is no seam between XAML and WebView2.
          AppTitleBar is a transparent overlay: Windows uses it for dragging, the page paints what is under it (the banner on top of the sidebar). -->
-    <Grid x:Name="Root" Background="#16151C">
-        <WebView2 x:Name="Web" DefaultBackgroundColor="#16151C" />
+    <Grid x:Name="Root" Background="#050508">
+        <WebView2 x:Name="Web" DefaultBackgroundColor="#050508" />
 
         <Grid x:Name="AppTitleBar" Height="36" VerticalAlignment="Top" Background="Transparent" />
     </Grid>
