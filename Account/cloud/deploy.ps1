@@ -17,9 +17,10 @@ function Hidden($t) {
     $text.Trim()
 }
 # What the service itself says about a refused key, such as "invalid client". PowerShell alone only says "(400) Bad Request".
+function Said($answer) { foreach ($m in $answer.message, $answer.data.message, $answer.error) { if ($m -is [string] -and $m) { return $m } } }
 function Reason($e) {
     $said = $null
-    if ($e.ErrorDetails) { try { $said = ($e.ErrorDetails.Message | ConvertFrom-Json).message } catch { } }
+    if ($e.ErrorDetails) { try { $said = Said ($e.ErrorDetails.Message | ConvertFrom-Json) } catch { } }
     if ($said) { "$said - $($e.Exception.Message)" } else { $e.Exception.Message }
 }
 function Save-Secret($name, $value) {
@@ -129,8 +130,13 @@ if ($Games) {
     $key = Hidden '  GG.deals API key (hidden, Enter to skip)'
     if ($key) {
         $works = $false
-        try { $works = [bool](Invoke-RestMethod -Uri "https://api.gg.deals/v1/prices/by-steam-app-id/?ids=620&key=$([Uri]::EscapeDataString($key))").success } catch { }
-        if (-not $works) { Warn "GG.deals didn't accept it, so it wasn't saved." }
+        $why = 'no reason given'
+        try {
+            $answer = Invoke-RestMethod -Uri "https://api.gg.deals/v1/prices/by-steam-app-id/?ids=620&key=$([Uri]::EscapeDataString($key))"
+            $works = [bool]$answer.success
+            if (Said $answer) { $why = Said $answer }
+        } catch { $why = Reason $_ }
+        if (-not $works) { Warn "GG.deals didn't accept it, so it wasn't saved: $why" }
         elseif (Save-Secret 'GGDEALS_KEY' $key) { Ok 'GG.deals works' } else { Warn 'GG.deals could not be saved. Run deploy.bat -Games again.' }
     } else { Ok 'GG.deals skipped' }
 } elseif ($secrets -match 'TWITCH_SECRET|GAMEBRAIN_KEY|GGDEALS_KEY') { Ok 'kept from before (deploy.bat -Games changes it)' }
