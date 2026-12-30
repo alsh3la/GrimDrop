@@ -81,12 +81,24 @@ public static class AppInstall
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // A Grim from before the last update still runs from it. It can be renamed; CleanUpAfterUpdate removes it later.
-                File.Move(old, Path.Combine(Path.GetDirectoryName(target)!, $"Grim.old-{Guid.NewGuid():N}.exe"));
+                Move(old, Path.Combine(Path.GetDirectoryName(target)!, $"Grim.old-{Guid.NewGuid():N}.exe"));
             }
         var had = File.Exists(target);
-        if (had) File.Move(target, old);
-        try { File.Move(fresh, target); }
-        catch { if (had) File.Move(old, target); throw; }
+        if (had) Move(target, old);
+        try { Move(fresh, target); }
+        catch { if (had) Move(old, target); throw; }
+    }
+
+    /// Moves a file. A virus scanner or a Grim that is just closing can hold it for a moment, so that is waited out, for up to 10 seconds.
+    private static void Move(string from, string to)
+    {
+        for (var tries = 0; ; tries++)
+            try { File.Move(from, to); return; }
+            catch (IOException ex) when (tries < 40 && (ex.HResult & 0xFFFF) is (32 or 33))     // in use, or locked
+            {
+                if (tries == 0) Log.Info("install", $"Waiting for {Path.GetFileName(from)}, another program is using it");
+                Thread.Sleep(250);
+            }
     }
 
     /// Ends a running Grim that is older than `mine`; otherwise opening the new file would only show the old one's window.
