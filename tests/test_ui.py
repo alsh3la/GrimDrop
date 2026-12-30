@@ -591,6 +591,52 @@ with sync_playwright() as p:
     page.evaluate("() => onMessage({ type: 'gameError', text: 'No start' })"); assert page.inner_text("#toast") == "No start"
     page.focus('#game-page [data-act="folder"]'); page.keyboard.press("Enter"); expect("gamesOpen {key: steam:620}", "open the folder from the keyboard")
 
+    # a game's details: every state, opening links and screenshots, and correcting the game
+    info = lambda more="": page.evaluate("() => onMessage({ type: 'gameInfo', key: 'steam:620', busy: false, problem: null, fixed: false, skipped: false, online: true, playing: false, looked: true, account: true, at: Date.now(), info: null, " + more + " })")
+    info("busy: true"); assert "Looking up" in page.inner_text("#game-info") and page.locator("#game-info .btn").count() == 0
+    info("online: false"); assert "is off" in page.inner_text("#game-info")
+    info("skipped: true"); assert "You chose that" in page.inner_text("#game-info")
+    info("problem: 'No <b>net</b>'"); assert "No <b>net</b>" in page.inner_text("#game-info")
+    info("account: false"); assert "isn't sure" in page.inner_text("#game-info") and "Signed in" in page.inner_text("#game-info")
+    page.evaluate("() => onMessage({ type: 'gameInfo', key: 'steam:1', info: null })"); assert "isn't sure" in page.inner_text("#game-info"), "another game's details are not for this page"
+    info("info: sampleGameInfo")
+    text = page.inner_text("#game-info")
+    for part in ("<b>made up</b>", "18 April 2011", "Overwhelmingly Positive", "Broadband connection", "Details from Steam IGDB", "Portal 2 (2011)"):
+        assert part in text, part
+    assert page.locator(".gi-buy").count() == 0, "no prices, no card"
+    info("info: sampleGameInfo, price: samplePrice")
+    buy = page.inner_text(".gi-buy"); assert "$9.99" in buy and "Lowest ever $0.99" in buy and "Key shops" in buy and "Prices from GG.deals" in buy, buy
+    page.click(".gi-buy .btn"); expect("giLink {key: steam:620, url: https://gg.deals/game/portal-2/}", "open GG.deals")
+    info("info: sampleGameInfo, price: { ...samplePrice, stores: '0.00', keyshops: null }"); assert "Free" in page.inner_text(".gi-buy") and "Key shops" not in page.inner_text(".gi-buy")
+    info("info: sampleGameInfo, price: samplePrice")
+    page.click('#game-info [data-act="about"]'); assert page.inner_text('#game-info [data-act="about"]') == "Show less" and page.locator(".gi-about.short").count() == 0
+    page.click('#game-info [data-act="about"]')
+    for width in (1600, 980, 600):
+        page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(60)
+        assert page.evaluate("() => { const m = document.querySelector('.main'); return m.scrollWidth - m.clientWidth; }") <= 0, f"details too wide at {width}"
+        shots and page.screenshot(path=os.path.join(shots, f"game-info-{width}.png"))
+    page.set_viewport_size({"width": 1240, "height": 800})
+    page.click('.gi-facts .link:has-text("Wikipedia")'); expect("giLink {key: steam:620, url: https://en.wikipedia.org/wiki/Portal_2}", "open a link")
+    page.click('[data-shot="4"]'); expect("giShot {key: steam:620, index: 4}", "a screenshot in full size")
+    page.keyboard.press("ArrowRight"); expect("index: 0", "around to the first one"); assert page.inner_text("#shot-count") == "Screenshot 1 of 5"
+    page.click("#shot-prev"); page.wait_for_timeout(80); assert "index: 0" in sent[-1], "each one is fetched once"
+    page.evaluate("() => { const url = sampleGameInfo.shots[1].url; onMessage({ type: 'giShot', key: 'steam:620', index: 0, url }); onMessage({ type: 'giShot', key: 'steam:620', index: 4, url }); }")
+    assert page.evaluate("() => $('shot-img').src === sampleGameInfo.shots[1].url")
+    shots and page.screenshot(path=os.path.join(shots, "game-shot.png"))
+    page.keyboard.press("Escape"); assert page.is_hidden("#shot") and page.is_visible("#game-page")
+    page.click('#game-info [data-act="wrong"]'); expect("giFind {key: steam:620, text: Portal 2}", "search on opening")
+    assert page.is_disabled("#gi-auto") and page.inner_text("#gi-note") == "Searching…"
+    page.evaluate("""() => onMessage({ type: "giFound", key: "steam:620", busy: false, note: "Only Steam", items: [
+      { name: "Portal <i>2</i>", year: "2011", studio: "Valve", from: "Steam", cover: sampleGameInfo.shots[0].url }, { name: "Portal", year: null, studio: null, from: "IGDB", cover: null }] })""")
+    assert page.inner_text('[data-id="0"] .gi-choice-text').split("\n") == ["Portal <i>2</i>", "2011 · Valve · Steam"] and page.inner_text("#gi-note") == "Only Steam"
+    shots and page.screenshot(path=os.path.join(shots, "game-wrong.png"))
+    page.click('#gi-list [data-id="1"]'); page.wait_for_timeout(80)
+    assert "giChoose {key: steam:620, id: 1}" in sent[-2] and "giStop" in sent[-1] and page.is_hidden("#wrong"), sent[-2:]
+    info("info: sampleGameInfo, fixed: true"); assert "chosen by you" in page.inner_text(".gi-which")
+    page.click('#game-info [data-act="wrong"]'); page.click("#gi-auto"); page.wait_for_timeout(80); assert "giAuto {key: steam:620}" in sent[-2]
+    page.click('#game-info [data-act="wrong"]'); page.click("#gi-skip"); page.wait_for_timeout(80); assert "giSkip {key: steam:620}" in sent[-2]
+    page.click('#game-info [data-act="wrong"]'); page.keyboard.press("Escape"); assert page.is_hidden("#wrong") and page.is_visible("#game-info")
+
     # artwork: search, choose, back to automatic
     page.click('#game-page [data-act="art"]'); expect("artFind {key: steam:620, kind: cover, text: Portal 2}", "search on opening")
     assert page.inner_text("#art-note") == "Searching…" and page.is_disabled("#art-auto") and "automatic" in page.inner_text("#art-list .now")
@@ -607,7 +653,7 @@ with sync_playwright() as p:
     page.click("#art-file"); expect("artFile {key: steam:620, kind: logo}", "a picture from the PC")
     page.evaluate("() => onMessage({ type: 'artPicked', key: 'steam:620', error: 'Too big' })"); assert page.inner_text("#art-note") == "Too big"
     page.keyboard.press("Escape"); assert page.is_hidden("#art") and page.is_visible("#game-page"); expect("artStop", "stop searching")
-    page.keyboard.press("Escape"); assert page.is_hidden("#game-page") and page.is_visible("#games-library")
+    page.keyboard.press("Escape"); assert page.is_hidden("#game-page") and page.is_hidden("#game-info") and page.is_visible("#games-library")
     page.select_option("#games-look", "banner"); assert page.locator("#games-grid.banners .game-art").count() == 3
     page.select_option("#games-look", "cover")
     page.click("#games-top"); assert page.inner_text("#game-page h1") == "Hollow Knight"

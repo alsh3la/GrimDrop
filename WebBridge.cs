@@ -54,6 +54,7 @@ public sealed partial class WebBridge : IDisposable
         _boost = session.Boost;
         _boost.Changed += PushBoost;
         _window.Games.Changed += PushGames;
+        _window.Games.Details.Changed += PushGameInfo;
         _window.Maintenance.Changed += PushMaintenance;
         _window.NetBlock.Changed += PushNetBlock;
         _window.Git.Changed += PushGit;
@@ -392,6 +393,7 @@ public sealed partial class WebBridge : IDisposable
                 case "mtRestorePoint": await _window.Maintenance.CreateRestorePointAsync(); break;
                 case "mtTool": Maintenance.OpenTool(Str(msg, "name")); break;
                 case { } tool when tool.StartsWith("ts") || tool.StartsWith("ap") || tool.StartsWith("in"): await OnToolsAsync(tool, msg); break;
+                case { } info when info is "giOpen" or "giClose" or "giFind" or "giStop" or "giChoose" or "giSkip" or "giAuto" or "giShot" or "giLink": await OnGameInfoAsync(info, msg); break;
                 case { } account when account.StartsWith("acc"): await OnAccountAsync(account, msg); break;
                 case "nbShow": PushNetBlock(); break;
                 case "nbProgram":
@@ -982,7 +984,7 @@ public sealed partial class WebBridge : IDisposable
     private static string ArtUrl(string file) => $"https://{ArtHost}/{file}";
 
     private Task FindArtAsync(LibraryGame game, string kind, string text) => !ArtKind.All.Contains(kind) ? Task.CompletedTask
-        : _window.Games.Art.FindAsync(game, kind, text, (items, busy, note) => Post(new
+        : _window.Games.Art.FindAsync(_window.Games.Details.As(game), kind, text, (items, busy, note) => Post(new
         {
             type = "artFound", key = game.Key, kind, busy, note,
             items = items.Select(c => new { id = c.Id, url = ArtUrl(c.File), title = c.Image.Title, source = c.Image.Source, author = c.Image.Author }),
@@ -1027,6 +1029,7 @@ public sealed partial class WebBridge : IDisposable
         StopAccount();
         _boost.Changed -= PushBoost;
         _window.Games.Changed -= PushGames;
+        _window.Games.Details.Changed -= PushGameInfo;
         _window.Maintenance.Changed -= PushMaintenance;
         _window.NetBlock.Changed -= PushNetBlock;
         _window.Git.Changed -= PushGit;

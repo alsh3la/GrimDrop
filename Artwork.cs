@@ -28,6 +28,8 @@ public sealed class Artwork
         public Dictionary<string, DateTimeOffset> Looked { get; set; } = [];
         /// Steam app ids that are programs, not games.
         public HashSet<string> Software { get; set; } = [];
+        /// Which game the found pictures are of, when someone said that Grim had the wrong one (LibraryGame.Fix).
+        public Dictionary<string, string> Fixed { get; set; } = [];
     }
 
     /// One picture to choose from in the picker.
@@ -55,7 +57,7 @@ public sealed class Artwork
         _mayRun = mayRun;
         try { _saved = JsonSerializer.Deserialize<Saved>(File.ReadAllText(_file)) ?? new(); }
         catch { _saved = new(); }
-        _saved.Picks ??= []; _saved.Found ??= []; _saved.Looked ??= []; _saved.Software ??= [];
+        _saved.Picks ??= []; _saved.Found ??= []; _saved.Looked ??= []; _saved.Software ??= []; _saved.Fixed ??= [];
         foreach (var kinds in new[] { _saved.Picks, _saved.Found })          // the file can come from a backup
             foreach (var (key, arts) in kinds.ToList())
                 if (arts is null || arts.Values.Any(a => a?.File is null)) kinds.Remove(key);
@@ -102,6 +104,7 @@ public sealed class Artwork
     public async Task UpdateAsync(IReadOnlyList<LibraryGame> games, bool force = false)
     {
         _games = games;
+        ForgetWrong();
         _force |= force;
         if (Busy) { _again = true; return; }
         Busy = true;
@@ -130,6 +133,21 @@ public sealed class Artwork
         finally { Busy = false; Save(); Changed?.Invoke(); }
     }
 
+    /// The game is another one than before: its pictures go, except those chosen by hand.
+    private void ForgetWrong()
+    {
+        foreach (var game in _games.Where(g => _saved.Fixed.GetValueOrDefault(g.Key) != g.Fix))
+        {
+            if (_saved.Found.Remove(game.Key, out var kinds)) foreach (var art in kinds.Values) Delete(art);
+            _saved.Looked.Remove(game.Key);
+            if (game.Fix is null) _saved.Fixed.Remove(game.Key);
+            else _saved.Fixed[game.Key] = game.Fix;
+        }
+    }
+
+    /// False once someone corrected the game while its pictures were on their way.
+    private bool Current(LibraryGame game) => _games.All(g => g.Key != game.Key || g.Fix == game.Fix);
+
     private async Task RunAsync(List<LibraryGame> games, bool force)
     {
         // Without the internet: what Steam has on this PC.
@@ -140,7 +158,7 @@ public sealed class Artwork
                 var missing = Missing(game.Key);
                 if (missing.Count == 0) continue;
                 foreach (var image in (await Task.Run(() => ArtworkSources.Saved(steam, game.Id))).Where(i => missing.Contains(i.Kind)))
-                    if (await ReadPictureAsync(image.Url) is { } p) Keep(_saved.Found, game.Key, image with { Url = "" }, p.Data, p.Type);
+                    if (await ReadPictureAsync(image.Url) is { } p && Current(game)) Keep(_saved.Found, game.Key, image with { Url = "" }, p.Data, p.Type);
             }
         Changed?.Invoke();
         if (!Online) return;
@@ -153,7 +171,7 @@ public sealed class Artwork
                     && await _sources.DownloadAsync(url) is { } p)
                     Keep(_saved.Picks, key, new ArtImage(kind, art.Source, url, Author: art.Author), p.Data, p.Type);
 
-        var open = games.Where(g => !IsSoftware(g) && Missing(g.Key).Count > 0
+        var open = games.Where(g => g.Fix != GameDetails.NoGame && !IsSoftware(g) && Missing(g.Key).Count > 0
                                     && (force || !_saved.Looked.TryGetValue(g.Key, out var last) || now - last > LookAgain || last > now)).ToList();
         if (open.Count == 0) return;
         var store = (await _sources.StoreAsync(open.Where(g => g.Source == InstalledGames.Steam).Select(g => g.Id))).ToDictionary(i => i.Id);
@@ -174,6 +192,7 @@ public sealed class Artwork
                 try { await FromGridAsync(game); }
                 catch (ArtKeyException ex) { gridWorks = false; Problem = ex.Message; }
 
+            if (!Current(game)) continue;
             if (Missing(game.Key).Count == 0) _saved.Looked.Remove(game.Key);
             else _saved.Looked[game.Key] = now;
             Save();
@@ -203,7 +222,7 @@ public sealed class Artwork
             return default;
         }));
         foreach (var (image, data, type) in got)
-            if (image is not null && data is not null) Keep(_saved.Found, game.Key, image, data, type!);
+            if (image is not null && data is not null && Current(game)) Keep(_saved.Found, game.Key, image, data, type!);
     }
 
     private List<string> Missing(string key) => ArtKind.All.Where(k => Get(key, k) is null).ToList();

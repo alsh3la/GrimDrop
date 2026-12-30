@@ -25,7 +25,7 @@ jobs:
           pip install --quiet yt-dlp websocket-client psutil playwright -r DiscordBot/requirements.txt
           playwright install --with-deps chromium
       - name: Music bot on Cloudflare
-        run: node --test tests/worker.test.mjs
+        run: node --test tests/worker.test.mjs tests/games.test.mjs
       - name: Worker bundle
         working-directory: MusicBot/cloud
         run: |
@@ -85,7 +85,7 @@ jobs:
           cd Account/cloud
           npm install --no-audit --no-fund
           npx wrangler deploy --dry-run
-          npx wrangler dev --port 8799 --var SETUP_CODE:test-code --var GOOGLE_ID:test-id --var GOOGLE_SECRET:test-secret --var GOOGLE_AUTH:http://127.0.0.1:8798/auth --var GOOGLE_TOKEN:http://127.0.0.1:8798/token > service.log 2>&1 &
+          npx wrangler dev --port 8799 --var SETUP_CODE:test-code --var GOOGLE_ID:test-id --var GOOGLE_SECRET:test-secret --var GOOGLE_AUTH:http://127.0.0.1:8798/auth --var GOOGLE_TOKEN:http://127.0.0.1:8798/token --var TWITCH_ID:id --var TWITCH_SECRET:secret --var TWITCH_TOKEN:http://127.0.0.1:8798/twitch --var IGDB_API:http://127.0.0.1:8798/igdb > service.log 2>&1 &
           for i in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:8799/ && break; sleep 1; done
           cd ../..
           dotnet run --no-build --project tests/sync || { cat Account/cloud/service.log; exit 1; }

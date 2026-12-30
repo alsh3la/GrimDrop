@@ -26,6 +26,8 @@ public sealed partial class WebBridge
             _account = new OwnAccount(new HttpClient { Timeout = TimeSpan.FromMinutes(5) }, AppPaths.File("account.bin"),
                 data => ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser),
                 data => ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser));
+            _window.Games.DetailSources.HasService = () => _account.SignedIn;
+            _window.Games.DetailSources.Service = _account.GamesAsync;
             _sync = new SetupSync(_account, AppPaths.File("sync.json"), MakeForSyncAsync);
             if (SetupBackup.Error is not null) _sync.Forget();        // it was noted as loaded, but couldn't be put in place
             _sync.Changed += PushAccount;

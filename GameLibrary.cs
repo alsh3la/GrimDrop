@@ -40,6 +40,8 @@ public sealed class GameLibrary
         _sources = new(ArtworkSources.NewClient(), () => _key);
         Art = new(AppPaths.Data, _sources, SteamFolder, () => _boost.ActiveGame is null);
         Art.Changed += Combine;
+        DetailSources = new(_sources);
+        Details = new(AppPaths.Data, Art.Folder, DetailSources, () => _boost.ActiveGame is null, () => Art.Online);
         try { _saved = JsonSerializer.Deserialize<Saved>(File.ReadAllText(_file)) ?? new(); }
         catch { _saved = new(); }
         _saved.Hidden ??= [];
@@ -54,6 +56,10 @@ public sealed class GameLibrary
 
     /// Covers, banners, backgrounds and logos.
     public Artwork Art { get; }
+
+    /// Descriptions, dates, scores, screenshots…
+    public GameDetails Details { get; }
+    public GameInfoSources DetailSources { get; }
 
     public IReadOnlyList<LibraryGame> Games { get; private set; } = [];
     public bool Busy { get; private set; }
@@ -87,7 +93,16 @@ public sealed class GameLibrary
 
     /// Only once the Games page was opened, and never while a game runs.
     private Task UpdateArtAsync(bool force = false) =>
-        ScannedAt is null || _boost.ActiveGame is not null ? Task.CompletedTask : Art.UpdateAsync(Games, force);
+        ScannedAt is null || _boost.ActiveGame is not null ? Task.CompletedTask
+            : Task.WhenAll(Art.UpdateAsync([.. Games.Select(Details.As)], force), Details.UpdateAsync(Games, force));
+
+    /// Someone said which game it is, or took that back: its details and its artwork are looked for again.
+    public async Task CorrectedAsync(LibraryGame game)
+    {
+        await Details.OpenAsync(game);
+        await UpdateArtAsync();
+    }
+
 
     public async Task SetArtOnlineAsync(bool on)
     {

@@ -301,6 +301,27 @@ public sealed class OwnAccount : ISetupStore
 
     public async Task DeleteAsync(CancellationToken ct) { using var answer = await SendAsync(HttpMethod.Delete, Data, null, null, ct); }
 
+    // MARK: Game details
+
+    /// Asks games/… : `ask` is like "igdb?steam=620". The service has the keys of IGDB and GameBrain.
+    public async Task<JsonObject> GamesAsync(string ask, CancellationToken ct)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        stop.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            using var answer = await SendAsync(HttpMethod.Get, "games/" + ask, null, null, stop.Token);
+            return await JsonAsync(answer, stop.Token);
+        }
+        catch (AccountException ex) { throw new GameServiceException(false, ex.Message); }
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.ServiceUnavailable)       // an older service, or no keys
+        { throw new GameServiceException(false, "Your account service has no working key for this yet. Run deploy.bat -Games in Account\\cloud."); }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests)
+        { throw new GameServiceException(true, "The free allowance is used up for now. Grim tries again later."); }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        { Log.Quiet(ex); throw new GameServiceException(true, "Your account service couldn't be reached. Grim tries again later."); }
+    }
+
     // MARK: Asking the service
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, HttpContent? content, Action<HttpRequestMessage>? with, CancellationToken ct, HttpStatusCode? fine = null)

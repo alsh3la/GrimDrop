@@ -9,8 +9,9 @@ namespace Drop;
 public sealed record InstalledGame(string Source, string Id, string Name, string Folder, string? Exe = null, DateTimeOffset? Played = null);
 
 /// One game as the library shows it: installed by a launcher, known to Game Boost, or both.
+/// Fix is set once someone said which game it really is (GameDetails.As): then Source, Id and Name are that game's, while Key stays.
 public sealed record LibraryGame(string Key, string Source, string Id, string Name, string Folder, string? Exe,
-                                 string? BoostPath, DateTimeOffset? Played, bool Hidden);
+                                 string? BoostPath, DateTimeOffset? Played, bool Hidden, string? Fix = null);
 
 /// What Play opens: a program or a launcher's link. Label says it on the page.
 public sealed record GameStart(string Target, string Label);

@@ -489,7 +489,7 @@
         <header class="page-head head-row">
           <div>
             <h1>Games</h1>
-            <p>Every game installed on this PC, with its artwork.</p>
+            <p>Every game installed on this PC, with its artwork and details.</p>
           </div>
           <div class="btn-row">
             <button class="btn" id="games-scan">Look again</button>
@@ -521,6 +521,7 @@
         <div class="card clip-empty" id="games-empty">Looking for your games…</div>
         </div>
         <div class="hidden" id="game-page"></div>
+        <div class="hidden" id="game-info"></div>
       </section>
 
       <!-- Game Boost -->
@@ -1754,6 +1755,36 @@
     </div>
   </div>
 
+  <!-- A game's page: which game it really is -->
+  <div class="scrim hidden" id="wrong">
+    <div class="welcome gi-wrong" role="dialog" aria-modal="true" aria-labelledby="wrong-title">
+      <h2 id="wrong-title">Which game is it?</h2>
+      <p>Your choice changes the details and the artwork. Pictures you chose yourself stay.</p>
+      <form class="art-find" id="gi-find">
+        <input class="search grow" id="gi-text" type="search" aria-label="Name to search for" maxlength="100">
+        <button class="btn">Search</button>
+      </form>
+      <div class="gi-list" id="gi-list"></div>
+      <div class="row-sub" id="gi-note" role="status"></div>
+      <div class="dialog-actions">
+        <button class="btn" id="gi-auto">Match automatically</button>
+        <button class="btn" id="gi-skip">No details for this game</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="gi-close">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- A game's page: a screenshot in full size -->
+  <div class="scrim hidden" id="shot">
+    <div class="shot" role="dialog" aria-modal="true" aria-labelledby="shot-count">
+      <img id="shot-img" alt="">
+      <button class="banner-turn" id="shot-prev" aria-label="Previous screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="banner-turn" id="shot-next" aria-label="Next screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <div class="shot-foot"><span id="shot-count" role="status"></span><button class="btn" id="shot-close">Close</button></div>
+    </div>
+  </div>
+
   <div class="scrim hidden" id="art-set">
     <div class="welcome" role="dialog" aria-modal="true" aria-labelledby="art-set-title">
       <h2 id="art-set-title">Artwork settings</h2>
@@ -1761,8 +1792,8 @@
       <div class="card">
         <label class="row switch-row">
           <div>
-            <div class="row-title">Find artwork online</div>
-            <div class="row-sub">Sends the names and Steam numbers of your games to Steam, and to SteamGridDB if you add a key.</div>
+            <div class="row-title">Find artwork and details online</div>
+            <div class="row-sub">Sends the names and Steam numbers of your games to Steam, to SteamGridDB if you add a key, and to IGDB, GameBrain and GG.deals through your Grim account when you're signed in.</div>
           </div>
           <input type="checkbox" class="switch" id="art-online">
         </label>
@@ -2173,6 +2204,7 @@
   <script src="js/settings.js"></script>
   <script src="js/boost.js"></script>
   <script src="js/games.js"></script>
+  <script src="js/gameinfo.js"></script>
   <script src="js/input.js"></script>
   <script src="js/git.js"></script>
   <script src="js/maintenance.js"></script>
