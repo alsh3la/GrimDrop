@@ -91,6 +91,7 @@ public sealed class Spotlight : IDisposable
         get => _config.Files;
         set { _config.Files = value; Save(); Changed?.Invoke(); }
     }
+    public SpotlightSearch Search => _search;
     public bool FileSearchAvailable => _search.FileSearchAvailable;
 
     // MARK: Shortcut

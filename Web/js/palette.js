@@ -31,8 +31,10 @@ function commands() {
   add("Actions", mic?.muted ? "Unmute microphone" : "Mute microphone", () => send("micToggle"), mic?.hotkey || "");
   add("Actions", "New countdown", () => { goTo("countdowns"); cdOpen(null); });
   add("Actions", "New text shortcut", () => { goTo("shortcuts"); tsOpen(null); });
-  add("Actions", "Update apps", () => goTo("apps"));
-  add("Actions", "Uninstall an app", () => { goTo("apps"); $("ap-search").focus(); });
+  mine.forEach((g) => g.apps.forEach((a) => { if (!a.missing) add("My apps", `Open ${a.name}`, () => openMine(a), g.name); }));
+  add("Actions", "New app category", () => { goTo("apps"); appsTab("mine"); openCategory(null); });
+  add("Actions", "Update apps", () => { goTo("apps"); appsTab("installed"); });
+  add("Actions", "Uninstall an app", () => { goTo("apps"); appsTab("installed"); $("ap-search").focus(); });
   add("Actions", "See which apps use the internet", () => goTo("internet"));
   add("Actions", "Grab text from the screen", () => send("grabNow"), grab?.hotkey || "");
   add("Actions", "Add a game…", () => { goTo("games"); send("gamesAdd"); });
@@ -90,7 +92,7 @@ function renderPalette() {
   paletteItems = words.length
     ? all.filter((c) => words.every((w) => c.title.toLowerCase().includes(w) || c.group.toLowerCase().includes(w)))
          .sort((a, b) => Number(!a.title.toLowerCase().startsWith(words[0])) - Number(!b.title.toLowerCase().startsWith(words[0])))
-    : all.filter((c) => c.group !== "Repositories" && c.group !== "Files");
+    : all.filter((c) => c.group !== "Repositories" && c.group !== "Files" && c.group !== "My apps");
   paletteSel = Math.min(paletteSel, Math.max(0, paletteItems.length - 1));
   let group = null;
   $("palette-list").innerHTML = paletteItems.length

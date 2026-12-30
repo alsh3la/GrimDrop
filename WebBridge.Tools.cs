@@ -4,7 +4,8 @@ using System.Text.Json.Nodes;
 namespace Drop;
 
 /// The pages Text shortcuts, Apps and Internet (Web\js\shortcuts.js, apps.js, internet.js).
-///   C# → JS: {type:"shortcuts"}, {type:"shortcutSaved"}, {type:"apps"}, {type:"appUpdates"}, {type:"internet"}, {type:"internetSpeed"}
+///   C# → JS: {type:"shortcuts"}, {type:"shortcutSaved"}, {type:"apps"}, {type:"appUpdates"}, {type:"categories"}, {type:"categorySaved"},
+///           {type:"startApps"}, {type:"startIcons"}, {type:"appNote"}, {type:"internet"}, {type:"internetSpeed"}
 ///   JS → C#: commands that begin with ts, ap and in.
 public sealed partial class WebBridge
 {
@@ -14,7 +15,10 @@ public sealed partial class WebBridge
     {
         var (shortcuts, apps, net) = (_window.TextShortcuts, _window.Apps, _window.NetUsage);
         if (on) { shortcuts.Changed += PushShortcuts; apps.Changed += PushApps; apps.Updates.Changed += PushUpdates; net.Changed += PushInternet; net.Speed += PushSpeed; }
-        else { shortcuts.Changed -= PushShortcuts; apps.Changed -= PushApps; apps.Updates.Changed -= PushUpdates; net.Changed -= PushInternet; net.Speed -= PushSpeed; }
+        var mine = _window.MyApps;
+        if (on) { mine.Categories.Changed += PushCategories; mine.Looked += PushCategories; }
+        else { mine.Categories.Changed -= PushCategories; mine.Looked -= PushCategories; }
+        if (!on) { shortcuts.Changed -= PushShortcuts; apps.Changed -= PushApps; apps.Updates.Changed -= PushUpdates; net.Changed -= PushInternet; net.Speed -= PushSpeed; }
     }
 
     private void PushShortcuts()
@@ -39,6 +43,32 @@ public sealed partial class WebBridge
         });
         PushUpdates();
     }
+
+    private void PushCategories()
+    {
+        if (!_ready) return;
+        var mine = _window.MyApps;
+        Post(new
+        {
+            type = "categories",
+            list = mine.Categories.All.Select(c => new
+            {
+                id = c.Id, name = c.Name, icon = c.Icon,
+                apps = c.Apps.Select(a => new { id = a.Id, name = a.Name, target = a.Target, exe = MyApps.IsProgram(a.Target), icon = mine.Icon(a.Target), missing = mine.Missing(a.Target) }),
+            }),
+        });
+    }
+
+    /// Start's apps to choose from, then their icons a few at a time.
+    private async Task PushStartAppsAsync()
+    {
+        var mine = _window.MyApps;
+        var all = await mine.StartAppsAsync();
+        Post(new { type = "startApps", apps = all.Select(a => new { name = a.Name, target = a.Target, icon = mine.Icon(a.Target) }) });
+        await mine.IconsAsync(all.Select(a => a.Target), icons => Post(new { type = "startIcons", icons }));
+    }
+
+    private void Note(string text) => Post(new { type = "appNote", text });
 
     private void PushUpdates()
     {
@@ -69,6 +99,7 @@ public sealed partial class WebBridge
     private async Task OnToolsAsync(string cmd, JsonNode? msg)
     {
         var (shortcuts, apps, net) = (_window.TextShortcuts, _window.Apps, _window.NetUsage);
+        var mine = _window.MyApps;
         switch (cmd)
         {
             case "tsOn": shortcuts.On = Yes(msg, "on"); break;
@@ -80,6 +111,7 @@ public sealed partial class WebBridge
 
             // The page is opened: the list every time, updates when they were last looked for a while ago.
             case "apShow":
+                _ = mine.LookAsync();
                 if (apps.Busy is null && apps.Updates.Busy is null) await apps.ScanAsync();
                 if (apps.Updates.Busy is null && !GameGuard.GameRunning && (apps.Updates.CheckedAt is not { } at || DateTime.Now - at > TimeSpan.FromHours(6))) await apps.Updates.CheckAsync();
                 break;
@@ -95,6 +127,40 @@ public sealed partial class WebBridge
             case "apRemove": await apps.RemoveAsync(Str(msg, "key")); break;
             case "apFolder": apps.OpenFolder(Str(msg, "key")); break;
             case "apWinget": Process.Start(new ProcessStartInfo("ms-windows-store://pdp/?ProductId=9NBLGGH4NNS1") { UseShellExecute = true })?.Dispose(); break;
+
+            // Your own categories.
+            case "apCatPut":
+                var (wrong, saved) = mine.Categories.Put(Str(msg, "id") is { Length: > 0 } which ? which : null, Str(msg, "name"), Str(msg, "icon"));
+                Post(new { type = "categorySaved", problem = wrong, id = saved });
+                break;
+            case "apCatRemove": mine.Categories.Remove(Str(msg, "id")); break;
+            case "apCatMove": mine.Categories.Move(Str(msg, "id"), Int(msg, "by") < 0 ? -1 : 1); break;
+            case "apStart": await PushStartAppsAsync(); break;
+            case "apAdd":
+                mine.Categories.Add(Str(msg, "id"), msg?["apps"]?.AsArray().OfType<JsonObject>().Select(a => (Str(a, "name"), Str(a, "target"))).ToList() ?? []);
+                await mine.LookAsync();
+                break;
+            case "apAddExe":
+                if (await _window.PickProgramsAsync() is { Count: > 0 } programs)
+                {
+                    var named = await Task.Run(() => programs.Select(p => (MyApps.NameOf(p), p)).ToList());
+                    var added = mine.Categories.Add(Str(msg, "id"), named);
+                    Note(added == 0 ? "That is in this category already." : added == 1 && named.Count == 1 ? $"{named[0].Item1} is added." : $"{added} apps are added.");
+                    await mine.LookAsync();
+                }
+                break;
+            case "apOpen":
+                if (await mine.OpenAsync(Str(msg, "id"), Yes(msg, "admin")) is { } notOpened) Note(notOpened);
+                break;
+            case "apMineName": mine.Categories.Rename(Str(msg, "id"), Str(msg, "name")); break;
+            case "apMineMove": mine.Categories.MoveApp(Str(msg, "id"), Str(msg, "to")); break;
+            case "apMineRemove": mine.Categories.RemoveApp(Str(msg, "id")); break;
+            case "apMineFolder":
+                if (mine.Categories.FindApp(Str(msg, "id")) is var (_, shown) && MyApps.IsProgram(shown.Target)) MainWindow.ShowInFolder(shown.Target);
+                break;
+            case "apMineExe":
+                if (await _window.PickProgramAsync() is { } other) { mine.Categories.SetProgram(Str(msg, "id"), other); await mine.LookAsync(); }
+                break;
 
             // Watched only while the page shows.
             case "inWatch": net.Watch(_internetShown = Yes(msg, "on")); PushInternet(); break;

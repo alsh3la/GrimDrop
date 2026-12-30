@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window
     public NetBlock NetBlock { get; }
     public NetUsage NetUsage { get; }
     public AppManager Apps { get; }
+    public MyApps MyApps { get; }
     public TextShortcuts TextShortcuts { get; }
     private readonly TextShortcutKeys _shortcutKeys;
     public GitDashboard Git { get; }
@@ -155,6 +156,7 @@ public sealed partial class MainWindow : Window
         Session.IncomingCall += peer => Notify($"Incoming call on {peer}", "Answer on the phone, or in Phone Link if it's set up.", ShowWindow);
         Session.SpeakerRequested += (peer, on) => { if (on) _ = Speaker.ConnectByNameAsync(peer); else Speaker.Disconnect(); };
         Spotlight = new Spotlight(this, DispatcherQueue);
+        MyApps = new MyApps(Spotlight.Search, AppPaths.File("apps.json"), ui);
 
         _bridge = new WebBridge(this, Web, Session);
         Session.InviteRequested = async (name, code) =>
@@ -431,6 +433,15 @@ public sealed partial class MainWindow : Window
         picker.FileTypeFilter.Add(".exe");
         InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
         return (await picker.PickSingleFileAsync())?.Path;
+    }
+
+    /// Programs (.exe) chosen by the user.
+    public async Task<List<string>> PickProgramsAsync()
+    {
+        var picker = new FileOpenPicker();
+        picker.FileTypeFilter.Add(".exe");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return [.. (await picker.PickMultipleFilesAsync()).Select(f => f.Path)];
     }
 
     /// Where to save a backup of the setup, or null.

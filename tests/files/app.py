@@ -5,6 +5,7 @@ For a build machine: run as administrator. It puts files in the user's folders a
 import json
 import os
 import pathlib
+import shutil
 import struct
 import subprocess
 import sys
@@ -59,6 +60,11 @@ twice = os.urandom(3_000_000)
 for name in ("Grim test copy 1.bin", "Grim test copy 2.bin"):
     (home / "Documents" / name).write_bytes(twice)
 data.mkdir(exist_ok=True)
+# A portable app in a category of its own, as if its .exe had been picked, and one that is gone.
+portable = home / "Documents" / "Grim test portable.exe"
+shutil.copy(r"C:\Windows\System32\cmd.exe", portable)
+(data / "apps.json").write_text(json.dumps({"Categories": [{"Name": "Grim test tools", "Icon": "toolbox", "Apps": [
+    {"Name": "Portable", "Target": str(portable)}, {"Name": "Gone", "Target": r"C:\nowhere\gone.exe"}]}]}), encoding="utf-8")
 (data / "settings.json").write_text(json.dumps({"Onboarded": True}), encoding="utf-8")
 if shots:
     shots.mkdir(parents=True, exist_ok=True)
@@ -246,6 +252,36 @@ try:
         print("        ", page.evaluate("() => `${apps.apps.length} apps, ${appUps.items.length} updates`"))
         if shots:
             page.screenshot(path=str(shots / "apps.png"))
+        # categories: a new one with an app from Start, a portable app, and one that is gone
+        def running(name):
+            for _ in range(30):
+                if name.lower() in subprocess.run(["tasklist", "/fi", f"imagename eq {name}"], capture_output=True, text=True, errors="replace").stdout.lower():
+                    subprocess.run(["taskkill", "/f", "/im", name], capture_output=True)
+                    return True
+                time.sleep(0.5)
+            return False
+        wait("a portable app with its icon, and one that is gone", "() => mine[0]?.apps.find((a) => a.name === 'Portable')?.icon && mine[0].apps.find((a) => a.name === 'Gone').missing")
+        page.click('#ap-tabs [data-tab="mine"]')
+        page.click('.mine-app:has-text("Portable")')
+        assert running(portable.name), "the portable app didn't open"
+        print("ok      the portable app opens")
+        page.click("#mine-new"); page.fill("#mc-name", "Grim test new"); page.click("#mc-yes")
+        wait("Start's apps", "() => mineAdd?.apps?.length > 5")
+        wait("their icons", "() => mineAdd.apps.filter((a) => a.icon).length > mineAdd.apps.length / 2")
+        print("        ", page.evaluate("() => mineAdd.apps.map((a) => a.name + ' = ' + a.target).join('; ')")[:3000])
+        pick = page.evaluate("() => mineAdd.apps.find((a) => /charmap/i.test(a.target) || a.name === 'Character Map')")
+        assert pick, "Character Map isn't in Start"
+        page.fill("#ma-search", pick["name"]); page.click(".ma-row >> nth=0")
+        if shots:
+            page.screenshot(path=str(shots / "my-apps-add.png"))
+        page.click("#ma-yes")
+        wait("it is in the new category", "() => mine[1]?.name === 'Grim test new' && mine[1].apps.length === 1 && mine[1].apps[0].icon && !mine[1].apps[0].missing")
+        if shots:
+            page.screenshot(path=str(shots / "my-apps.png"))
+        page.click(f'.mine-app:has-text("{pick["name"]}")')
+        assert running("charmap.exe"), "the app from Start didn't open"
+        print("ok      the app from Start opens")
+        assert "Grim test new" in (data / "apps.json").read_text(encoding="utf-8")
         page.click('[data-page="shortcuts"]'); page.click("#ts-add")
         page.fill("#ts-keys", ";grim"); page.fill("#ts-text", "typed by Grim"); page.click("#ts-yes")
         wait("a text shortcut", "() => ts.items.some((i) => i.keys === ';grim') && document.getElementById('ts-editor').classList.contains('hidden')")

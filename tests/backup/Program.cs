@@ -31,6 +31,7 @@ foreach (var secret in new[] { "identity.bin", "paired.json", "musicbot.json", "
     Put(a, secret, """{"token":"SECRET"}""");
 Put(a, "shelf.json", """{"Items":["SECRET-file"],"EdgeZone":false}""");
 Put(a, "mic.json", "{ broken");
+Put(a, "apps.json", """{"Categories":[{"Id":"1","Name":"Tools","Icon":"toolbox","Apps":[{"Id":"2","Name":"P","Target":"C:\\Users\\rs\\Portable\\p.exe"},{"Id":"3","Name":"Q","Target":"app:Q_x!App"}]}]}""");
 Put(a, "Avatar/avatar.png", "picture");
 
 var file = Path.Combine(root, "my.grimbackup");
@@ -57,6 +58,8 @@ Check("only once", !SetupBackup.ApplyPending(b, NewHome));
 var s = Get(b, "settings.json");
 Check("settings", (string?)s["Theme"] == "black" && (string?)s["Accent"] == "teal" && (string?)s["Sidebar"] == "{\"v\":1}", s);
 Check("this PC's own and newer settings stay", (bool?)s["Onboarded"] == false && (int?)s["NewerSetting"] == 7, s);
+var portable = Get(b, "apps.json")["Categories"]![0]!["Apps"]!;
+Check("app categories, with portable apps in this PC's user folder", (string?)portable[0]!["Target"] == @"D:\Users\Rami\Portable\p.exe" && (string?)portable[1]!["Target"] == "app:Q_x!App", portable);
 Check("the user folder is this PC's", (string?)s["ReceiveDirectory"] == @"D:\Users\Rami\Drops", s);
 var g = Get(b, "gameboost-settings.json");
 var game = g["Games"]![0]!;

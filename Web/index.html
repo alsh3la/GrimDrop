@@ -1239,8 +1239,17 @@
       <section class="page hidden" id="page-apps">
         <header class="page-head">
           <h1>Apps</h1>
-          <p>Everything installed on this PC: update it all at once, and uninstall what you don't need.</p>
+          <p>Your apps in your own categories, and everything installed on this PC to update or uninstall.</p>
         </header>
+        <div class="tabs" id="ap-tabs" role="tablist">
+          <button class="tab active" data-tab="mine" role="tab" aria-selected="true">My apps</button>
+          <button class="tab" data-tab="installed" role="tab" aria-selected="false">Installed <span class="n" id="ap-n"></span></button>
+        </div>
+        <div class="tab-panel" data-panel="mine">
+          <div class="mine-bar"><button class="btn primary" id="mine-new">New category</button><div class="btn-row" id="mine-ideas"></div></div>
+          <div class="live-list" id="mine-list"></div>
+        </div>
+        <div class="tab-panel hidden" data-panel="installed">
         <div class="card boost-hero">
           <div class="boost-ram">
             <div class="boost-ram-head"><span class="row-title" id="ap-count">–</span></div>
@@ -1269,6 +1278,7 @@
           </div>
         </div>
         <div class="card list live-list" id="ap-list"></div>
+        </div>
       </section>
 
       <section class="page hidden" id="page-internet">
@@ -1988,6 +1998,27 @@
     </div>
   </div>
 
+  <!-- Apps › My apps: a category's (or an app's) name, and choosing apps -->
+  <div class="scrim hidden" id="mc-editor">
+    <div class="dialog ts-dialog" role="dialog" aria-labelledby="mc-head">
+      <h2 id="mc-head"></h2>
+      <label class="ts-label" for="mc-name">Name</label>
+      <input type="text" class="search grow" id="mc-name" maxlength="40" autocomplete="off" spellcheck="false" dir="auto">
+      <div id="mc-look"><div class="ts-label">Icon</div><div class="ge-icons" id="mc-icons" role="group" aria-label="Icon"></div></div>
+      <div class="mt-blocked hidden" id="mc-problem" role="alert"></div>
+      <div class="dialog-actions"><button class="btn" id="mc-no">Cancel</button><button class="btn primary" id="mc-yes">Save</button></div>
+    </div>
+  </div>
+  <div class="scrim hidden" id="ma-editor">
+    <div class="dialog ma-dialog" role="dialog" aria-labelledby="ma-head">
+      <h2 id="ma-head" dir="auto"></h2>
+      <input type="text" class="search" id="ma-search" placeholder="Search your apps" aria-label="Search your apps" autocomplete="off" spellcheck="false">
+      <div class="list live-list ma-list" id="ma-list"></div>
+      <div class="ma-exe"><div><div class="row-title">Not in the list, or portable?</div><div class="row-sub">Pick its .exe instead.</div></div><button class="btn" id="ma-exe">Pick an .exe…</button></div>
+      <div class="dialog-actions"><button class="btn" id="ma-no">Close</button><button class="btn primary" id="ma-yes" disabled>Add</button></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status"></div>
 
   <div class="drag-overlay hidden" id="drag-overlay">
@@ -2020,6 +2051,7 @@
   <script src="js/backup.js"></script>
   <script src="js/shortcuts.js"></script>
   <script src="js/apps.js"></script>
+  <script src="js/myapps.js"></script>
   <script src="js/internet.js"></script>
   <script src="js/main.js"></script>
   <script src="js/preview.js"></script>

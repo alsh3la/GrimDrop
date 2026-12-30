@@ -35,6 +35,7 @@ public sealed class SpotlightSearch
     private readonly StaWorker _sta = new("Spotlight shell");
     private readonly ConcurrentDictionary<string, string> _icons = new();
     private List<(string Name, string Path)> _apps = [];
+    private HashSet<string> _appPaths = [];                 // also the ones left out of the list
     private DateTime _appsAt = DateTime.MinValue;
     private Task? _appsTask;
 
@@ -51,6 +52,7 @@ public sealed class SpotlightSearch
         {
             var list = new List<(string, string)>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var type = Type.GetTypeFromProgID("Shell.Application")!;
             dynamic shell = Activator.CreateInstance(type)!;
             try
@@ -61,6 +63,7 @@ public sealed class SpotlightSearch
                     string name = item.Name;
                     string path = item.Path;
                     if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(path)) continue;
+                    paths.Add(path);
                     if (Regex.IsMatch(name, @"\b(uninstall|uninstaller|readme|release notes|documentation|help file|website|license)\b", RegexOptions.IgnoreCase)) continue;
                     if (path.EndsWith(".url", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".chm", StringComparison.OrdinalIgnoreCase)
                         || path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)) continue;
@@ -69,9 +72,21 @@ public sealed class SpotlightSearch
             }
             finally { Marshal.FinalReleaseComObject(shell); }
             _apps = list;
+            _appPaths = paths;
             _appsAt = DateTime.Now;
             Log.Info("spotlight", $"{list.Count} apps");
         });
+    }
+
+    /// Everything in Start: its name and how the shell calls it (shell:AppsFolder\{Path}).
+    public IReadOnlyList<(string Name, string Path)> AllApps => _apps;
+    public bool HasApp(string path) => _appPaths.Contains(path);
+
+    /// The shell's icon for a file or "shell:AppsFolder\…", or null.
+    public async Task<string?> IconAsync(string parsingName)
+    {
+        try { return await _sta.RunAsync(() => ShellImage.Get(parsingName, 64)) is { } pixels ? await PngDataUrlAsync(pixels) : null; }
+        catch (Exception ex) { Log.Quiet(ex); return null; }
     }
 
     public IEnumerable<SpotItem> Apps(string query, Func<string, int> boost)
@@ -182,10 +197,7 @@ public sealed class SpotlightSearch
             try
             {
                 if (item.Kind == "app")
-                {
-                    var pixels = await _sta.RunAsync(() => ShellImage.Get("shell:AppsFolder\\" + item.Path, 64));
-                    if (pixels is not null) icon = await PngDataUrlAsync(pixels.Value);
-                }
+                    icon = await IconAsync("shell:AppsFolder\\" + item.Path);
                 else icon = await Thumbnails.ForFileAsync(item.Path!, 64, preview: item.Kind == "file");
             }
             catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }

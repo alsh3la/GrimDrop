@@ -156,7 +156,15 @@ The page **Internet** has the same button on each app:
 - Windows' own programs and Store apps have no Block button: Windows needs the first, and the second change their path with every update.
 
 ## Apps
-Sidebar › **Apps** (`AppManager.cs`, `AppUpdates.cs`) lists what Windows' Settings and the Store list as installed.
+Sidebar › **Apps** has two tabs.
+
+**My apps** (`AppCategories.cs`, `MyApps.cs`): your own categories, such as *Video editing* or *Tools and utilities*, each with a name, an icon and apps. One click opens an app.
+- **Add apps** lists everything in Windows' Start. An app that isn't there, such as a portable one, is added with **Pick an .exe…** and opened from where it is.
+- Right-click an app to rename it, move it to another category, open it as administrator (`.exe` only) or pick another `.exe`. *Not found* means its file is gone
+  or Start doesn't have it any more. Removing an app or a category never touches the app itself.
+- Search (Ctrl+K) opens them too. Saved in `%LOCALAPPDATA%\Grim\apps.json`, and part of the backup.
+
+**Installed** (`AppManager.cs`, `AppUpdates.cs`) lists what Windows' Settings and the Store list as installed.
 - **Update all** and **Update** use winget, Microsoft's own installer (App Installer, part of Windows 11): it downloads from the app's maker,
   checks the download and runs the installer silently, one app after the other. Open apps may close, so Grim asks first. Updates are looked
   for when the page is opened and the last look was over 6 hours ago. Apps whose installed version winget can't tell are left out.
@@ -340,7 +348,7 @@ yt-dlp) into `%LOCALAPPDATA%\Grim\DiscordMusic`; nothing is installed on the PC.
 ## Backup
 **Settings › Backup** saves the setup in one `.grimbackup` file (plain JSON) and restores it, on this PC or another one (`SetupBackup.cs`).
 - In it: settings, theme, accent and sidebar, shortcuts, Spotlight pins, games and boost options, display presets, repository folders,
-  text shortcuts, maintenance choices, countdowns and the account picture. A new settings file has to be added to the list in `SetupBackup.cs`.
+  text shortcuts, app categories, maintenance choices, countdowns and the account picture. A new settings file has to be added to the list in `SetupBackup.cs`.
 - Not in it: this PC's key and paired devices, the bots' tokens and links, blocked programs, Spotlight history and the Shelf's files.
   Restoring leaves the ones on the PC as they are.
 - Restoring restarts Grim: the backup is put in place at start, before anything reads its settings. The setup from before is kept
@@ -360,6 +368,7 @@ dotnet run --project tests/games       # finding installed games and their artwo
 dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)
 dotnet run --project tests/netblock    # blocking a program's internet (Windows, as administrator)
 dotnet run --project tests/shortcuts   # text shortcuts: what is allowed, date, time and cursor
+dotnet run --project tests/categories  # your own app categories: what is allowed, moving, reading a damaged file
 dotnet run --project tests/shortcutkeys # typing them into a real text box (Windows)
 dotnet run --project tests/apps        # installed apps, uninstalling one, updates (Windows, a build machine: it updates an app)
 dotnet run --project tests/internet    # measuring a download per app (Windows, as administrator)
