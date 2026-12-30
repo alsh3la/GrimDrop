@@ -1408,6 +1408,45 @@
           </div>
         </div>
 
+        <div id="acc">
+          <div class="section-label">Account</div>
+          <div class="card">
+            <div class="row">
+              <div>
+                <div class="row-title" id="acc-title"></div>
+                <div class="row-sub" id="acc-sub"></div>
+                <div class="row-sub hidden" id="acc-problem" role="status"></div>
+              </div>
+              <button class="btn small" id="acc-new">Create account…</button>
+              <button class="btn small primary" id="acc-in">Sign in…</button>
+              <button class="btn small" id="acc-out">Sign out</button>
+            </div>
+            <div class="row hidden" id="acc-offer">
+              <div>
+                <div class="row-title" id="acc-offer-title"></div>
+                <div class="row-sub" id="acc-offer-sub"></div>
+              </div>
+              <button class="btn small" id="acc-keep">Keep this PC's</button>
+              <button class="btn small primary" id="acc-load">Load…</button>
+            </div>
+            <div class="row" id="acc-sync-row">
+              <div>
+                <div class="row-title">Sync</div>
+                <div class="row-sub" id="acc-status"></div>
+              </div>
+              <button class="btn small" id="acc-sync">Sync now</button>
+            </div>
+            <div class="row" id="acc-delete-row">
+              <div>
+                <div class="row-title">Online copy</div>
+                <div class="row-sub">It's locked on this PC before it's sent, so only your password opens it.</div>
+              </div>
+              <button class="btn small" id="acc-delete">Delete…</button>
+            </div>
+          </div>
+          <div class="row-sub tab-note">Synced: the same things a backup has. Not synced: paired devices, the music bots' tokens and links, and programs blocked from the internet.</div>
+        </div>
+
         <div class="section-label">Backup</div>
         <div class="card">
           <div class="row">
@@ -1885,6 +1924,28 @@
     </div>
   </div>
 
+  <!-- Settings › Account (js/account.js) -->
+  <div class="scrim hidden" id="acc-dialog">
+    <form class="dialog ts-dialog" role="dialog" aria-modal="true" aria-labelledby="acc-head" id="acc-form">
+      <h2 id="acc-head"></h2>
+      <label class="ts-label" for="acc-address">Address of your account service</label>
+      <input type="text" class="search grow" id="acc-address" placeholder="https://rs-account.….workers.dev" maxlength="200" autocomplete="off" spellcheck="false">
+      <label class="ts-label" for="acc-name">User ID</label>
+      <input type="text" class="search grow" id="acc-name" maxlength="64" autocomplete="off" spellcheck="false">
+      <label class="ts-label" for="acc-pass">Password</label>
+      <input type="password" class="search grow" id="acc-pass" maxlength="200" autocomplete="off">
+      <div id="acc-more">
+        <label class="ts-label" for="acc-pass2">Password again</label>
+        <input type="password" class="search grow" id="acc-pass2" maxlength="200" autocomplete="off">
+        <label class="ts-label" for="acc-code">Setup code (deploy.bat showed it)</label>
+        <input type="text" class="search grow" id="acc-code" maxlength="64" autocomplete="off" spellcheck="false">
+        <p class="row-sub tab-note">Nobody can recover a forgotten password, not even the service. Keep it somewhere safe.</p>
+      </div>
+      <div class="mt-blocked hidden" id="acc-wrong" role="alert"></div>
+      <div class="dialog-actions"><button type="button" class="btn" id="acc-no">Cancel</button><button class="btn primary" id="acc-yes"></button></div>
+    </form>
+  </div>
+
   <!-- Files › Choose folders (js/filelib.js) -->
   <div class="scrim hidden" id="fl-places">
     <div class="dialog fl-dialog" role="dialog" aria-labelledby="fl-places-title">
@@ -2049,6 +2110,7 @@
   <script src="js/maintenance.js"></script>
   <script src="js/countdowns.js"></script>
   <script src="js/backup.js"></script>
+  <script src="js/account.js"></script>
   <script src="js/shortcuts.js"></script>
   <script src="js/apps.js"></script>
   <script src="js/myapps.js"></script>

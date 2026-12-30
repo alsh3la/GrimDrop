@@ -345,6 +345,14 @@ yt-dlp) into `%LOCALAPPDATA%\Grim\DiscordMusic`; nothing is installed on the PC.
 - It starts with Grim if it was on, and starts again by itself if it falls. The PC stays awake while music plays.
 - The token is encrypted for your Windows account. Run the bot in one place only.
 
+## Account
+**Settings › Account** signs in to RS's own account service and keeps the setup the same on every PC (`SetupSync.cs`, `OwnAccount.cs`, `WebBridge.Account.cs`).
+The service runs on RS's Cloudflare and is made for more apps than Grim: [Account/README.md](Account/README.md) has how to deploy it and how to connect another app.
+- What is synced is exactly what a backup has (below). It's locked with a key made from the password before it leaves the PC.
+- Changes here go online within 5 minutes. Changes from another PC are offered, because loading them restarts Grim. If both changed, Grim asks which to keep.
+- The sign-in is in `account.bin` (DPAPI), what was last synced in `sync.json`. Neither is in a backup.
+- The tests need the service on this computer: `npx wrangler dev --port 8799 --var SETUP_CODE:test-code` in `Account/cloud` (after `npm install`).
+
 ## Backup
 **Settings › Backup** saves the setup in one `.grimbackup` file (plain JSON) and restores it, on this PC or another one (`SetupBackup.cs`).
 - In it: settings, theme, accent and sidebar, shortcuts, Spotlight pins, games and boost options, display presets, repository folders,
@@ -360,6 +368,7 @@ yt-dlp) into `%LOCALAPPDATA%\Grim\DiscordMusic`; nothing is installed on the PC.
 node --test tests/worker.test.mjs      # the music bot on Cloudflare
 python -m unittest discover tests      # the music bot on the PC
 dotnet run --project tests/botfiles    # fetching the music bot's files from GitHub
+dotnet run --project tests/sync        # signing in and syncing, with the account service running here
 dotnet run --project tests/backup      # backing up and restoring the setup
 dotnet run --project tests/files       # the list of files behind the Files page, folders, tags, storage
 dotnet run --project tests/changes     # moving, copying, deleting and undoing files, also when cut off in the middle

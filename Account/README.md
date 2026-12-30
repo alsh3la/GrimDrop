@@ -1,0 +1,39 @@
+# RS's account
+One login for all of RS's apps, on RS's own Cloudflare. Grim is the first app that uses it.
+
+- **Worker** (`cloud/src/worker.js`) with a **D1** database (`rs-account`): one account, the devices signed in, and which revision of each app's data counts.
+- **R2** (bucket `rs-account`): the data itself, one object for each revision, `app/key/revision`. Old revisions are deleted.
+- One account per service. An app only reaches its own data.
+
+## Put it online
+Run `cloud\deploy.bat`. It asks you to sign in to Cloudflare, makes the database and the bucket, and shows the **address** and a **setup code**.
+Make the account in Grim: **Settings › General › Account › Create account**. Run `deploy.bat` again to update the service; the account stays.
+
+**Forgotten password:** nobody can recover it, and what is online can't be opened without it. Start over with the setup code
+(`curl -d '{"setup":"CODE"}' ADDRESS/v1/reset`), make a new account, and sync from a PC that still has the setup. This deletes the online data of **every** app.
+A lost setup code: `deploy.bat -NewCode`.
+
+## Connect another app
+Everything is JSON over HTTPS under `/v1/`. An error is `{"error": "..."}`.
+
+| Request | Sends | Answer |
+|---|---|---|
+| `POST signup` | `setup, name, salt, key, vault` | 201 · `wrong-code` · `exists` |
+| `POST salt` | `name` | `salt` |
+| `POST login` | `name, key, app, device` | `token, vault` · `wrong-login` · `too-many` |
+| `POST logout` | token | |
+| `GET data/KEY` | token | `revision, about, size, at` · 404 |
+| `GET data/KEY/content` | token | the bytes, `X-Revision` |
+| `PUT data/KEY` | token, `If-Match: revision` or `none`, `X-About`, the bytes (50 MB at most) | `revision, at` · 412 `changed` |
+| `DELETE data/KEY` | token | |
+
+The token goes in `Authorization: Bearer`. `app` and `KEY` are lower-case letters, digits and `-` (`KEY` also `.` and `_`).
+
+The keys, the same in every app (`OwnAccount.cs` is the example):
+1. `name`: trimmed, NFKC, lower case. `password`: NFKC, UTF-8. `salt`: 16 random bytes, base64.
+2. `master = PBKDF2-SHA256(password, salt, 600000, 32 bytes)`
+3. `HKDF-SHA256(master, no salt, info "rs-account:sign-in")` in lower-case hex is `key`. The one with info `rs-account:vault` stays on the device.
+4. `vault` is the account's random 32-byte key, locked with that second key. Each app's own key is `HKDF-SHA256(account key, info "rs-account:app:NAME")`. Keep only that one.
+5. Locked means AES-256-GCM: 12-byte nonce, data, 16-byte tag. The additional data says what it is: `vault`, or in Grim `setup` and `setup:about`.
+
+Google could become a second way into the same account, but Google can't open the vault: a new device would still need the password, or a device that is already signed in.

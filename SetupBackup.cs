@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -13,7 +15,8 @@ public static partial class SetupBackup
     public const string Extension = ".grimbackup";
     private const string Format = "grim-setup";
     private const int FormatVersion = 1;
-    private const long MaxBytes = 100_000_000, MaxPicture = 50_000_000;
+    public const long MaxBytes = 100_000_000;
+    private const long MaxPicture = 50_000_000;
     /// Pictures of your own for games, all together. With the profile picture and base64 this still fits in MaxBytes.
     private const long MaxArtwork = 20_000_000;
     private const string PendingFile = "restore-pending.json", PageFile = "restore-page.json";
@@ -102,16 +105,48 @@ public static partial class SetupBackup
     [GeneratedRegex(@"^[0-9a-f]{16}/(cover|banner|background|logo)-p-[0-9a-f]{16}\.(jpg|png|webp)\z")]
     private static partial Regex ArtworkFile();
 
+    /// What the page remembers only because of where someone last was. It goes along, but isn't a change worth syncing.
+    private static readonly string[] Passing = ["fl-last", "fl-second", "fl-tree"];
+
+    /// The same for two backups with the same setup, whichever PC, user folder or moment they're from.
+    public static string Fingerprint(JsonObject backup)
+    {
+        var home = Text(backup, "home");
+        var page = (JsonObject?)backup["page"]?.DeepClone() ?? [];
+        foreach (var key in Passing) page.Remove(key);
+        var same = new JsonObject
+        {
+            ["files"] = Move(backup["files"], home, "~"),
+            ["page"] = Move(page, home, "~"),
+            ["picture"] = backup["picture"]?.DeepClone(),
+            ["artwork"] = backup["artwork"]?.DeepClone(),
+            ["startWithWindows"] = backup["startWithWindows"]?.DeepClone(),
+        };
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Sorted(same)!.ToJsonString())));
+    }
+
+    private static JsonNode? Sorted(JsonNode? node) => node switch
+    {
+        JsonObject o => new JsonObject(o.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Sorted(p.Value)))),
+        JsonArray a => new JsonArray([.. a.Select(Sorted)]),
+        _ => node?.DeepClone(),
+    };
+
     // MARK: Restoring
 
     /// Reads and checks a backup. The message of what it throws is for the page.
     public static JsonObject Read(string path)
     {
         if (new FileInfo(path).Length > MaxBytes) throw new InvalidDataException("This file is too big to be a Grim backup.");
+        return Parse(File.ReadAllText(path));
+    }
+
+    public static JsonObject Parse(string text)
+    {
         JsonObject? root = null;
         try
         {
-            root = JsonNode.Parse(File.ReadAllText(path), documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject;
+            root = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject;
         }
         catch (JsonException ex) { Log.Quiet(ex); }
         if (root is null || Text(root, "format") != Format || root["files"] is not JsonObject)

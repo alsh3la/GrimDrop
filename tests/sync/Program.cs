@@ -1,0 +1,194 @@
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json.Nodes;
+using Drop;
+
+int passed = 0, failed = 0;
+void Check(string what, bool ok, object? got = null)
+{
+    if (ok) { passed++; return; }
+    failed++;
+    Console.WriteLine($"FAILED  {what}{(got is null ? "" : $"  (got {got})")}");
+}
+
+var root = Directory.CreateTempSubdirectory("grim-sync").FullName;
+var address = args.FirstOrDefault() ?? "http://127.0.0.1:8799";
+const string Code = "test-code", Password = "correct horse battery";
+var wire = new Wire();
+var http = new HttpClient(wire);
+byte[] Flip(byte[] data) => [.. data.Select(b => (byte)(b ^ 0x5A))];
+
+Pc New(string name, string home)
+{
+    var data = Path.Combine(root, name);
+    Directory.CreateDirectory(data);
+    var account = new OwnAccount(http, Path.Combine(data, "account.bin"), Flip, Flip);
+    JsonObject Make() => SetupBackup.Make(data, home, name, true, new JsonObject { ["fl-last"] = home + name });
+    return new(data, home, account, new SetupSync(account, Path.Combine(data, "sync.json"), () => Task.FromResult(Make())));
+}
+void Theme(Pc pc, string theme) => File.WriteAllText(Path.Combine(pc.Data, "settings.json"),
+    new JsonObject { ["Theme"] = theme, ["ReceiveDirectory"] = pc.Home + @"\Drops" }.ToJsonString());
+JsonObject Settings(Pc pc) => (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(pc.Data, "settings.json")))!;
+async Task Load(Pc pc)
+{
+    var (setup, online) = (await pc.Sync.TakeAsync())!.Value;
+    SetupBackup.Stage(setup, pc.Data);
+    pc.Sync.Loaded(online);
+    SetupBackup.ApplyPending(pc.Data, pc.Home);
+    SetupBackup.TakePage(pc.Data);
+}
+async Task<string> Refused(Func<Task> work) { try { await work(); return ""; } catch (AccountException ex) { return ex.Message; } }
+async Task<string?> Ask(string path, object body) => (await (await http.PostAsJsonAsync($"{address}/v1/{path}", body)).Content.ReadFromJsonAsync<JsonObject>())!.ToJsonString();
+
+await Ask("reset", new { setup = Code });                                          // whatever an earlier run left
+
+// Making the account, and signing in
+var old = New("OLD-PC", @"C:\Users\rs");
+Theme(old, "black");
+Check("a stranger can't make the account", (await Refused(() => old.Account.CreateAsync(address, "rs", Password, "guess", "OLD-PC", default))).Contains("setup code"));
+Check("a short password is refused", (await Refused(() => old.Account.CreateAsync(address, "rs", "short", Code, "OLD-PC", default))).Contains("at least"));
+Check("only https", (await Refused(() => old.Account.SignInAsync("http://example.com", "rs", Password, "x", default))).Contains("address"));
+wire.Sent.Clear();
+await old.Account.CreateAsync(address, " RS ", Password, Code, "OLD-PC", default);
+Check("signed in", old.Account is { SignedIn: true, Name: "rs" }, old.Account.Name);
+Check("the password never leaves the PC", wire.Sent.Count > 0 && !wire.Sent.Any(s => s.Contains("horse")));
+Check("only one account", (await Refused(() => New("X", "x").Account.CreateAsync(address, "eve", Password, Code, "X", default))).Contains("already"));
+Check("remembered after a restart", New("OLD-PC", old.Home).Account.SignedIn);
+
+// The first PC saves its setup
+await old.Sync.CheckAsync();
+Check("saved online", wire.Puts == 1 && old.Sync.Problem is null, old.Sync.Problem);
+Check("the service can't read it", !wire.Sent.Any(s => s.Contains("Theme") || s.Contains("OLD-PC\",\"made")));
+await old.Sync.CheckAsync();
+Check("nothing changed, nothing sent", wire.Puts == 1);
+Theme(old, "dark");
+await old.Sync.CheckAsync();
+Check("a change goes online", wire.Puts == 2 && old.Sync.Problem is null, old.Sync.Problem);
+
+// A new PC with its own fresh settings
+var pc2 = New("NEW-PC", @"D:\Users\Rami");
+Theme(pc2, "black");
+Check("a wrong password", (await Refused(() => pc2.Account.SignInAsync(address, "rs", Password + "!", "NEW-PC", default))).Contains("wrong") && !pc2.Account.SignedIn);
+Check("a wrong name says the same", (await Refused(() => pc2.Account.SignInAsync(address, "eve", Password, "NEW-PC", default))).Contains("user ID or password"));
+await pc2.Account.SignInAsync(address, "Rs", Password, "NEW-PC", default);
+await pc2.Sync.CheckAsync();
+Check("asks first", pc2.Sync.Offer is { Why: "first", Online.Pc: "OLD-PC" } && wire.Puts == 2 && (string?)Settings(pc2)["Theme"] == "black", pc2.Sync.Offer);
+pc2.Sync.NotNow();
+await pc2.Sync.CheckAsync();
+Check("not now is remembered, and nothing is overwritten", pc2.Sync.PutOff && wire.Puts == 2);
+await Load(pc2);
+Check("loaded, in this PC's user folder", (string?)Settings(pc2)["Theme"] == "dark" && (string?)Settings(pc2)["ReceiveDirectory"] == @"D:\Users\Rami\Drops", Settings(pc2));
+await pc2.Sync.CheckAsync();
+Check("the same now", pc2.Sync.Offer is null && wire.Puts == 2);
+await old.Sync.CheckAsync();
+Check("the old PC has nothing to do", old.Sync.Offer is null && wire.Puts == 2);
+
+// Changes on one, then on both
+Theme(pc2, "blue");
+await pc2.Sync.CheckAsync();
+await old.Sync.CheckAsync();
+Check("the other PC is offered the change", old.Sync.Offer?.Why == "newer" && wire.Puts == 3, old.Sync.Offer);
+Theme(old, "mine");
+await old.Sync.CheckAsync();
+Check("both changed: it asks", old.Sync.Offer?.Why == "both" && wire.Puts == 3, old.Sync.Offer);
+await old.Sync.KeepMineAsync();
+await pc2.Sync.CheckAsync();
+Check("this PC's setup won", old.Sync.Offer is null && pc2.Sync.Offer?.Online.Pc == "OLD-PC", pc2.Sync.Offer);
+var late = "";
+try { await pc2.Account.WriteAsync("{}", "x", "NEW-PC", "an-older-revision", default); } catch (ChangedOnlineException) { late = "refused"; }
+Check("two PCs saving at once can't undo each other", late == "refused");
+var now = (await old.Account.LatestAsync(default))!.Revision;
+var race = await Task.WhenAll(Enumerable.Range(0, 6).Select(async i =>
+{
+    var pc = i % 2 == 0 ? old : pc2;
+    try { return (await pc.Account.WriteAsync($"race {i}", $"print {i}", "PC", now, default)).Revision; } catch (ChangedOnlineException) { return null; }
+}));
+var winner = Array.FindIndex(race, r => r is not null);
+Check("six at the same moment: one wins, and its setup is the one online", race.Count(r => r is not null) == 1
+    && (await old.Account.LatestAsync(default))!.Fingerprint == $"print {winner}" && await pc2.Account.ReadAsync(default) == $"race {winner}", string.Join(",", race));
+await old.Sync.KeepMineAsync();
+await Load(pc2);
+Check("and reached the other", (string?)Settings(pc2)["Theme"] == "mine");
+
+// A big setup, with a picture
+Directory.CreateDirectory(Path.Combine(old.Data, "Avatar"));
+var picture = new byte[9_000_000];
+new Random(1).NextBytes(picture);
+File.WriteAllBytes(Path.Combine(old.Data, "Avatar", "avatar.png"), picture);
+await old.Sync.CheckAsync();
+await pc2.Sync.CheckAsync();
+await Load(pc2);
+Check("9 MB there and back", File.ReadAllBytes(Path.Combine(pc2.Data, "Avatar", "avatar.png")).SequenceEqual(picture), old.Sync.Problem ?? pc2.Sync.Problem);
+
+// Things that go wrong
+wire.Down = true;
+Theme(old, "later");
+await old.Sync.CheckAsync();
+Check("offline is said, not thrown", old.Sync.Problem?.Contains("reached") == true && !old.Sync.Busy, old.Sync.Problem);
+wire.Down = false;
+await old.Sync.CheckAsync();
+Check("sent when back online", old.Sync.Problem is null, old.Sync.Problem);
+wire.Damage = true;
+Check("a damaged setup is refused", await pc2.Sync.TakeAsync() is null && pc2.Sync.Problem?.Contains("damaged") == true && (string?)Settings(pc2)["Theme"] == "mine", pc2.Sync.Problem);
+wire.Damage = false;
+
+// Another app, with the same login, must not see Grim's data
+var other = new HttpClient { BaseAddress = new Uri(address) };
+Check("nothing without signing in", (int)(await other.GetAsync("/v1/data/setup")).StatusCode == 401);
+other.DefaultRequestHeaders.Authorization = new("Bearer", await wire.LoginAsync(address, "other-app"));
+Check("each app has its own data", (int)(await other.GetAsync("/v1/data/setup")).StatusCode == 404);
+
+// Leaving
+await pc2.Sync.DeleteOnlineAsync();
+Check("deleted online", pc2.Sync.Problem is null && await pc2.Account.LatestAsync(default) is null, pc2.Sync.Problem);
+var session = File.ReadAllBytes(Path.Combine(pc2.Data, "account.bin"));
+await pc2.Account.SignOutAsync();
+Check("signed out", !pc2.Account.SignedIn && !File.Exists(Path.Combine(pc2.Data, "account.bin")));
+File.WriteAllBytes(Path.Combine(pc2.Data, "account.bin"), session);
+var again = New("NEW-PC", pc2.Home);
+await again.Sync.CheckAsync();
+Check("the old sign-in no longer works", again.Sync.Problem?.Contains("Sign in again") == true && !again.Account.SignedIn, again.Sync.Problem);
+var said = "";
+for (var i = 0; i < 12; i++) said = await Refused(() => again.Account.SignInAsync(address, "rs", "guess number " + i, "x", default));
+Check("guessing is stopped", said.Contains("Too many"), said);
+Check("a signed-in PC doesn't notice", await old.Account.LatestAsync(default) is null && old.Account.SignedIn);
+
+Directory.Delete(root, recursive: true);
+Console.WriteLine($"{passed} passed, {failed} failed");
+return failed == 0 ? 0 : 1;
+
+record Pc(string Data, string Home, OwnAccount Account, SetupSync Sync);
+
+/// The way to the service: remembers what was sent, and can be cut or damage what comes back.
+class Wire() : DelegatingHandler(new HttpClientHandler { UseProxy = false })
+{
+    public bool Down, Damage;
+    public int Puts;
+    public readonly List<string> Sent = [];
+    private string? _login;
+
+    /// Signs in as another app with what Grim sent.
+    public async Task<string> LoginAsync(string address, string app)
+    {
+        using var http = new HttpClient();
+        var body = _login!.Replace("\"app\":\"grim\"", $"\"app\":\"{app}\"");
+        return (string)(await (await http.PostAsync($"{address}/v1/login", new StringContent(body))).Content.ReadFromJsonAsync<JsonObject>())!["token"]!;
+    }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage ask, CancellationToken ct)
+    {
+        if (Down) throw new HttpRequestException("offline");
+        var body = ask.Content is null ? "" : Encoding.UTF8.GetString(await ask.Content.ReadAsByteArrayAsync(ct));
+        if (body.Length < 1_000_000) Sent.Add(ask.Headers + body);
+        var answer = await base.SendAsync(ask, ct);
+        if (ask.Method == HttpMethod.Put && answer.IsSuccessStatusCode) Puts++;
+        if (ask.RequestUri!.AbsolutePath.EndsWith("/login") && answer.IsSuccessStatusCode) _login = body;
+        if (Damage && ask.RequestUri.AbsolutePath.EndsWith("/content"))
+        {
+            var bytes = await answer.Content.ReadAsByteArrayAsync(ct);
+            bytes[bytes.Length / 2] ^= 1;
+            answer.Content = new ByteArrayContent(bytes);
+        }
+        return answer;
+    }
+}

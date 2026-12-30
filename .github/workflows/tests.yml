@@ -68,6 +68,28 @@ jobs:
       - name: App categories
         run: dotnet run --project tests/categories
 
+  # Two PCs and the account service (Account/cloud) as it runs on Cloudflare: making the account, signing in, syncing.
+  account:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Signing in and syncing the setup
+        run: |
+          dotnet build tests/sync -v q --nologo
+          cd Account/cloud
+          npm install --no-audit --no-fund
+          npx wrangler deploy --dry-run
+          npx wrangler dev --port 8799 --var SETUP_CODE:test-code > service.log 2>&1 &
+          for i in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:8799/ && break; sleep 1; done
+          cd ../..
+          dotnet run --no-build --project tests/sync || { cat Account/cloud/service.log; exit 1; }
+
   # The Discord bot the way Grim runs it: one-click setup, on, off, quitting; then the bot's own tests with the Python it got.
   discord:
     runs-on: windows-latest

@@ -177,6 +177,7 @@ public sealed partial class WebBridge : IDisposable
                     PushAwake();
                     _ = _window.Displays.RefreshAsync();
                     await PushProfileAsync();
+                    StartAccount();
                     foreach (var t in _session.Transfers) PushThumb(t);
                     break;
                 case "invite":
@@ -231,15 +232,8 @@ public sealed partial class WebBridge : IDisposable
                     break;
                 case "bkRestore":
                     if (_restore is not { } restore) break;
-                    if (_session.Transfers.Any(t => t.IsActive))
-                    {
-                        Post(new { type = "mbReply", text = "⚠ Files are being sent. Restore when they're done, because Grim restarts." });
-                        break;
-                    }
-                    SetupBackup.Write(AppPaths.File("before-restore" + SetupBackup.Extension), MakeBackup(msg).ToJsonString());
-                    SetupBackup.Stage(restore, AppPaths.Data);
-                    if (SetupBackup.Flag(restore, "startWithWindows") is { } withWindows && withWindows != _window.StartWithWindows) _window.StartWithWindows = withWindows;
-                    _window.RestartInto(Environment.ProcessPath!);
+                    if (WhyNotRestore() is { } busy) { Post(new { type = "mbReply", text = busy }); break; }
+                    Restore(restore, MakeBackup(msg));
                     break;
                 case "profilePick": if (await _window.PickProfilePictureAsync()) await PushProfileAsync(); break;
                 case "profileReset": Profile.ClearCustomPicture(); await PushProfileAsync(); break;
@@ -392,6 +386,7 @@ public sealed partial class WebBridge : IDisposable
                 case "mtRestorePoint": await _window.Maintenance.CreateRestorePointAsync(); break;
                 case "mtTool": Maintenance.OpenTool(Str(msg, "name")); break;
                 case { } tool when tool.StartsWith("ts") || tool.StartsWith("ap") || tool.StartsWith("in"): await OnToolsAsync(tool, msg); break;
+                case { } account when account.StartsWith("acc"): await OnAccountAsync(account, msg); break;
                 case "nbShow": PushNetBlock(); break;
                 case "nbProgram":
                     if (await _window.PickProgramAsync() is { } program) await _window.NetBlock.BlockAsync(program);
@@ -585,9 +580,10 @@ public sealed partial class WebBridge : IDisposable
     /// The backup picked in Settings › Backup, until it's confirmed.
     private JsonObject? _restore;
 
-    private JsonObject MakeBackup(JsonNode? msg) =>
-        SetupBackup.Make(AppPaths.Data, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), _session.DeviceName,
-                         _window.StartWithWindows, msg?["page"] as JsonObject);
+    private JsonObject MakeBackup(JsonNode? msg) => MakeBackup(msg, _session.DeviceName, _window.StartWithWindows);
+
+    private static JsonObject MakeBackup(JsonNode? msg, string pc, bool startWithWindows) =>
+        SetupBackup.Make(AppPaths.Data, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), pc, startWithWindows, msg?["page"] as JsonObject);
 
     private static string Str(JsonNode? msg, string key) => msg?[key]?.GetValue<string>() ?? "";
 
@@ -1021,6 +1017,7 @@ public sealed partial class WebBridge : IDisposable
     {
         _flush.Stop();
         _statsTimer.Stop();
+        StopAccount();
         _boost.Changed -= PushBoost;
         _window.Games.Changed -= PushGames;
         _window.Maintenance.Changed -= PushMaintenance;

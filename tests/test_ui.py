@@ -425,6 +425,45 @@ with sync_playwright() as p:
         native = {"violet"} | set(re.findall(r'\["(\w+)"\] = Rgb', f.read()))
     assert native == set(page.evaluate("() => ACCENTS.map((a) => a[0])")), native
 
+    # account: signing in, the offer from another PC, and nothing destructive without asking
+    page.keyboard.press("Control+1"); page.click('[data-page="settings"]'); page.click('#settings-tabs [data-tab="general"]')
+    acc = lambda more: page.evaluate("(m) => onMessage({ type: 'account', ...m })", more)
+    offer = {"pc": "OLD-PC", "made": "30 December 2026 10:15", "why": "first", "revision": "r1", "putOff": False}
+    acc({"signedIn": False}); assert not page.is_visible("#acc-sync")
+    page.click("#acc-new"); page.fill("#acc-address", "https://a.example"); page.fill("#acc-name", "rs"); page.fill("#acc-pass", "long password"); page.fill("#acc-code", "c")
+    before = len(sent); page.keyboard.press("Enter"); page.wait_for_timeout(80)
+    assert len(sent) == before and page.is_visible("#acc-wrong"), "the passwords differ"
+    page.fill("#acc-pass2", "long password")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "account-create.png"))
+    page.click("#acc-yes"); expect("accCreate", "create the account"); assert page.is_disabled("#acc-yes")
+    page.evaluate("() => onMessage({ type: 'accountIn', problem: 'The setup code is wrong.' })"); assert "wrong" in page.inner_text("#acc-wrong") and page.is_enabled("#acc-yes")
+    page.keyboard.press("Escape"); assert not page.is_visible("#acc-dialog") and page.input_value("#acc-pass") == ""
+    page.click("#acc-in"); assert not page.is_visible("#acc-code"); page.fill("#acc-pass", "long password"); page.keyboard.press("Enter"); expect("accSignIn", "sign in")
+    page.evaluate("() => onMessage({ type: 'accountIn', problem: null })"); assert not page.is_visible("#acc-dialog")
+    acc({"signedIn": True, "name": "rs", "address": "https://rs-account.example.workers.dev", "offer": offer})
+    assert "OLD-PC" in page.inner_text("#ask-text"), "after signing in, the setup online is offered right away"
+    page.click("#ask-no"); expect("accNotNow", "not now")
+    if shots:
+        page.locator("#acc").scroll_into_view_if_needed(); page.screenshot(path=os.path.join(shots, "account-offer.png"))
+    page.click("#acc-load"); page.click("#ask-yes"); expect("accLoad", "load the setup")
+    acc({"signedIn": True, "offer": {**offer, "why": "newer", "revision": "r2"}}); assert not page.is_visible("#ask"), "a later change must not interrupt"
+    before = len(sent); page.click("#acc-keep"); page.click("#ask-no"); page.wait_for_timeout(80); assert len(sent) == before
+    page.click("#acc-keep"); page.click("#ask-yes"); expect("accKeep", "keep this PC's")
+    acc({"signedIn": True, "name": "rs", "address": "https://rs-account.example.workers.dev", "at": "30/12/2026 10:15"}); assert not page.is_visible("#acc-offer")
+    page.click("#acc-sync"); expect("accSync", "sync now")
+    if shots:
+        page.locator("#acc").scroll_into_view_if_needed(); page.screenshot(path=os.path.join(shots, "account.png"))
+    page.click("#acc-delete"); page.click("#ask-yes"); expect("accDelete", "delete the online copy")
+    page.click("#acc-out"); page.click("#ask-yes"); expect("accSignOut", "sign out")
+    acc({"signedIn": False}); page.evaluate("() => openWelcome()")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "account-welcome.png"))
+    page.click("#welcome-account"); page.fill("#acc-pass", "long password"); page.click("#acc-yes"); expect("accSignIn", "sign in from the setup guide")
+    page.evaluate("() => onMessage({ type: 'accountIn', problem: null })")
+    acc({"signedIn": True, "offer": {**offer, "revision": "r3"}})
+    page.click("#ask-yes"); expect("accLoad", "load from the setup guide"); assert not page.is_visible("#welcome")
+
     # backup: what the page remembers goes along, restoring asks first, and the restored page part survives the reload
     page.keyboard.press("Control+1"); page.click('[data-page="settings"]'); page.click('#settings-tabs [data-tab="general"]')
     if shots:

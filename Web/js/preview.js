@@ -20,6 +20,7 @@ if (!wv) {
   onMessage({ type: "spot", hotkey: "Alt + Space", files: true, filesAvailable: true, shelfEdge: true, shelfCount: 3,
     pins: [{ id: "app:a", title: "Visual Studio 2026", kind: "App", exists: true }, { id: "cmd:grim.grab", title: "Grab text from the screen", kind: "Action", exists: true },
            { id: "file:x", title: "Old Project.sln", kind: "File or folder", exists: false }] });
+  onMessage({ type: "account", signedIn: true, name: "rs", address: "https://rs-account.example.workers.dev", at: "30/12/2026 10:15", offer: null });
   onMessage({ type: "update", current: "2.1.0", auto: true, selfUpdate: true, autoInstall: true, installed: "C:\\Users\\rs\\AppData\\Local\\Programs\\Grim", progress: 0, checkedAt: "7:14 PM",
     available: { version: "2.2.0", title: "Grim 2.2.0", notes: "- Browse files on Grim for iPhone\n- Updates from GitHub", page: "" } });
   onMessage({

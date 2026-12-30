@@ -1,0 +1,14 @@
+# RS's account service (deploy with deploy.bat in Account\cloud, which fills in the database's id)
+name = "rs-account"
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rs-account"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[r2_buckets]]
+binding = "DATA"
+bucket_name = "rs-account"
