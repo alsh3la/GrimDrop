@@ -2,11 +2,13 @@
 "use strict";
 
 let gameInfo = null;                                         // what C# last sent for the open page
-let gameAboutOpen = false;
+// Which parts are open, for every game alike. The long ones start closed.
+const giOpen = { price: true, shots: true, about: false, needs: false };
+try { Object.assign(giOpen, JSON.parse(localStorage.getItem("gameInfoOpen"))); } catch {}
+const giFold = (id, title, html, look = "") => `<details class="gi-fold${look}" data-fold="${id}"${giOpen[id] ? " open" : ""}><summary data-fold="${id}"><h2>${title}</h2></summary>${html}</details>`;
 
 function openGameInfo(key) {
   gameInfo = null;
-  gameAboutOpen = false;
   $("game-info").innerHTML = drawGameInfo.html = "";
   $("game-info").classList.remove("hidden");
   send("giOpen", { key });
@@ -23,6 +25,7 @@ function gameInfoCame(m) {
   if (m.key !== gameOpen) return;
   gameInfo = m;
   drawGameInfo();
+  renderGamePage();                                          // its genres are in the banner
   if (wrong) $("gi-auto").disabled = !m.fixed;
 }
 
@@ -32,9 +35,9 @@ function drawPrice(p) {
   if (!p) return "";
   const money = (n) => (+n === 0 ? "Free" : new Intl.NumberFormat("en-US", { style: "currency", currency: p.currency }).format(+n));
   const row = (name, now, low) => (now === null ? "" : `<div><span>${name}${low === null ? "" : `<small>Lowest ever ${money(low)}</small>`}</span><b>${money(now)}</b></div>`);
-  return `<div class="card gi-buy"><h2>Where to buy</h2>${row("Official stores", p.stores, p.storesLow)}${row("Key shops", p.keyshops, p.keyshopsLow)}
+  return giFold("price", "Where to buy", `<div class="gi-prices">${row("Official stores", p.stores, p.storesLow)}${row("Key shops", p.keyshops, p.keyshopsLow)}
     <button class="btn" data-url="${esc(p.url)}">See the deals on GG.deals</button>
-    <small>Prices from ${infoLink({ name: "GG.deals", url: p.url })}, in the US. Check them before you buy.</small></div>`;
+    <small>Prices from ${infoLink({ name: "GG.deals", url: p.url })}, in the US. Check them before you buy.</small></div>`, " card gi-buy");
 }
 
 function drawGameInfo() {
@@ -54,17 +57,12 @@ function drawGameInfo() {
       ${m.busy ? '<span class="spinner"></span>' : '<button class="btn" data-act="wrong">Find the game…</button>'}</div>`;
   } else {
     const about = i.about && i.about !== i.summary ? i.about : "";
-    const long = about.length > 700;
-    const year = /\b\d{4}\b/.exec(i.released || "")?.[0];
-    html = `<div class="gi-which"><span class="row-sub">Details of <b dir="auto">${esc(i.name)}</b>${year ? ` (${year})` : ""}${m.fixed ? ", chosen by you" : ""}</span>
-        <button class="link" data-act="wrong">Wrong game?</button>${m.busy ? '<span class="spinner"></span>' : ""}</div>
-      <div class="gi">
+    html = `<div class="gi">
         <div class="gi-main">
           ${i.summary ? `<p class="gi-summary" dir="auto">${esc(i.summary)}</p>` : ""}
-          ${i.shots.length ? `<h2>Screenshots</h2><div class="gi-shots">${i.shots.map((s, n) => `<button data-shot="${n}" aria-label="Screenshot ${n + 1} of ${i.shots.length}"><img loading="lazy" alt="" src="${esc(s.url)}"></button>`).join("")}</div>` : ""}
-          ${about ? `<h2>About the game</h2><div class="gi-about${long && !gameAboutOpen ? " short" : ""}" id="gi-about" dir="auto">${esc(about)}</div>
-            ${long ? `<button class="link" data-act="about" aria-expanded="${gameAboutOpen}" aria-controls="gi-about">${gameAboutOpen ? "Show less" : "Show all"}</button>` : ""}` : ""}
-          ${i.minimum.length || i.recommended.length ? `<h2>PC requirements</h2><div class="card gi-pc">${needs("Minimum", i.minimum)}${needs("Recommended", i.recommended)}</div>` : ""}
+          ${i.shots.length ? giFold("shots", "Screenshots", `<div class="gi-shots">${i.shots.map((s, n) => `<button data-shot="${n}" aria-label="Screenshot ${n + 1} of ${i.shots.length}"><img loading="lazy" alt="" src="${esc(s.url)}"></button>`).join("")}</div>`) : ""}
+          ${about ? giFold("about", "About the game", `<div class="gi-about" dir="auto">${esc(about)}</div>`) : ""}
+          ${i.minimum.length || i.recommended.length ? giFold("needs", "PC requirements", `<div class="card gi-pc">${needs("Minimum", i.minimum)}${needs("Recommended", i.recommended)}</div>`) : ""}
         </div>
         <div class="gi-side">
           ${drawPrice(m.price)}
@@ -73,17 +71,17 @@ function drawGameInfo() {
             ${fact(i.coming ? "Coming" : "Released", esc(i.released || ""))}
             ${fact(i.developers.length > 1 ? "Developers" : "Developer", names(i.developers))}
             ${fact(i.publishers.length > 1 ? "Publishers" : "Publisher", names(i.publishers))}
-            ${fact("Genres", names(i.genres))}
+            ${fact("Genres", i.genres.length > 3 ? names(i.genres) : "")}
             ${fact("Links", i.links.map(infoLink).join(""))}
           </dl>
         </div>
       </div>
-      <div class="row-sub gi-from-line">Details from ${i.sources.map(infoLink).join(" ")}${m.at ? ` · updated ${new Date(m.at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : ""}${m.problem ? ` · ${esc(m.problem)}` : ""}</div>`;
+      <div class="row-sub gi-from-line">Details from ${i.sources.map(infoLink).join(" ")}${m.at ? ` · updated ${new Date(m.at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : ""}${m.busy ? " · updating…" : m.problem ? ` · ${esc(m.problem)}` : ""}</div>`;
   }
   if (drawGameInfo.html === html) return;
   const active = document.activeElement, back = $("game-info").contains(active) ? active.dataset : null;
   $("game-info").innerHTML = drawGameInfo.html = html;
-  if (back) [...$("game-info").querySelectorAll("button")].find((b) => ["act", "url", "shot"].some((k) => back[k] && b.dataset[k] === back[k]))?.focus({ focusVisible: false });
+  if (back) [...$("game-info").querySelectorAll("button, summary")].find((b) => ["act", "url", "shot", "fold"].some((k) => back[k] && b.dataset[k] === back[k]))?.focus({ focusVisible: false });
 }
 
 $("game-info").addEventListener("click", (e) => {
@@ -92,8 +90,23 @@ $("game-info").addEventListener("click", (e) => {
   if (b.dataset.url) send("giLink", { key: gameInfo.key, url: b.dataset.url });
   else if (b.dataset.shot) openShot(+b.dataset.shot);
   else if (b.dataset.act === "wrong") openWrong();
-  else if (b.dataset.act === "about") { gameAboutOpen = !gameAboutOpen; drawGameInfo(); }
 });
+$("game-info").addEventListener("toggle", (e) => {           // it doesn't bubble
+  const id = e.target.dataset.fold;
+  if (!id || !e.target.isConnected || giOpen[id] === e.target.open) return;
+  giOpen[id] = e.target.open;
+  try { localStorage.setItem("gameInfoOpen", JSON.stringify(giOpen)); } catch {}
+}, true);
+
+/** For the game page's banner. */
+const gameGenres = () => (gameInfo?.info?.genres || []).slice(0, 3).join(", ");
+/** For the game page's menu: which game the details are of. */
+function gameInfoOf() {
+  const i = gameInfo?.info;
+  if (!i) return null;
+  const year = /\b\d{4}\b/.exec(i.released || "")?.[0];
+  return `Details of ${i.name}${year ? ` (${year})` : ""}${gameInfo.fixed ? ", chosen by you" : ""}`;
+}
 
 // MARK: Screenshots in full size
 
@@ -157,7 +170,7 @@ function closeWrong() {
   $("wrong").classList.add("hidden");
   $("gi-list").innerHTML = "";
   send("giStop");
-  (back?.isConnected ? back : $("game-info").querySelector('[data-act="wrong"]'))?.focus({ focusVisible: false });
+  (back?.isConnected ? back : $("game-info").querySelector('[data-act="wrong"]') || $("game-more"))?.focus({ focusVisible: false });
 }
 function findWrong() {
   Object.assign(wrong, { items: [], busy: true, note: "" });

@@ -42,6 +42,7 @@ public sealed class GameLibrary
         Art.Changed += Combine;
         DetailSources = new(_sources);
         Details = new(AppPaths.Data, Art.Folder, DetailSources, () => _boost.ActiveGame is null, () => Art.Online);
+        Wishlist = new(AppPaths.Data, Details, DetailSources, () => _boost.ActiveGame is null, () => Art.Online);
         try { _saved = JsonSerializer.Deserialize<Saved>(File.ReadAllText(_file)) ?? new(); }
         catch { _saved = new(); }
         _saved.Hidden ??= [];
@@ -60,6 +61,9 @@ public sealed class GameLibrary
     /// Descriptions, dates, scores, screenshots…
     public GameDetails Details { get; }
     public GameInfoSources DetailSources { get; }
+
+    /// Games to buy one day.
+    public GameWishlist Wishlist { get; }
 
     public IReadOnlyList<LibraryGame> Games { get; private set; } = [];
     public bool Busy { get; private set; }

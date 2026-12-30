@@ -278,6 +278,9 @@ public sealed class GameDetails
         _choices = [];
     }
 
+    /// One of the games found, by its place in the list.
+    public GameChoice? Found(int index) => _choices.ElementAtOrDefault(index);
+
     /// Uses one of the games found, by its place in the list. False when the list is another one by now.
     public bool Choose(string key, int index)
     {
@@ -317,7 +320,7 @@ public sealed class GameDetails
     private Task<string?> KeepPictureAsync(string key, string url) => KeepAsync($"{Pictures}/{Hash(key)}", url, default);
 
     /// null when it isn't there: one missing picture isn't worth stopping for.
-    private async Task<string?> KeepAsync(string folder, string url, CancellationToken ct)
+    public async Task<string?> KeepAsync(string folder, string url, CancellationToken ct)
     {
         try
         {

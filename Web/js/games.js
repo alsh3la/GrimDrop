@@ -7,6 +7,9 @@ try { if (localStorage.getItem("gamesLook") === "banner") gamesView.look = "bann
 let gameOpen = null;                                         // key of the game whose page is open
 const GAME_SOURCES = { steam: "Steam", epic: "Epic", gog: "GOG", xbox: "Xbox", ea: "EA", ubisoft: "Ubisoft", battlenet: "Battle.net", riot: "Riot", added: "Added in Grim" };
 const GAME_PAD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4"/><path d="M15 12h.01M18 10h.01"/><rect x="2.5" y="5.5" width="19" height="13" rx="5"/></svg>';
+const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>';
+const DOWN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const MORE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg>';
 
 function renderLibrary(msg) {
   library = msg;
@@ -88,8 +91,8 @@ function renderGameGrid() {
     const picture = g.art?.[look];
     return `<button class="game-tile" data-key="${esc(g.key)}">
       <span class="game-cover${picture ? " has-art" : ""}">${picture ? `<img class="game-art" loading="lazy" alt="" src="${esc(picture.url)}">` : g.icon ? `<img alt="" src="${esc(g.icon)}">` : GAME_PAD}
-        <b dir="auto">${esc(g.name)}</b>
         ${g.playing ? '<span class="app-tag playing">Playing</span>' : ""}</span>
+      <b class="game-name" dir="auto">${esc(g.name)}</b>
       <span class="game-from">${GAME_SOURCES[g.source] || ""}${g.played && !g.playing ? ` · ${gamePlayed(g.played)}` : ""}</span>
     </button>`;
   }).join("");
@@ -143,6 +146,7 @@ async function gameAction(g, act) {
   else if (act === "exe") send("gamesPickExe", { key: g.key });
   else if (act === "exe-auto") send("gamesForgetExe", { key: g.key });
   else if (act === "art") openArt(g.key);
+  else if (act === "wrong") { if (gameInfo) openWrong(); }
   else if (act === "folder") send("gamesOpen", { key: g.key });
   else if (act === "hide") send("gamesHide", { key: g.key, on: !g.hidden });
   else if (await ask(`Remove “${g.name}” from Grim?`, "The game stays on your PC. Its Game Boost settings are forgotten.", "Remove", true)) send("gbRemoveGame", { path: g.boost });
@@ -211,38 +215,62 @@ function renderGamePage() {
         ${g.art?.cover ? `<img class="game-hero-cover" alt="" src="${esc(g.art.cover.url)}">` : ""}
         <div class="game-hero-text">${gameTitle(g, "h1")}
           ${g.art?.logo ? `<div class="game-hero-name" dir="auto">${esc(g.name)}</div>` : ""}
+          ${gameGenres() ? `<div class="game-hero-kind">${esc(gameGenres())}</div>` : ""}
           <div class="game-hero-facts">${facts.filter(Boolean).map(esc).join(" · ")}</div></div>
       </div>
     </div>
     <div class="btn-row game-actions">
-      ${g.start ? `<button class="btn primary" data-act="play"${g.playing ? " disabled" : ""}>${g.playing ? "Playing" : "Play"}</button>
-      <button class="btn" data-act="max"${g.playing ? " disabled" : ""}>Max performance…</button>` : ""}
-      <button class="btn${g.start ? "" : " primary"}" data-act="exe">Pick the .exe to play…</button>
-      <button class="btn" data-act="art">Change artwork</button>
-      <button class="btn" data-act="folder">Open its folder</button>
-      ${g.boost ? '<button class="btn" data-act="boost">Choose apps to close</button>' : ""}
-      <button class="btn" data-act="hide">${g.hidden ? "Show in the library" : "Hide from the library"}</button>
-      ${g.source === "added" ? '<button class="btn danger" data-act="remove">Remove from Grim</button>' : ""}
+      ${g.start ? `<div class="play-split"><button class="btn primary" data-act="play"${g.playing ? " disabled" : ""}>${PLAY_ICON}${g.playing ? "Playing" : "Play"}</button>
+        <button class="btn primary" id="game-play-more" aria-haspopup="menu" aria-label="Ways to play" title="Ways to play">${DOWN_ICON}</button></div>`
+      : '<button class="btn primary" data-act="exe">Pick the .exe to play…</button>'}
+      <button class="btn" id="game-more" aria-haspopup="menu" aria-label="More" title="More">${MORE_ICON}</button>
     </div>
-    <div class="row-sub game-start">${!g.start ? "Grim doesn't know how to start this game. Pick its .exe once, and Play appears here."
-      : `Play starts it with ${esc(g.start)}.`}${g.exePicked ? ' <button class="link" data-act="exe-auto">Forget the .exe I picked</button>' : ""}</div>
-    ${artCredits(g)}`;
+    ${g.start ? "" : `<div class="row-sub game-start">Grim doesn't know how to start this game. Pick its .exe once, and Play appears here.${g.exePicked ? ' <button class="link" data-act="exe-auto">Forget the .exe I picked</button>' : ""}</div>`}`;
   if (renderGamePage.html === html) return;
   const active = document.activeElement, focused = $("game-page").contains(active) ? active.id || active.dataset.act : null;
   $("game-page").innerHTML = renderGamePage.html = html;
   if (focused) [...$("game-page").querySelectorAll("button")].find((b) => b.id === focused || b.dataset.act === focused)?.focus({ focusVisible: false });
 }
 
-const ART_KINDS = { cover: "Cover", banner: "Banner", background: "Background", logo: "Logo" };
 const artFrom = (a) => (a.source === "steamgriddb" ? `SteamGridDB${a.author ? `, by ${a.author}` : ""}` : a.source === "own" ? "your picture" : "Steam");
-function artCredits(g) {
-  const list = Object.keys(ART_KINDS).filter((k) => g.art?.[k]).map((k) => `${ART_KINDS[k]}: ${artFrom(g.art[k])}`);
-  return list.length ? `<div class="row-sub game-credits">${esc(list.join(" · "))}</div>` : "";
+
+/** The two menus under a game's banner: ways to play it, and everything about its place in the library. */
+function openGameButtonMenu(g, button) {
+  const again = !menu.classList.contains("hidden") && gameMenuFor === button.id;
+  hideMenu();
+  if (again) return;
+  const item = (act, text, sub = "", danger = false) => `<button role="menuitem" data-act="${act}"${danger ? ' class="danger"' : ""}>${text}${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
+  const boost = g.boost ? item("boost", "Choose apps to close", "Game Boost closes them when this game starts") : "";
+  menu.innerHTML = `<div class="game-menu" role="menu">${button.id === "game-play-more"
+    ? (g.playing ? "" : item("max", "Max performance…", "Closes background apps and Grim while you play"))
+      + item("exe", "Pick the .exe to play…", `Play now starts it with ${g.start}`)
+      + (g.exePicked ? item("exe-auto", "Forget the .exe I picked") : "") + boost
+    : (g.start ? "" : boost) + item("art", "Change artwork") + (gameInfoOf() ? item("wrong", "Wrong game?", gameInfoOf()) : "") + item("folder", "Open its folder")
+      + item("hide", g.hidden ? "Show in the library" : "Hide from the library")
+      + (g.source === "added" ? "<hr>" + item("remove", "Remove from Grim", "", true) : "")}</div>`;
+  menu.querySelectorAll("button").forEach((b) => (b.onclick = () => { hideMenu(); $(button.id)?.focus({ focusVisible: false }); gameAction(g, b.dataset.act); }));
+  menu.style.minWidth = "";
+  menu.classList.remove("hidden");
+  gameMenuFor = button.id;
+  const r = (button.closest(".play-split") || button).getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + "px";
+  menu.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - menu.offsetHeight - 8)) + "px";
+  menu.querySelector("button").focus({ focusVisible: false });
 }
+let gameMenuFor = null;                                      // id of the button whose menu opened last
+// Before the page's own Escape, which would also leave the game's page.
+menu.addEventListener("keydown", (e) => {
+  if (!menu.querySelector(".game-menu")) return;
+  const all = [...menu.querySelectorAll("button")], at = all.indexOf(document.activeElement);
+  if (e.key === "Escape") { e.stopPropagation(); hideMenu(); $(gameMenuFor)?.focus(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); all[(at + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length].focus(); }
+});
 
 $("game-page").addEventListener("click", (e) => {
   if (e.target.closest("#game-back")) return closeGamePage();
   const act = e.target.closest("[data-act]")?.dataset.act, g = library.games.find((v) => v.key === gameOpen);
+  const more = e.target.closest("[aria-haspopup]");
+  if (more && g) { e.stopPropagation(); return openGameButtonMenu(g, more); }      // a click that reaches the document closes the menu
   if (act && g) gameAction(g, act);
 });
 
@@ -344,7 +372,7 @@ function renderArtDialog() {
     b.setAttribute("aria-pressed", b.dataset.kind === art.kind);
   });
   $("art-auto").disabled = !now?.picked;
-  const html = (now ? `<div class="art-item now"><img alt="" src="${esc(now.url)}"><span>${now.picked ? "In use, chosen by you" : "In use, automatic"}</span></div>` : "")
+  const html = (now ? `<div class="art-item now"><img alt="" src="${esc(now.url)}"><span>${esc(`${now.picked ? "In use, chosen by you" : "In use, automatic"} · ${artFrom(now)}`)}</span></div>` : "")
     + art.items.map((i) => `<button class="art-item" data-id="${i.id}" title="${esc(i.title || "")}"><img loading="lazy" alt="${esc(i.title || "Picture")}" src="${esc(i.url)}">
       <span dir="auto">${esc([i.title, artFrom(i)].filter(Boolean).join(" · "))}</span></button>`).join("");
   $("art-list").className = "art-list " + art.kind;

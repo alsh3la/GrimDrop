@@ -325,8 +325,39 @@ Check("a price from another address isn't shown", service.Asked.Contains("ggdeal
 await details.OpenAsync(fan);
 Check("by name, only for the same name", service.Asked.Contains("ggdeals?slug=fan-game") && details.Price(fan) is null);
 
-// Correcting
+// The wishlist
+GameWishlist Wishlist(string folder) => new(folder, details, sources, () => !playing, () => online) { Pause = TimeSpan.Zero };
 IReadOnlyList<(GameChoice Choice, string? File)> choices = [];
+var wishes = Wishlist(data);
+await details.FindAsync("Portal", (items, _, n) => (choices, note) = (items, n));
+Check("a found game goes on the wishlist, once", wishes.Add(details.Found(0)!) is null && wishes.Add(details.Found(0)!) is null && wishes.Games is [{ Key: "steam:620", Name: "Portal 2" }] && wishes.Has(new(Igdb: "72")) && details.Found(9) is null);
+playing = true;
+await wishes.UpdateAsync();
+Check("nothing is looked up while playing", wishes.Games[0].Genres.Count == 0 && !wishes.Priced(wishes.Games[0]));
+playing = false;
+await wishes.UpdateAsync();
+var wish = wishes.Games[0];
+Check("its category, date, page, cover and price", wish.Genres.SequenceEqual(["Action", "Adventure"]) && wish is { Released: "18 April 2011", Coming: false, Page: "https://store.steampowered.com/app/620/" }
+    && wishes.Cover(wish) is { } wishCover && File.Exists(Path.Combine(data, "Artwork", wishCover)) && wishes.Price(wish) is { Stores: "9.99" }, string.Join(",", wish.Genres));
+before = web.Asked.Count;
+await wishes.UpdateAsync();
+Check("not asked for again", web.Asked.Count == before);
+wishes = Wishlist(data);
+Check("remembered after a restart", wishes.Games is [{ Key: "steam:620", Genres.Count: 2 }]);
+service.Trouble = new(true, "limit");
+await wishes.UpdateAsync();
+Check("no prices: it says so, and the game stays", wishes.Problem is not null && !wishes.Busy && wishes.Games.Count == 1);
+service.Trouble = null;
+var wishBackup = SetupBackup.Make(data, "/home/a", "PC", false, null);
+Check("the wishlist goes in the backup, when it was looked up doesn't", wishBackup["files"]!["wishlist.json"] is System.Text.Json.Nodes.JsonObject wishFile && wishFile.ContainsKey("Games") && !wishFile.ContainsKey("Looked"));
+var odd = In("Wishes", "Grim");
+Directory.CreateDirectory(odd);
+File.WriteAllText(Path.Combine(odd, "wishlist.json"), """{"Games":[null,{"Key":"steam:../x","Name":"A","Steam":"../x"},{"Key":"steam:5","Name":"B","Steam":"5","Page":"file:///c:/x"}],"Looked":null}""");
+Check("a broken file breaks nothing", Wishlist(odd).Games is [{ Name: "B", Page: null, Genres.Count: 0 }]);
+wishes.Remove("steam:620");
+Check("removed", wishes.Games.Count == 0 && Wishlist(data).Games.Count == 0);
+
+// Correcting
 await details.FindAsync("Prey", (items, _, n) => (choices, note) = (items, n));
 Check("choices with year and studio", string.Join("|", choices.Select(c => $"{c.Choice.Name} {c.Choice.Year} {c.Choice.Studio}")) == "Prey 2017 Arkane|Prey 2006 Human Head" && note is null, string.Join("|", choices.Select(c => $"{c.Choice.Name} {c.Choice.Year} {c.Choice.Studio}")));
 await details.FindAsync("Portal", (items, _, n) => (choices, note) = (items, n));
