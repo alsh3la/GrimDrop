@@ -560,6 +560,53 @@ with sync_playwright() as p:
 
     # apps: updates with a question first, uninstalling, searching and sorting
     page.click('[data-page="apps"]'); expect("apShow", "the page is opened")
+
+    # my own categories: opening, menus, a new one, choosing apps, an .exe, and an app that is gone
+    page.click('#ap-tabs [data-tab="mine"]')
+    assert page.locator(".mine-cat").count() == 3 and page.locator(".mine-app").count() == 7 and page.locator(".mine-none").count() == 1
+    if shots:
+        page.screenshot(path=os.path.join(shots, "my-apps.png"))
+    page.click('[data-app="a2"]'); expect("apOpen {id: a2, admin: false}", "open an app")
+    page.click('[data-app="a3"]', button="right"); page.click('#device-menu >> text="Open as administrator"'); expect("apOpen {id: a3, admin: true}", "as administrator")
+    page.click('[data-app="a2"]', button="right"); assert "administrator" not in page.inner_text("#device-menu")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "my-apps-menu.png"))
+    page.click('#device-menu >> text="Move to Tools and utilities"'); expect("apMineMove {id: a2, to: c2}", "to another category")
+    page.click('[data-app="b3"]'); page.click('#device-menu >> text="Pick its .exe…"'); expect("apMineExe {id: b3}", "a click on one that is gone offers its .exe")
+    page.click('[data-app="a1"]', button="right"); page.click('#device-menu >> text="Remove from this category"'); expect("apMineRemove {id: a1}", "remove an app")
+    page.click('[data-app="a1"]', button="right"); page.click('#device-menu >> text="Rename…"'); assert page.input_value("#mc-name") == "CapCut" and page.is_hidden("#mc-look")
+    page.fill("#mc-name", "Cap"); page.keyboard.press("Enter"); expect("apMineName {id: a1, name: Cap}", "rename an app"); assert page.is_hidden("#mc-editor")
+    page.click('[data-more="c1"]'); assert "Move up" not in page.inner_text("#device-menu"); page.click('#device-menu >> text="Move down"'); expect("apCatMove {id: c1, by: 1}", "a category goes down")
+    page.click('[data-more="c1"]'); page.click('#device-menu >> text="Delete category"'); page.click("#ask-yes"); expect("apCatRemove {id: c1}", "delete a category")
+    page.click('[data-more="c1"]'); page.click('#device-menu >> text="Name and icon…"'); page.click('#mc-icons [data-icon="scissors"]')
+    page.click("#mc-yes"); expect("apCatPut {id: c1, name: Video editing, icon: scissors}", "another icon")
+    page.evaluate("() => onMessage({ type: 'categorySaved', problem: null, id: 'c1' })"); assert page.is_hidden("#mc-editor") and page.is_hidden("#ma-editor")
+    page.click("#mine-new"); page.fill("#mc-name", "Video editing")
+    page.keyboard.press("Control+1"); assert page.is_visible("#page-apps"), "no jumping away behind the editor"
+    if shots:
+        page.screenshot(path=os.path.join(shots, "my-apps-new.png"))
+    page.click("#mc-yes"); page.evaluate("() => onMessage({ type: 'categorySaved', problem: 'There is already a category called Video editing.', id: null })")
+    assert "already" in page.inner_text("#mc-problem")
+    page.evaluate("() => onMessage({ type: 'categorySaved', problem: null, id: 'c1' })"); expect("apStart", "a new category goes on to its apps")
+    assert "Looking" in page.inner_text("#ma-list") and page.is_disabled("#ma-yes")
+    page.evaluate("() => mineSample()"); assert page.locator(".ma-row").count() == 9 and page.locator(".ma-row.there").count() == 2
+    page.click('.ma-row:has-text("OBS")'); page.fill("#ma-search", "prem"); page.click('.ma-row:has-text("Premiere")'); page.fill("#ma-search", "")
+    assert page.inner_text("#ma-yes") == "Add 2 apps" and page.is_checked('[data-target="app:obs"]')
+    page.evaluate("() => onMessage({ type: 'startIcons', icons: { 'app:obs': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' } })")
+    assert page.is_checked('[data-target="app:obs"]') and page.locator(".ma-row img").count() == 1, "icons come later and the ticks stay"
+    if shots:
+        page.screenshot(path=os.path.join(shots, "my-apps-add.png"))
+    page.click("#ma-exe"); expect("apAddExe {id: c1}", "an .exe"); assert page.is_visible("#ma-editor")
+    page.fill("#ma-search", "zzz"); assert ".exe" in page.inner_text("#ma-list")
+    page.click("#ma-yes"); expect("apAdd {id: c1, apps: Array(2)}", "add the ticked ones"); assert page.is_hidden("#ma-editor")
+    page.keyboard.press("Control+k"); page.keyboard.type("open handbrake"); page.keyboard.press("Enter"); expect("apOpen {id: a3, admin: false}", "from search")
+    page.evaluate("() => { window.mineWas = mine; onMessage({ type: 'categories', list: [] }); }")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "my-apps-empty.png"))
+    page.click('[data-idea="Tools and utilities"]'); expect("apCatPut {id: , name: Tools and utilities, icon: toolbox}", "an idea")
+    page.evaluate("() => onMessage({ type: 'categorySaved', problem: null, id: 'n' })"); assert page.is_visible("#ma-editor"); page.keyboard.press("Escape"); assert page.is_hidden("#ma-editor")
+    page.evaluate("() => onMessage({ type: 'categories', list: mineWas })")
+    page.click('#ap-tabs [data-tab="installed"]'); assert "3 updates" in page.inner_text("#ap-tabs")
     name = lambda box, i=0: page.locator(f"{box} .app-name").nth(i).inner_text()
     page.click("#ap-all"); assert "Update 3 apps?" in page.inner_text("#ask")
     page.click("#ask-yes"); expect("apUpdate {keys: Array(3)}", "update all")

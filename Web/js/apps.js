@@ -28,6 +28,7 @@ function renderAppUpdates(m) { appUps = m; drawApps(); }
 function drawApps() {
   const all = apps.apps, busy = !!apps.busy || !!appUps.busy, updating = appUps.busy === "updating";
   const waiting = appUps.items.filter((u) => u.state !== "done");
+  $("ap-n").textContent = waiting.length ? `· ${waiting.length} update${waiting.length === 1 ? "" : "s"}` : "";
   $("ap-count").textContent = apps.scanned ? `${all.length} apps` : "–";
   $("ap-size").textContent = apps.scanned ? `${size2(all.reduce((n, a) => n + a.size, 0))} in all, as far as they say` : "Looking at what is installed…";
   $("ap-refresh").disabled = busy;

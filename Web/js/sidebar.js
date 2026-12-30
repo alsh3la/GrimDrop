@@ -38,6 +38,13 @@ const GROUP_ICONS = {
   clock: ["Clock", '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'],
   calendar: ["Calendar", '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>'],
   image: ["Picture", '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 17 5-4 3 2.5 4-4.5 4.5 5"/>'],
+  film: ["Film", '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M8 4.5v15M16 4.5v15M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5"/>'],
+  scissors: ["Scissors", '<circle cx="6" cy="6.5" r="2.7"/><circle cx="6" cy="17.5" r="2.7"/><path d="M8.3 8 20 17M8.3 16 20 7"/>'],
+  brush: ["Brush", '<path d="M20 4 10.5 13.5M9 13a3.5 3.5 0 0 1 2 2c0 3-2.5 4.5-7.5 4.5 1.8-1.2 1.5-2.5 1.8-3.8A3.2 3.2 0 0 1 9 13z"/>'],
+  camera: ["Camera", '<path d="M4 7.5h3.5L9 5h6l1.5 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>'],
+  toolbox: ["Toolbox", '<rect x="3" y="8" width="18" height="11.5" rx="2"/><path d="M8.5 8V5.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1V8M3 13h18M9 11.5v3M15 11.5v3"/>'],
+  terminal: ["Terminal", '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17"/>'],
+  lock: ["Lock", '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>'],
   book: ["Book", '<path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/>'],
 };
 const groupIcon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${(GROUP_ICONS[name] || GROUP_ICONS.folder)[1]}</svg>`;

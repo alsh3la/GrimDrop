@@ -65,6 +65,8 @@ jobs:
         run: dotnet run --project tests/games
       - name: Text shortcuts (rules, date and cursor)
         run: dotnet run --project tests/shortcuts
+      - name: App categories
+        run: dotnet run --project tests/categories
 
   # The Discord bot the way Grim runs it: one-click setup, on, off, quitting; then the bot's own tests with the Python it got.
   discord:

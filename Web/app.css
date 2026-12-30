@@ -575,6 +575,34 @@ button.art-item { cursor: pointer; }
 .ap-row { cursor: default; }
 .ap-row .bar { max-width: 420px; }
 .ap-look { display: flex; align-items: center; gap: 10px; justify-content: flex-start; }
+#ap-tabs { margin-bottom: 18px; }
+#ap-tabs .n { color: var(--text-3); font-weight: 500; }
+.mine-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 22px; }
+.mine-bar .btn svg { width: 15px; height: 15px; margin-right: 6px; vertical-align: -3px; }
+.mine-cat + .mine-cat { margin-top: 26px; }
+.mine-head { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+.mine-head > svg { color: var(--lilac); }
+.mine-head h2 { margin: 0; min-width: 0; font: 600 15px/28px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mine-head .btn { margin-left: auto; }
+.mine-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; }
+.mine-app { display: flex; flex-direction: column; align-items: center; gap: 9px; min-width: 0; padding: 16px 8px 12px; border: 0; border-radius: var(--r-card); background: var(--card); text-align: center; cursor: pointer; }
+.mine-app:hover { background: var(--raised); }
+.mine-app .app-icon { width: 44px; height: 44px; font-size: 18px; }
+.mine-app .app-icon:has(img) { background: none; }
+.mine-app .app-icon img { width: 40px; height: 40px; }
+.mine-name { max-width: 100%; font-size: 13px; line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.mine-app.gone .app-icon, .mine-app.gone .mine-name { opacity: .5; }
+.mine-gone { margin-top: -5px; font-size: 12px; color: var(--warn); }
+.mine-none { padding: 14px var(--pad); border: 1px dashed var(--line-2); border-radius: var(--r-card); color: var(--text-3); font-size: 13px; }
+#mc-name { width: 100%; max-width: none; }
+.ma-dialog { display: flex; flex-direction: column; width: min(540px, calc(100vw - 40px)); max-height: calc(100vh - 40px); }
+.ma-dialog .search { flex: none; width: 100%; margin: 14px 0 10px; }
+.ma-list { flex: 1 1 340px; min-height: 90px; overflow-y: auto; border-radius: var(--r-control); background: var(--well); }
+.ma-row { padding-block: 7px; }
+.ma-row.there { cursor: default; opacity: .6; }
+.ma-row .app-name { display: block; }
+.ma-exe { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; }
+.ma-exe .btn { flex: none; }
 .ts-row .hotkey { min-width: 76px; max-width: 40%; justify-content: center; overflow: hidden; }
 .ts-body { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
 .ts-dialog { width: min(520px, calc(100vw - 40px)); max-height: calc(100vh - 40px); overflow-y: auto; }

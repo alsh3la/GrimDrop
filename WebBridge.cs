@@ -163,6 +163,7 @@ public sealed partial class WebBridge : IDisposable
                     PushNetBlock();
                     PushShortcuts();
                     PushApps();
+                    PushCategories();
                     PushInternet();
                     PushGit();
                     PushUpdate();

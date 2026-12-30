@@ -23,6 +23,7 @@ public static partial class SetupBackup
     private static readonly Dictionary<string, string[]> Files = new()
     {
         ["settings.json"] = ["Onboarded"],
+        ["apps.json"] = [],
         ["artwork.json"] = ["Found", "Looked", "Software"],
         ["countdowns.json"] = ["peers", "checked"],
         ["displays.json"] = ["Software"],

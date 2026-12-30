@@ -40,6 +40,11 @@ function onMessage(msg) {
   else if (msg.type === "shortcuts") renderShortcuts(msg);
   else if (msg.type === "shortcutSaved") shortcutSaved(msg);
   else if (msg.type === "apps") renderApps(msg);
+  else if (msg.type === "categories") renderCategories(msg);
+  else if (msg.type === "categorySaved") categorySaved(msg);
+  else if (msg.type === "startApps") renderStartApps(msg);
+  else if (msg.type === "startIcons") renderStartIcons(msg);
+  else if (msg.type === "appNote") toast(msg.text);
   else if (msg.type === "appUpdates") renderAppUpdates(msg);
   else if (msg.type === "internet") renderInternet(msg);
   else if (msg.type === "internetSpeed") renderInternetSpeed(msg);

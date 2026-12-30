@@ -182,6 +182,12 @@ if (!wv) {
       app("{7z}", "7-Zip 24.08 (x64)", "Igor Pavlov", "24.08", 5.6e6, "2026-03-14"), app("{chrome}", "Google Chrome", "Google LLC", "159.0.8154.59", 0, "2026-12-12"),
       app("Discord", "Discord", "Discord Inc.", "1.0.9180", 620e6, "2026-11-02"), app("Driver", "NVIDIA Graphics Driver 581.42 with a very long name that has to be cut <b>", "NVIDIA Corporation", "581.42", 1.1 * GB, "2026-12-01", { canRemove: false, folder: false }),
       app("Spotify_x", "Spotify", "Spotify AB", "1.274.0.0", 0, "2026-09-21", { store: true, folder: false }), app("vs", "Visual Studio Community 2026", "Microsoft Corporation", "18.13.0", 14 * GB, "2026-10-30")] });
+    const own = (id, name, target, more = {}) => ({ id, name, target, exe: !target.startsWith("app:"), icon: null, missing: false, ...more });
+    onMessage({ type: "categories", list: [
+      { id: "c1", name: "Video editing", icon: "film", apps: [own("a1", "CapCut", "app:CapCut"), own("a2", "DaVinci Resolve", "app:Resolve"), own("a3", "HandBrake", "D:\\Portable\\HandBrake\\HandBrake.exe"), own("a4", "LosslessCut", "D:\\Portable\\LosslessCut\\LosslessCut.exe")] },
+      { id: "c2", name: "Tools and utilities", icon: "toolbox", apps: [own("b1", "7-Zip File Manager", "app:7zFM"), own("b2", "CrystalDiskInfo with a very long name that has to be cut <b>", "D:\\Portable\\DiskInfo64.exe"), own("b3", "Rufus", "E:\\Rufus\\rufus.exe", { missing: true })] },
+      { id: "c3", name: "أدوات العمل", icon: "star", apps: [] }] });
+    if (!wv) window.mineSample = () => onMessage({ type: "startApps", apps: ["7-Zip File Manager|7zFM", "Adobe Premiere Pro|Premiere", "CapCut|CapCut", "Clipchamp|Clipchamp", "DaVinci Resolve|Resolve", "Notepad++|npp", "OBS Studio|obs", "VLC media player|vlc", "محرر الصور|photo"].map((a) => a.split("|")).map(([name, t]) => ({ name, target: "app:" + t, icon: null })) });
     const up = (key, name, from, to, codes, more = {}) => ({ key, id: key, name, from, to, codes, state: null, progress: 0, note: null, ...more });
     onMessage({ type: "appUpdates", busy: null, problem: null, missing: false, result: null, checked: "1:58 AM", items: [
       up("7zip.7zip|24", "7-Zip", "24.08", "26.01", ["{7Z}"]), up("Google.Chrome|1", "Google Chrome", "159.0.8154.59", "159.0.8154.113", ["{chrome}"]),
