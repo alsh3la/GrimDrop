@@ -61,6 +61,8 @@ for (var i = 0; i < 3; i++)
 }
 await Task.Delay(2500);
 var app = usage.LiveApps.SingleOrDefault(a => a.Path?.EndsWith("grim meter it's.exe") == true);
+// Windows hands over the last packets late on a busy PC. The meter must get quiet, but not at an exact moment.
+for (var i = 0; i < 100 && app is not null && (app.NowReceived != 0 || app.NowSent != 0); i++) await Task.Delay(100);
 Console.WriteLine($"     downloaded {size:N0}, counted {app?.Received:N0} received and {app?.Sent:N0} sent, fastest {top:N0} a second");
 Console.WriteLine($"     all: {string.Join(", ", usage.LiveApps.Select(a => $"{a.Name} {a.Received:N0}/{a.Sent:N0}"))}");
 Check(size > 300_000 && app is not null && app.Received >= size && app.Received < size * 1.3 + 300_000, "downloads are counted, for the right program");
