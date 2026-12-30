@@ -55,6 +55,7 @@ public sealed partial class WebBridge : IDisposable
         _boost.Changed += PushBoost;
         _window.Games.Changed += PushGames;
         _window.Games.Details.Changed += PushGameInfo;
+        _window.Games.Wishlist.Changed += PushWishlist;
         _window.Maintenance.Changed += PushMaintenance;
         _window.NetBlock.Changed += PushNetBlock;
         _window.Git.Changed += PushGit;
@@ -160,6 +161,7 @@ public sealed partial class WebBridge : IDisposable
                     PushState();
                     PushBoost();
                     PushGames();
+                    PushWishlist();
                     PushMaintenance();
                     PushNetBlock();
                     PushShortcuts();
@@ -394,6 +396,7 @@ public sealed partial class WebBridge : IDisposable
                 case "mtTool": Maintenance.OpenTool(Str(msg, "name")); break;
                 case { } tool when tool.StartsWith("ts") || tool.StartsWith("ap") || tool.StartsWith("in"): await OnToolsAsync(tool, msg); break;
                 case { } info when info is "giOpen" or "giClose" or "giFind" or "giStop" or "giChoose" or "giSkip" or "giAuto" or "giShot" or "giLink": await OnGameInfoAsync(info, msg); break;
+                case { } wish when wish.StartsWith("wl"): await OnWishlistAsync(wish, msg); break;
                 case { } account when account.StartsWith("acc"): await OnAccountAsync(account, msg); break;
                 case "nbShow": PushNetBlock(); break;
                 case "nbProgram":
@@ -1030,6 +1033,7 @@ public sealed partial class WebBridge : IDisposable
         _boost.Changed -= PushBoost;
         _window.Games.Changed -= PushGames;
         _window.Games.Details.Changed -= PushGameInfo;
+        _window.Games.Wishlist.Changed -= PushWishlist;
         _window.Maintenance.Changed -= PushMaintenance;
         _window.NetBlock.Changed -= PushNetBlock;
         _window.Git.Changed -= PushGit;

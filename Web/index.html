@@ -491,13 +491,18 @@
             <h1>Games</h1>
             <p>Every game installed on this PC, with its artwork and details.</p>
           </div>
-          <div class="btn-row">
+          <div class="btn-row" id="games-actions">
             <button class="btn" id="games-scan">Look again</button>
             <button class="btn" id="games-add">Add a game…</button>
             <button class="btn" id="games-art">Artwork settings</button>
           </div>
         </header>
         <div id="games-library">
+        <div class="tabs" id="games-tabs" role="tablist" aria-label="Games">
+          <button class="tab active" data-tab="library" role="tab" aria-selected="true">Library</button>
+          <button class="tab" data-tab="wishlist" role="tab" aria-selected="false">Wishlist <span class="n" id="wl-n"></span></button>
+        </div>
+        <div class="tab-panel" data-panel="library">
         <div class="games-banner hidden" id="games-banner">
           <button class="games-top" id="games-top"></button>
           <button class="banner-turn" id="banner-prev" aria-label="Previous game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -519,6 +524,29 @@
         <div class="row-sub games-status hidden" id="games-status" role="status"></div>
         <div class="games-grid" id="games-grid"></div>
         <div class="card clip-empty" id="games-empty">Looking for your games…</div>
+        </div>
+        <div class="tab-panel hidden" data-panel="wishlist">
+          <form class="art-find" id="wl-find" role="search">
+            <input class="search grow" id="wl-text" type="search" placeholder="Search for a game to add" aria-label="Search for a game to add" maxlength="100">
+            <button class="btn primary">Search</button>
+          </form>
+          <div class="card wl-found hidden" id="wl-found">
+            <div class="wl-found-head"><h2>Search results</h2><button class="btn small" id="wl-close">Close</button></div>
+            <div class="wl-choices" id="wl-choices"></div>
+            <div class="row-sub" id="wl-status" role="status"></div>
+          </div>
+          <div class="wl-bar" id="wl-bar">
+            <div class="row-sub" id="wl-note" role="status"></div>
+            <select class="select" id="wl-sort" aria-label="Order">
+              <option value="added">Newest first</option>
+              <option value="name">By name</option>
+              <option value="price">Lowest price first</option>
+            </select>
+          </div>
+          <div class="card list" id="wl-list"></div>
+          <div class="card clip-empty" id="wl-empty"></div>
+          <div class="row-sub wl-from hidden" id="wl-from">Prices from GG.deals, in the US. Check them before you buy.</div>
+        </div>
         </div>
         <div class="hidden" id="game-page"></div>
         <div class="hidden" id="game-info"></div>
@@ -2205,6 +2233,7 @@
   <script src="js/boost.js"></script>
   <script src="js/games.js"></script>
   <script src="js/gameinfo.js"></script>
+  <script src="js/wishlist.js"></script>
   <script src="js/input.js"></script>
   <script src="js/git.js"></script>
   <script src="js/maintenance.js"></script>

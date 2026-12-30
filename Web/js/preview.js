@@ -84,6 +84,11 @@ if (!wv) {
     { key: "added:c:\\cod.exe", source: "added", name: "Call of Duty", boost: "c:\\cod.exe" },
     { key: "steam:1", source: "steam", name: "Some <b>Tool</b>", hidden: true },
   ].map((g) => ({ start: { steam: "Steam", epic: "Epic", added: "cod.exe" }[g.source] || null, exePicked: false, art: {}, icon: null, boost: null, played: null, playing: false, hidden: false, ...g })) });
+  onMessage({ type: "wishlist", busy: false, problem: null, online: true, account: true, games: [
+    { key: "steam:1", name: "Sample <b>Racer</b>", studio: "A Studio", genres: ["Racing", "Sports"], released: "2 May 2025", cover: drawn(300, 450, "#7a3b4a"), price: { currency: "USD", stores: "14.99", storesLow: "14.99", keyshops: "11.20", keyshopsLow: "9.10" } },
+    { key: "igdb:2", name: "Sample Quest II", studio: "Another Studio", genres: ["Role-playing", "Adventure"], released: "Q4 2027", coming: true, cover: drawn(300, 450, "#3c6b4f"), price: null },
+    { key: "steam:3", name: "Sample Puzzle", studio: "Small Team", genres: ["Puzzle"], released: "9 March 2021", cover: null, price: { currency: "USD", stores: "19.99", storesLow: "4.99", keyshops: null, keyshopsLow: null } },
+  ].map((g, n) => ({ page: true, priced: true, coming: false, added: 1000 - n, ...g })) });
   sampleGameInfo = {
     name: "Portal 2", summary: "A puzzle game about walking through walls. This text is a sample <b>made up</b> for the preview.", coming: false, released: "18 April 2011",
     about: Array.from({ length: 6 }, (_, n) => `Paragraph ${n + 1}. A sample description that is long enough to need more than one line on the page, so the button that shows all of it appears.\n\u2022 A point in a list\n\u2022 Another point`).join("\n\n"),

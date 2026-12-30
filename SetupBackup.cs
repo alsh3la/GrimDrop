@@ -44,6 +44,7 @@ public static partial class SetupBackup
         ["spotlight.json"] = ["Usage"],
         ["textgrab.json"] = [],
         ["update.json"] = ["Skipped", "Notified", "Ready", "Installed"],
+        ["wishlist.json"] = ["Looked"],
         ["DiscordMusic/settings.json"] = ["On", "Updated", "Parts"],
     };
 
@@ -107,7 +108,7 @@ public static partial class SetupBackup
     private static partial Regex ArtworkFile();
 
     /// What the page remembers only because of where someone last was. It goes along, but isn't a change worth syncing.
-    private static readonly string[] Passing = ["fl-last", "fl-second", "fl-tree"];
+    private static readonly string[] Passing = ["fl-last", "fl-second", "fl-tree", "gameInfoOpen"];
 
     /// The same for two backups with the same setup, whichever PC, user folder or moment they're from.
     public static string Fingerprint(JsonObject backup)
@@ -132,7 +133,7 @@ public static partial class SetupBackup
         ["settings.json/Theme"] = "Look", ["settings.json/Accent"] = "Look", ["page/theme"] = "Look", ["page/accent"] = "Look",
         ["settings.json/Sidebar"] = "Sidebar", ["page/navLayout"] = "Sidebar", ["page/sidebar"] = "Sidebar",
         ["shortcuts.json"] = "Text shortcuts", ["apps.json"] = "App categories", ["countdowns.json"] = "Countdowns",
-        ["games.json"] = "Games", ["gamedetails.json"] = "Games", ["page/gamesLook"] = "Games", ["artwork.json"] = "Game artwork", ["artwork"] = "Game artwork", ["gameboost-settings.json"] = "Game Boost",
+        ["games.json"] = "Games", ["gamedetails.json"] = "Games", ["wishlist.json"] = "Game wishlist", ["page/gamesLook"] = "Games", ["page/wishSort"] = "Game wishlist", ["artwork.json"] = "Game artwork", ["artwork"] = "Game artwork", ["gameboost-settings.json"] = "Game Boost",
         ["files.json"] = "Files", ["git.json"] = "Git", ["maintenance.json"] = "Maintenance", ["spotlight.json"] = "Spotlight", ["shelf.json"] = "Shelf",
         ["displays.json"] = "Displays", ["mic.json"] = "Microphone", ["textgrab.json"] = "Copy text from the screen", ["phone-speaker.json"] = "iPhone audio",
         ["musicbot-settings.json"] = "Music Bot", ["DiscordMusic/settings.json"] = "Discord Bot", ["picture"] = "Account picture", ["settings.json/Name"] = "Your name",

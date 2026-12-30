@@ -34,6 +34,8 @@ function onMessage(msg) {
   else if (msg.type === "gameInfo") gameInfoCame(msg);
   else if (msg.type === "giFound") wrongFound(msg);
   else if (msg.type === "giShot") shotCame(msg);
+  else if (msg.type === "wishlist") renderWishlist(msg);
+  else if (msg.type === "wlFound") wishesFound(msg);
   else if (msg.type === "artPicked") artPicked(msg);
   else if (msg.type === "artKey") artKeySaved(msg);
   else if (msg.type === "thumb") { thumbs.set(msg.id, msg.src); if (state) { renderTransfers(state.transfers || []); renderHome(state); } }

@@ -552,6 +552,30 @@ with sync_playwright() as p:
     assert side() == 56 and "restored" in page.inner_text("#toast"), "the restored sidebar must show after the reload"
     page.keyboard.press("Control+b")
 
+    # the wishlist: filter, search, add, sort, links and removing
+    page.click('[data-page="games"]'); page.click('#games-tabs [data-tab="wishlist"]'); expect("wlOpen", "look up prices on opening")
+    wishes = lambda: page.locator(".wl-name").all_inner_texts()
+    assert wishes() == ["Sample <b>Racer</b>", "Sample Quest II", "Sample Puzzle"] and page.is_hidden("#games-actions") and page.is_hidden("#games-grid")
+    first = page.inner_text(".wl-row >> nth=0"); assert first.index("Racer") < first.index("Racing, Sports") < first.index("$14.99") and "Lowest price ever" in first, first
+    assert "Coming Q4 2027" in page.inner_text(".wl-row >> nth=1") and "Not out yet" in page.inner_text(".wl-row >> nth=1")
+    shots and page.screenshot(path=os.path.join(shots, "wishlist.png"))
+    page.select_option("#wl-sort", "name"); assert wishes()[0] == "Sample <b>Racer</b>" and wishes()[1] == "Sample Puzzle", wishes()
+    page.select_option("#wl-sort", "price"); assert wishes()[-1] == "Sample Quest II"; page.select_option("#wl-sort", "added")
+    page.fill("#wl-text", "puz"); assert wishes() == ["Sample Puzzle"]
+    page.fill("#wl-text", "zzz"); assert "No game on your wishlist" in page.inner_text("#wl-empty")
+    page.fill("#wl-text", "portal"); page.keyboard.press("Enter"); expect("wlFind {text: portal}", "search the stores")
+    assert page.inner_text("#wl-status") == "Searching…" and len(wishes()) == 3
+    page.evaluate("""() => { const items = [{ name: "Portal 2", year: "2011", studio: "Valve", from: "Steam", steam: "620", added: false, cover: null }, { name: "Portal <i>", year: null, studio: null, from: "IGDB", steam: null, added: true, cover: null }];
+      onMessage({ type: "wlFound", text: "old", busy: false, note: null, items: [] }); onMessage({ type: "wlFound", text: "portal", busy: false, note: null, items }); }""")
+    assert "In your library" in page.inner_text('#wl-choices [data-id="0"]') and page.is_disabled('#wl-choices [data-id="1"]')
+    shots and page.screenshot(path=os.path.join(shots, "wishlist-search.png"))
+    page.click('#wl-choices [data-id="0"]'); expect("wlAdd {id: 0, name: Portal 2}", "add"); assert page.is_disabled('#wl-choices [data-id="0"]')
+    page.click("#wl-close"); expect("wlStop", "close the search"); assert page.is_hidden("#wl-found")
+    page.click('.wl-row >> nth=0 >> [data-act="price"]'); expect("wlGo {key: steam:1, price: true}", "the deals")
+    page.click('.wl-row >> nth=1 >> [data-act="page"]'); expect("wlGo {key: igdb:2, price: false}", "its page")
+    page.click('.wl-row >> nth=2 >> [data-act="remove"]'); page.click("#ask-yes"); expect("wlRemove {key: steam:3}", "remove")
+    page.evaluate("() => onMessage({ ...wishlist, games: [] })"); assert "empty" in page.inner_text("#wl-empty") and page.is_hidden("#wl-bar")
+
     # games: look, filter, find, hide, and the menu's actions
     page.click('[data-page="games"]'); page.wait_for_timeout(60)
     tiles = lambda: page.locator("#games-grid .game-tile b").all_inner_texts()
@@ -567,10 +591,19 @@ with sync_playwright() as p:
     assert len(tiles()) == 8 and page.locator('#games-filter [data-source="hidden"]').count() == 0, "an empty filter goes back to All"
     page.focus('#games-grid [data-key="steam:620"]'); page.keyboard.press("Enter")
     assert page.is_visible("#game-page") and page.is_hidden("#games-library") and page.inner_text("#game-page h1") == "Portal 2"
-    assert page.locator('#game-page [data-act="boost"], #game-page [data-act="remove"]').count() == 0
+    acts = lambda: page.locator("#device-menu button").evaluate_all("(all) => all.map((b) => b.dataset.act)")
+    assert page.locator("#game-page .game-actions button").count() == 3, "Play, ways to play, more"
+    page.click("#game-more"); assert acts() == ["art", "folder", "hide"], acts()
+    page.click("#game-play-more"); assert acts() == ["max", "exe"] and "with Steam" in page.inner_text("#device-menu"), acts()
+    shots and page.screenshot(path=os.path.join(shots, "game-ways-to-play.png"))
+    page.click("#game-play-more"); assert page.is_hidden("#device-menu"), "the same button closes its menu"
+    page.focus("#game-play-more"); page.keyboard.press("Enter"); page.keyboard.press("ArrowDown")
+    assert page.evaluate("() => document.activeElement.dataset.act") == "exe"
+    page.keyboard.press("Escape"); assert page.is_hidden("#device-menu") and page.is_visible("#game-page"), "Escape closes only the menu"
+    assert page.evaluate("() => document.activeElement.id") == "game-play-more"
     page.wait_for_timeout(200); shots and page.screenshot(path=os.path.join(shots, "game-page.png"))
     page.click('#game-page [data-act="play"]'); expect("gamesPlay {key: steam:620}", "play")
-    page.click('#game-page [data-act="max"]'); expect("gamesMaxList {key: steam:620}", "list the background apps")
+    page.click("#game-play-more"); page.click('#device-menu [data-act="max"]'); expect("gamesMaxList {key: steam:620}", "list the background apps")
     assert page.is_disabled("#max-go")
     page.evaluate("""() => onMessage({ type: "gameMax", key: "steam:620", apps: [
       { id: "c:\\\\chrome.exe", name: "Chrome <b>", category: "Browser", icon: null, memory: 9e8, keep: false },
@@ -581,15 +614,14 @@ with sync_playwright() as p:
     page.click("#max-go"); expect("gamesMax {key: steam:620, close: Array(1), keep: Array(2)}", "close and play")
     page.keyboard.press("Escape"); assert page.is_visible("#max") and page.is_disabled("#max-cancel"), "it can't be left halfway"
     page.evaluate("() => onMessage({ type: 'gameMaxEnded', text: 'Not started' })"); assert page.is_hidden("#max") and page.inner_text("#toast") == "Not started"
-    page.click('#game-page [data-act="max"]'); page.keyboard.press("Escape"); assert page.is_hidden("#max") and page.is_visible("#game-page")
-    page.click('#game-page [data-act="exe"]'); expect("gamesPickExe {key: steam:620}", "pick the .exe")
-    assert page.locator('#game-page [data-act="exe-auto"]').count() == 0 and "with Steam" in page.inner_text(".game-start")
+    page.click("#game-play-more"); page.click('#device-menu [data-act="max"]'); page.keyboard.press("Escape"); assert page.is_hidden("#max") and page.is_visible("#game-page")
+    page.click("#game-play-more"); page.click('#device-menu [data-act="exe"]'); expect("gamesPickExe {key: steam:620}", "pick the .exe")
     page.evaluate("() => onMessage({ ...library, games: library.games.map((g) => g.key === 'steam:620' ? { ...g, start: 'portal2.exe', exePicked: true } : g) })")
-    assert "with portal2.exe" in page.inner_text(".game-start"); page.click('#game-page [data-act="exe-auto"]'); expect("gamesForgetExe {key: steam:620}", "back to Steam")
+    page.click("#game-play-more"); assert "with portal2.exe" in page.inner_text("#device-menu"); page.click('#device-menu [data-act="exe-auto"]'); expect("gamesForgetExe {key: steam:620}", "back to Steam")
     page.evaluate("() => onMessage({ ...library, games: library.games.map((g) => g.key === 'steam:620' ? { ...g, start: null, exePicked: false } : g) })")
     assert page.locator('#game-page [data-act="play"]').count() == 0 and "Pick its .exe" in page.inner_text(".game-start")
     page.evaluate("() => onMessage({ type: 'gameError', text: 'No start' })"); assert page.inner_text("#toast") == "No start"
-    page.focus('#game-page [data-act="folder"]'); page.keyboard.press("Enter"); expect("gamesOpen {key: steam:620}", "open the folder from the keyboard")
+    page.focus("#game-more"); page.keyboard.press("Enter"); page.keyboard.press("ArrowDown"); page.keyboard.press("Enter"); expect("gamesOpen {key: steam:620}", "open the folder from the keyboard")
 
     # a game's details: every state, opening links and screenshots, and correcting the game
     info = lambda more="": page.evaluate("() => onMessage({ type: 'gameInfo', key: 'steam:620', busy: false, problem: null, fixed: false, skipped: false, online: true, playing: false, looked: true, account: true, at: Date.now(), info: null, " + more + " })")
@@ -601,16 +633,22 @@ with sync_playwright() as p:
     page.evaluate("() => onMessage({ type: 'gameInfo', key: 'steam:1', info: null })"); assert "isn't sure" in page.inner_text("#game-info"), "another game's details are not for this page"
     info("info: sampleGameInfo")
     text = page.inner_text("#game-info")
-    for part in ("<b>made up</b>", "18 April 2011", "Overwhelmingly Positive", "Broadband connection", "Details from Steam IGDB", "Portal 2 (2011)"):
+    for part in ("<b>made up</b>", "18 April 2011", "Overwhelmingly Positive", "Details from Steam IGDB"):
         assert part in text, part
+    assert page.inner_text(".game-hero-kind") == "Action, Adventure"
     assert page.locator(".gi-buy").count() == 0, "no prices, no card"
     info("info: sampleGameInfo, price: samplePrice")
     buy = page.inner_text(".gi-buy"); assert "$9.99" in buy and "Lowest ever $0.99" in buy and "Key shops" in buy and "Prices from GG.deals" in buy, buy
     page.click(".gi-buy .btn"); expect("giLink {key: steam:620, url: https://gg.deals/game/portal-2/}", "open GG.deals")
     info("info: sampleGameInfo, price: { ...samplePrice, stores: '0.00', keyshops: null }"); assert "Free" in page.inner_text(".gi-buy") and "Key shops" not in page.inner_text(".gi-buy")
     info("info: sampleGameInfo, price: samplePrice")
-    page.click('#game-info [data-act="about"]'); assert page.inner_text('#game-info [data-act="about"]') == "Show less" and page.locator(".gi-about.short").count() == 0
-    page.click('#game-info [data-act="about"]')
+    folds = lambda: page.locator(".gi-fold[open]").evaluate_all("(all) => all.map((d) => d.dataset.fold)")
+    assert folds() == ["shots", "price"] and "Portal 2 (2011)" not in page.inner_text("#game-info"), folds()
+    page.click('summary[data-fold="needs"]'); page.click('summary[data-fold="shots"]'); page.wait_for_timeout(80)
+    assert "Broadband connection" in page.inner_text("#game-info")
+    info("busy: true, info: sampleGameInfo, price: samplePrice"); assert folds() == ["needs", "price"] and "updating…" in page.inner_text(".gi-from-line"), "an update keeps what is open"
+    page.click("#game-back"); page.click('#games-grid [data-key="steam:620"]'); info("info: sampleGameInfo, price: samplePrice"); assert folds() == ["needs", "price"], "remembered"
+    page.click('summary[data-fold="shots"]')
     for width in (1600, 980, 600):
         page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(60)
         assert page.evaluate("() => { const m = document.querySelector('.main'); return m.scrollWidth - m.clientWidth; }") <= 0, f"details too wide at {width}"
@@ -624,7 +662,7 @@ with sync_playwright() as p:
     assert page.evaluate("() => $('shot-img').src === sampleGameInfo.shots[1].url")
     shots and page.screenshot(path=os.path.join(shots, "game-shot.png"))
     page.keyboard.press("Escape"); assert page.is_hidden("#shot") and page.is_visible("#game-page")
-    page.click('#game-info [data-act="wrong"]'); expect("giFind {key: steam:620, text: Portal 2}", "search on opening")
+    page.click("#game-more"); page.click('#device-menu [data-act="wrong"]'); expect("giFind {key: steam:620, text: Portal 2}", "search on opening")
     assert page.is_disabled("#gi-auto") and page.inner_text("#gi-note") == "Searching…"
     page.evaluate("""() => onMessage({ type: "giFound", key: "steam:620", busy: false, note: "Only Steam", items: [
       { name: "Portal <i>2</i>", year: "2011", studio: "Valve", from: "Steam", cover: sampleGameInfo.shots[0].url }, { name: "Portal", year: null, studio: null, from: "IGDB", cover: null }] })""")
@@ -632,14 +670,14 @@ with sync_playwright() as p:
     shots and page.screenshot(path=os.path.join(shots, "game-wrong.png"))
     page.click('#gi-list [data-id="1"]'); page.wait_for_timeout(80)
     assert "giChoose {key: steam:620, id: 1}" in sent[-2] and "giStop" in sent[-1] and page.is_hidden("#wrong"), sent[-2:]
-    info("info: sampleGameInfo, fixed: true"); assert "chosen by you" in page.inner_text(".gi-which")
-    page.click('#game-info [data-act="wrong"]'); page.click("#gi-auto"); page.wait_for_timeout(80); assert "giAuto {key: steam:620}" in sent[-2]
-    page.click('#game-info [data-act="wrong"]'); page.click("#gi-skip"); page.wait_for_timeout(80); assert "giSkip {key: steam:620}" in sent[-2]
-    page.click('#game-info [data-act="wrong"]'); page.keyboard.press("Escape"); assert page.is_hidden("#wrong") and page.is_visible("#game-info")
+    info("info: sampleGameInfo, fixed: true"); page.click("#game-more"); assert "Details of Portal 2 (2011), chosen by you" in page.inner_text("#device-menu"); page.click("#game-more")
+    page.click("#game-more"); page.click('#device-menu [data-act="wrong"]'); page.click("#gi-auto"); page.wait_for_timeout(80); assert "giAuto {key: steam:620}" in sent[-2]
+    page.click("#game-more"); page.click('#device-menu [data-act="wrong"]'); page.click("#gi-skip"); page.wait_for_timeout(80); assert "giSkip {key: steam:620}" in sent[-2]
+    page.click("#game-more"); page.click('#device-menu [data-act="wrong"]'); page.keyboard.press("Escape"); assert page.is_hidden("#wrong") and page.is_visible("#game-info")
 
     # artwork: search, choose, back to automatic
-    page.click('#game-page [data-act="art"]'); expect("artFind {key: steam:620, kind: cover, text: Portal 2}", "search on opening")
-    assert page.inner_text("#art-note") == "Searching…" and page.is_disabled("#art-auto") and "automatic" in page.inner_text("#art-list .now")
+    page.click("#game-more"); page.click('#device-menu [data-act="art"]'); expect("artFind {key: steam:620, kind: cover, text: Portal 2}", "search on opening")
+    assert page.inner_text("#art-note") == "Searching…" and page.is_disabled("#art-auto") and "automatic · Steam" in page.inner_text("#art-list .now")
     page.evaluate("""() => { const url = library.games.find((g) => g.key === "epic:Sugar").art.cover.url;
       onMessage({ type: "artFound", key: "steam:620", kind: "cover", busy: false, note: null, items: [{ id: 7, url, title: "Portal <i>2</i>", source: "steamgriddb", author: "Me" }, { id: 8, url, title: "Portal", source: "steam" }] });
       onMessage({ type: "artFound", key: "steam:620", kind: "logo", busy: false, note: "late", items: [] }); }""")

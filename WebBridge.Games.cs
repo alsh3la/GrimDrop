@@ -6,6 +6,9 @@ namespace Drop;
 /// The details on a game's page (Web\js\gameinfo.js, GameDetails.cs).
 ///   C# → JS: {type:"gameInfo"} for the open page, {type:"giFound"} while choosing, {type:"giShot"} a screenshot in full size
 ///   JS → C#: commands that begin with gi.
+/// And the wishlist (Web\js\wishlist.js, GameWishlist.cs):
+///   C# → JS: {type:"wishlist"}, {type:"wlFound"} while searching
+///   JS → C#: commands that begin with wl.
 public sealed partial class WebBridge
 {
     private string? _infoKey;                      // the game whose page is open
@@ -54,6 +57,52 @@ public sealed partial class WebBridge
                     Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
                 break;
         }
+    }
+
+    private async Task OnWishlistAsync(string cmd, JsonNode? msg)
+    {
+        var (list, details) = (_window.Games.Wishlist, _window.Games.Details);
+        switch (cmd)
+        {
+            case "wlOpen": await list.UpdateAsync(); break;
+            case "wlFind":
+                var text = Str(msg, "text");
+                await details.FindAsync(text, (choices, busy, note) => Post(new
+                {
+                    type = "wlFound", text, busy, note,
+                    items = choices.Select(c => new { name = c.Choice.Name, year = c.Choice.Year, studio = c.Choice.Studio, from = c.Choice.From, steam = c.Choice.Ids.Steam,
+                        added = list.Has(c.Choice.Ids), cover = c.File is null ? null : ArtUrl(c.File) }),
+                }));
+                break;
+            case "wlStop": details.StopFinding(); break;
+            case "wlAdd":
+                // The name too: the list can be a newer one by now.
+                if (details.Found(msg?["id"]?.GetValue<int>() ?? -1) is not { } game || game.Name != Str(msg, "name")) break;
+                if (list.Add(game) is { } full) Post(new { type = "gameError", text = full });
+                await list.UpdateAsync();
+                break;
+            case "wlRemove": list.Remove(Str(msg, "key")); break;
+            case "wlGo":
+                if (list.Games.FirstOrDefault(w => w.Key == Str(msg, "key")) is { } wish && (msg?["price"]?.GetValue<bool>() == true ? list.Price(wish)?.Url : wish.Page) is { } url)
+                    Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+                break;
+        }
+    }
+
+    private void PushWishlist()
+    {
+        if (!_ready) return;
+        var list = _window.Games.Wishlist;
+        Post(new
+        {
+            type = "wishlist", busy = list.Busy, problem = list.Problem, online = _window.Games.Art.Online, account = _window.Games.DetailSources.HasService(),
+            games = list.Games.Select(w => new
+            {
+                key = w.Key, name = w.Name, studio = w.Studio, genres = w.Genres, released = w.Released, coming = w.Coming, page = w.Page is not null, added = w.Added.ToUnixTimeMilliseconds(),
+                cover = list.Cover(w) is { } file ? ArtUrl(file) : null, priced = list.Priced(w),
+                price = list.Price(w) is { } p ? new { currency = p.Currency, stores = p.Stores, storesLow = p.StoresLow, keyshops = p.Keyshops, keyshopsLow = p.KeyshopsLow } : null,
+            }),
+        });
     }
 
     private void PushGameInfo(string key)

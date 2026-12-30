@@ -121,7 +121,8 @@ Sidebar › **Games** lists every installed game (`InstalledGames.cs`), and the 
   `appmanifest_*.acf`. Epic: `Manifests\*.item`. Xbox: `MicrosoftGame.config` on each drive. GOG, Ubisoft, Battle.net and Riot: their
   registry keys. EA: `__Installer\installerdata.xml`.
 - Click a game for its page: change its artwork, open its folder, hide it, choose the apps Game Boost closes for it (once it was
-  played with Grim open), or remove one you added. Right click does the same from the library. **Add a game…** takes any .exe.
+  played with Grim open), or remove one you added. The arrow next to **Play** holds the ways to play it, **…** the rest. Right click does the
+  same from the library. **Add a game…** takes any .exe.
 - **Play** starts the game with its launcher (Steam, Epic, Ubisoft Connect, Xbox) or its own program. **Pick the .exe to play…** chooses
   another program, or the one for a game Grim can't start by itself.
 - **Max performance…** lists the background apps, closes the ticked ones, starts the game and quits Grim once the game runs
@@ -131,11 +132,20 @@ Sidebar › **Games** lists every installed game (`InstalledGames.cs`), and the 
   It stands still under the mouse, in the tray and while a game runs.
 - Hidden games, picked programs and last-played times are in `%LOCALAPPDATA%\Grim\games.json`.
 
+### Wishlist
+Games › **Wishlist** keeps the games you'd like to buy (`GameWishlist.cs`, `Web/js/wishlist.js`), 200 at most.
+- Typing in the box filters the wishlist. **Search** looks for new games in Steam's store and, signed in to your account, in IGDB; GameBrain only when neither
+  knows any. Each result says whether you already have it.
+- Each game shows its name, genres, studio, date and price: the lowest at official stores and key shops now, and the lowest ever, from GG.deals in US dollars.
+  Prices need your account, are asked for only while you open the wishlist, and are kept for 3 hours.
+- The list is in `wishlist.json` and goes in the setup backup and sync. Covers are in `Artwork\wishlist`.
+
 ### Artwork
 Covers, banners, backgrounds and logos are found by themselves (`Artwork.cs`, `ArtworkSources.cs`), in this order: what Steam saved on
 this PC, Steam's store (no key needed), and [SteamGridDB](https://www.steamgriddb.com) with your own free key. Games from other launchers are looked
 up by name, and only an exact match counts (the edition may differ), so a game without one keeps a plain tile.
-- **Change artwork** shows what there is for each kind. Search under another name, use a picture from this PC, or go back to automatic.
+- **Change artwork** shows what there is for each kind. It names the source of the picture in use. Search under
+  another name, use a picture from this PC, or go back to automatic.
 - **Artwork settings** turns the online part off, and takes the SteamGridDB key. The key is encrypted for your Windows account
   (`steamgriddb.bin`) and is never in a backup. Its terms allow personal use only, so Grim has no key of its own.
 - Pictures are in `%LOCALAPPDATA%\Grim\Artwork`, which pictures belong to which game in `artwork.json`. What you chose goes in the setup backup:
@@ -146,10 +156,11 @@ A game's page also shows what it is: description, release date, studios, genres,
 (`GameDetails.cs`, `GameInfo.cs`, `GameInfoSources.cs`, `Web/js/gameinfo.js`).
 - **Sources:** Steam's store first (no key). Signed in to your account, also IGDB, and GameBrain for games neither of them has. Their keys stay in
   the account service: `deploy.bat -Games` (`Account/README.md`). Each part comes from the first source that has it; scores are shown side by side.
-- **Which game:** Steam games by their number, others by name, and only when exactly one game has that name. **Wrong game?** finds the right one, for the
-  details and the artwork. Corrections are in `gamedetails.json` and go in the setup backup and sync.
+- **Which game:** Steam games by their number, others by name, and only when exactly one game has that name. **Wrong game?** in the page's **…** menu says which
+  game it is and finds the right one, for the details and the artwork. Corrections are in `gamedetails.json` and go in the setup backup and sync.
 - **Where to buy:** the lowest price now and ever at official stores and at key shops, from [GG.deals](https://gg.deals), in US dollars. Asked for only when a
   page is opened, and kept for 3 hours. Its free plan wants every buying link to go to GG.deals, so there are no links to the stores' own offers.
+- Screenshots, the long description, PC requirements and *Where to buy* open and close with a click. Grim remembers it for all games.
 - **Kept on this PC:** details in `%LOCALAPPDATA%\Grim\GameDetails`, small screenshots in `Artwork\details`. Once the Games page was opened, missing and
   old ones are looked up in the background, one game every few seconds: after 30 days, or 7 for games that aren't out or weren't found.
   Nothing is fetched while a game runs, or when **Artwork settings › Find artwork and details online** is off.
