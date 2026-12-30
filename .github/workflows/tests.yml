@@ -85,7 +85,7 @@ jobs:
           cd Account/cloud
           npm install --no-audit --no-fund
           npx wrangler deploy --dry-run
-          npx wrangler dev --port 8799 --var SETUP_CODE:test-code > service.log 2>&1 &
+          npx wrangler dev --port 8799 --var SETUP_CODE:test-code --var GOOGLE_ID:test-id --var GOOGLE_SECRET:test-secret --var GOOGLE_AUTH:http://127.0.0.1:8798/auth --var GOOGLE_TOKEN:http://127.0.0.1:8798/token > service.log 2>&1 &
           for i in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:8799/ && break; sleep 1; done
           cd ../..
           dotnet run --no-build --project tests/sync || { cat Account/cloud/service.log; exit 1; }

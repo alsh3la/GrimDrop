@@ -48,6 +48,29 @@ async Task<string?> Ask(string path, object body) => (await (await http.PostAsJs
 // Whatever an earlier run left. The guesses at the end of that run block this for 15 minutes.
 if (await Ask("reset", new { setup = Code }) is { } left && left != "{}") { Console.WriteLine($"The service isn't fresh ({left}): start it again."); return 1; }
 
+// An account made with Google, from nothing
+using var google = new FakeGoogle();
+var browser = new HttpClient(new HttpClientHandler { UseProxy = false });
+var page = "";
+void Browser(string url) => _ = Task.Run(async () => { try { page = await browser.GetStringAsync(url); } catch (Exception ex) { page = ex.Message; } });
+var fresh = New("G-PC", @"C:\Users\g");
+Check("Google: no account yet", (await Refused(() => fresh.Account.SignInWithGoogleAsync(address, "G-PC", Browser, default))).Contains("Create it first"));
+Check("Google: the setup code counts", (await Refused(() => fresh.Account.CreateWithGoogleAsync(address, "guess", "G-PC", Browser, _ => { }, default))).Contains("setup code"));
+var googleCode = "";
+await fresh.Account.CreateWithGoogleAsync(address, Code, "G-PC", Browser, c => googleCode = c, default);
+Check("Google: made and signed in", fresh.Account is { SignedIn: true, Name: "rs@gmail.com" } && await fresh.Account.GoogleAsync(default) == "RS@gmail.com" && googleCode.Length == 29, fresh.Account.Name);
+Check("Google: the browser says to go back", page.Contains("Go back to Grim"), page);
+await fresh.Account.WriteAsync("made with Google", "x", [], "G-PC", null, default);
+var fresh2 = New("G-PC2", @"C:\Users\g");
+await fresh2.Account.SignInWithGoogleAsync(address, "G-PC2", Browser, default);
+Check("Google: another PC opens it without a password", await fresh2.Account.ReadAsync(default) == "made with Google");
+await fresh2.Account.RecoverAsync(address, "rs@gmail.com", googleCode, Password, _ => { }, default);
+await fresh2.Account.SignInAsync(address, "RS@gmail.com", Password, "G-PC2", default);
+Check("Google: with the recovery code it gets a password", await fresh2.Account.ReadAsync(default) == "made with Google");
+await Ask("reset", new { setup = Code });
+Check("Google: starting over forgets it", (await Refused(() => fresh2.Account.SignInWithGoogleAsync(address, "x", Browser, default))).Contains("Create it first"));
+wire.Puts = 0;
+
 // Making the account, and signing in
 var old = New("OLD-PC", @"C:\Users\rs");
 Theme(old, "black");
@@ -232,6 +255,37 @@ Check("the setup online still opens", await Accept(pc2) && (string?)Settings(pc2
 await old.Sync.CheckAsync();
 Check("and syncing goes on", old.Sync.Problem is null && old.Sync.Offer is null, old.Sync.Problem);
 
+// Google as a second way in
+var pc3 = New("THIRD-PC", @"E:\rs");
+Check("not before it's connected", (await Refused(() => pc3.Account.SignInWithGoogleAsync(address, "THIRD-PC", Browser, default))).Contains("isn't connected"));
+Check("connecting needs the password", (await Refused(() => old.Account.ConnectGoogleAsync("not the password", "OLD-PC", Browser, default))).Contains("wrong") && old.Account.SignedIn);
+await old.Account.ConnectGoogleAsync(Newer, "OLD-PC", Browser, default);
+Check("connected, and still signed in", await old.Account.GoogleAsync(default) == "RS@gmail.com" && await old.Account.LatestAsync(default) is not null);
+await old.Account.DisconnectGoogleAsync(default);
+Check("disconnected", await old.Account.GoogleAsync(default) is null && (await Refused(() => pc3.Account.SignInWithGoogleAsync(address, "THIRD-PC", Browser, default))).Contains("isn't connected"));
+await old.Account.ConnectGoogleAsync(Newer, "OLD-PC", Browser, default);
+await pc3.Account.SignInWithGoogleAsync(address, "THIRD-PC", Browser, default);
+await pc3.Sync.CheckAsync();
+Check("a new PC gets the setup with Google alone", pc3.Account.Name == "rs" && pc3.Sync.Offer is { First: true } && await Accept(pc3) && (string?)Settings(pc3)["Theme"] == "later still", pc3.Sync.Problem);
+var pc4 = New("PC4", @"E:\x");
+google.Sub = "someone-else";
+Check("someone else's Google account", (await Refused(() => pc4.Account.SignInWithGoogleAsync(address, "PC4", Browser, default))).Contains("isn't the Google account"));
+(google.Sub, google.Audience) = ("rs-1", "another-app");
+Check("a sign-in for another app", (await Refused(() => pc4.Account.SignInWithGoogleAsync(address, "PC4", Browser, default))).Contains("didn't accept"));
+(google.Audience, google.Nonce) = (null, "another");
+Check("a sign-in from another time", (await Refused(() => pc4.Account.SignInWithGoogleAsync(address, "PC4", Browser, default))).Contains("didn't accept"));
+(google.Nonce, google.Cancels) = (null, true);
+Check("cancelled at Google", (await Refused(() => pc4.Account.SignInWithGoogleAsync(address, "PC4", Browser, default))).Contains("cancelled"));
+google.Cancels = false;
+var ticket = await GoogleTicket.AskAsync(address, Browser, default);
+Check("a ticket without its secret", (await Ask("google/login", new { ticket = ticket.Ticket, secret = "guess", app = "grim", device = "x" }))!.Contains("old-ticket"));
+Check("a ticket changed on the way", (await Ask("google/login", new { ticket = "x" + ticket.Ticket, secret = ticket.Secret, app = "grim", device = "x" }))!.Contains("old-ticket"));
+using (var stop = new CancellationTokenSource())
+{
+    var stopped = false;
+    try { await pc4.Account.SignInWithGoogleAsync(address, "PC4", _ => stop.CancelAfter(100), stop.Token); } catch (OperationCanceledException) { stopped = true; }
+    Check("cancelled in Grim", stopped && !pc4.Account.SignedIn);
+}
 // Leaving
 await pc2.Sync.DeleteOnlineAsync();
 Check("deleted online", pc2.Sync.Problem is null && await pc2.Account.LatestAsync(default) is null, pc2.Sync.Problem);
@@ -250,6 +304,49 @@ Check("a signed-in PC doesn't notice", await old.Account.LatestAsync(default) is
 Directory.Delete(root, recursive: true);
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
+
+/// Stands in for Google: says yes at once, and gives what the real one would.
+class FakeGoogle : IDisposable
+{
+    public string Sub = "rs-1";
+    public string? Audience, Nonce;
+    public bool Cancels;
+    private readonly System.Net.HttpListener _web = new();
+    private string _nonce = "", _back = "";
+
+    public FakeGoogle()
+    {
+        _web.Prefixes.Add("http://127.0.0.1:8798/");
+        _web.Start();
+        _ = Task.Run(async () =>
+        {
+            while (_web.IsListening)
+            {
+                System.Net.HttpListenerContext c;
+                try { c = await _web.GetContextAsync(); } catch { return; }
+                var q = c.Request.QueryString;
+                if (c.Request.Url!.AbsolutePath == "/auth")
+                {
+                    (_nonce, _back) = (q["nonce"]!, q["redirect_uri"]!);
+                    var good = q["client_id"] == "test-id" && q["scope"] == "openid email" && q["response_type"] == "code";
+                    c.Response.Redirect($"{_back}?state={Uri.EscapeDataString(q["state"]!)}&{(Cancels || !good ? "error=access_denied" : "code=the-code")}");
+                }
+                else
+                {
+                    var form = System.Web.HttpUtility.ParseQueryString(await new StreamReader(c.Request.InputStream).ReadToEndAsync());
+                    if (form["code"] != "the-code" || form["client_id"] != "test-id" || form["client_secret"] != "test-secret" || form["redirect_uri"] != _back) c.Response.StatusCode = 400;
+                    var claims = new JsonObject { ["iss"] = "https://accounts.google.com", ["aud"] = Audience ?? "test-id", ["sub"] = Sub, ["email"] = "RS@gmail.com",
+                        ["nonce"] = Nonce ?? _nonce, ["exp"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds() };
+                    var token = "x." + Convert.ToBase64String(Encoding.UTF8.GetBytes(claims.ToJsonString())).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".x";
+                    c.Response.OutputStream.Write(Encoding.UTF8.GetBytes(new JsonObject { ["id_token"] = token }.ToJsonString()));
+                }
+                c.Response.Close();
+            }
+        });
+    }
+
+    public void Dispose() => _web.Close();
+}
 
 record Pc(string Data, string Home, OwnAccount Account, SetupSync Sync);
 

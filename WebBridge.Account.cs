@@ -15,6 +15,8 @@ public sealed partial class WebBridge
     private SetupSync? _sync;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _syncTimer;
     private bool _signingIn;
+    private CancellationTokenSource? _google;      // while the browser is open for it
+    private string? _googleAs;                     // the Google account that's connected
 
     /// Once, when the page is there: what the page remembers is part of the setup.
     private void StartAccount()
@@ -71,6 +73,7 @@ public sealed partial class WebBridge
             address = _account?.Address,
             signedIn = _account?.SignedIn == true,
             signingIn = _signingIn,
+            google = _account?.SignedIn == true ? _googleAs : null,
             busy = _sync?.Busy == true,
             step = _sync?.Step,
             here = _session.DeviceName,
@@ -88,7 +91,10 @@ public sealed partial class WebBridge
             case "accSignIn":
             case "accCreate":
             case "accRecover":
-                if (_signingIn || account.SignedIn) break;
+            case "accGoogle":
+            case "accGoogleCreate":
+            case "accGoogleConnect":
+                if (_signingIn || account.SignedIn != (cmd == "accGoogleConnect")) break;
                 _signingIn = true;
                 PushAccount();
                 string? problem = null, recovery = null;
@@ -96,23 +102,46 @@ public sealed partial class WebBridge
                 try
                 {
                     var (address, name, password) = (Str(msg, "address"), Str(msg, "name"), Str(msg, "password"));
-                    if (cmd == "accCreate") await account.CreateAsync(address, name, password, Str(msg, "code"), code => recovery = code, CancellationToken.None);
-                    if (cmd == "accRecover") await account.RecoverAsync(address, name, Str(msg, "code"), password, code => recovery = code, CancellationToken.None);
-                    made = true;
-                    await account.SignInAsync(address, name, password, _session.DeviceName, CancellationToken.None);
+                    if (cmd.StartsWith("accGoogle"))
+                    {
+                        using var stop = _google = new CancellationTokenSource();
+                        void Browser(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+                        if (cmd == "accGoogle") await account.SignInWithGoogleAsync(address, _session.DeviceName, Browser, stop.Token);
+                        else if (cmd == "accGoogleConnect") await account.ConnectGoogleAsync(password, _session.DeviceName, Browser, stop.Token);
+                        else await account.CreateWithGoogleAsync(address, Str(msg, "code"), _session.DeviceName, Browser, code => recovery = code, stop.Token);
+                    }
+                    else
+                    {
+                        if (cmd == "accCreate") await account.CreateAsync(address, name, password, Str(msg, "code"), code => recovery = code, CancellationToken.None);
+                        if (cmd == "accRecover") await account.RecoverAsync(address, name, Str(msg, "code"), password, code => recovery = code, CancellationToken.None);
+                        made = true;
+                        await account.SignInAsync(address, name, password, _session.DeviceName, CancellationToken.None);
+                    }
                 }
+                catch (OperationCanceledException) when (_google is { IsCancellationRequested: true }) { problem = ""; }
                 catch (Exception ex)
                 {
                     Log.Warn("sync", $"Sign-in failed: {ex.GetType().Name}");
-                    if (ex is AccountException && !made) recovery = null;       // refused, so the new code never counted
+                    if (ex is AccountException && !made && cmd is "accCreate" or "accRecover") recovery = null;       // refused, so the new code never counted
                     problem = ex is AccountException ? ex.Message : "The account service can't be reached. Check the address and your internet.";
                 }
                 _signingIn = false;
+                _google = null;
+                if (cmd.StartsWith("accGoogle") && problem != "") _window.ShowWindow();              // the browser is in front
                 PushAccount();
-                Post(new { type = "accountIn", problem, recovery });
-                if (problem is null) await sync.CheckAsync();
+                Post(new { type = "accountIn", problem, recovery, google = cmd == "accGoogleCreate", connected = cmd == "accGoogleConnect" });
+                if (problem is not null) break;
+                await LookAtGoogleAsync(account);
+                await sync.CheckAsync();
                 break;
-            case "accSignOut": sync.Forget(); await account.SignOutAsync(); PushAccount(); break;
+            case "accGoogleStop": _google?.Cancel(); break;
+            case "accLook": await LookAtGoogleAsync(account); break;
+            case "accGoogleOff":
+                try { await account.DisconnectGoogleAsync(CancellationToken.None); }
+                catch (Exception ex) { Post(new { type = "mbReply", text = $"⚠ {(ex is AccountException ? ex.Message : "Your account can't be reached. Try again.")}" }); }
+                await LookAtGoogleAsync(account);
+                break;
+            case "accSignOut": _googleAs = null; sync.Forget(); await account.SignOutAsync(); PushAccount(); break;
             case "accSync": if (account.SignedIn && !sync.Busy) await sync.CheckAsync(); break;
             case "accNotNow": sync.NotNow(); break;
             case "accDelete":
@@ -128,6 +157,14 @@ public sealed partial class WebBridge
                 if (await sync.AcceptAsync(Str(msg, "revision"), take, setup => StageRestore(fresh = setup, before))) RestartWith(fresh!);
                 break;
         }
+    }
+
+    private async Task LookAtGoogleAsync(OwnAccount account)
+    {
+        if (account.SignedIn)
+            try { _googleAs = await account.GoogleAsync(CancellationToken.None); }
+            catch (Exception ex) { Log.Quiet(ex); }
+        PushAccount();
     }
 
     private string? WhyNotRestore() =>

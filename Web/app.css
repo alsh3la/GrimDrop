@@ -611,6 +611,15 @@ button.art-item { cursor: pointer; }
 .acc-view .btn-row { margin: 14px 0 18px; }
 .acc-top { display: flex; align-items: center; gap: 14px; }
 .acc-top h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.acc-name .icon-btn { flex: none; }
+#acc-name-edit { padding: 2px 0 6px; }
+#acc-form input { width: 100%; }
+#acc-forgot { margin-top: 10px; }
+.g-btn { width: 100%; justify-content: center; gap: 10px; margin-top: 14px; }
+.g-logo { width: 18px; height: 18px; flex: none; }
+.acc-or { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; font-size: 12px; color: var(--text-3); }
+.acc-or::before, .acc-or::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
 .acc-avatar { flex: none; width: 56px; height: 56px; font-size: 21px; }
 .acc-flow { display: flex; align-items: center; gap: 10px; margin: 18px 0; }
 .acc-node { flex: 0 1 130px; min-width: 0; text-align: center; }

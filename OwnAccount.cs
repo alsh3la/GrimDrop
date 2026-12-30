@@ -91,24 +91,98 @@ public sealed class OwnAccount : ISetupStore
         return letters.Length == 25 ? Encoding.ASCII.GetBytes(letters) : throw new AccountException("The recovery code has 25 letters and digits.");
     }
 
-    public async Task SignInAsync(string address, string name, string password, string device, CancellationToken ct)
+    public async Task SignInAsync(string address, string name, string password, string device, CancellationToken ct) => await EnterAsync(address, name, password, device, ct);
+
+    /// Signs in, and gives what connecting Google needs: the proof of the password, and the account's key.
+    private async Task<(string Proof, byte[] Key)> EnterAsync(string address, string name, string password, string device, CancellationToken ct)
     {
         (address, name) = (CleanAddress(address), CleanName(name));
         if (password == "") throw new AccountException("Type your password.");
         string salt;
         using (var answer = await AskAsync(address, "salt", new JsonObject { ["name"] = name }, ct)) salt = await TextAsync(answer, "salt", ct);
         var (sign, seal) = await KeysAsync(password, Convert.FromBase64String(salt));
-        using var login = await AskAsync(address, "login",
-            new JsonObject { ["name"] = name, ["key"] = Convert.ToHexStringLower(sign), ["app"] = App, ["device"] = device.Length > 100 ? device[..100] : device }, ct);
+        var proof = Convert.ToHexStringLower(sign);
+        using var login = await AskAsync(address, "login", new JsonObject { ["name"] = name, ["key"] = proof, ["app"] = App, ["device"] = Short(device) }, ct);
         var body = await JsonAsync(login, ct);
         var token = SetupBackup.Text(body, "token") ?? throw NotOurs();
-        // The account's key opens every app's data; Grim keeps only its own.
-        var key = Derive(Open(seal, Convert.FromBase64String(SetupBackup.Text(body, "vault") ?? throw NotOurs()), "vault"), $"app:{App}");
-        var saved = new Saved(address, name, token, key);
+        var key = Open(seal, Convert.FromBase64String(SetupBackup.Text(body, "vault") ?? throw NotOurs()), "vault");
+        await SaveAsync(address, name, token, key, ct);
+        return (proof, key);
+    }
+
+    private static string Short(string device) => device.Length > 100 ? device[..100] : device;
+
+    /// The account's key opens every app's data; Grim keeps only its own.
+    private async Task SaveAsync(string address, string name, string token, byte[] account, CancellationToken ct)
+    {
+        var saved = new Saved(address, name, token, Derive(account, $"app:{App}"));
         Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
         await File.WriteAllBytesAsync(_file, _lock(JsonSerializer.SerializeToUtf8Bytes(saved)), ct);
         _saved = saved;
         Log.Info("sync", "Signed in");
+    }
+
+    // MARK: Google
+
+    /// `open` opens the browser, where the person chooses their Google account.
+    public async Task SignInWithGoogleAsync(string address, string device, Action<string> open, CancellationToken ct)
+    {
+        address = CleanAddress(address);
+        await GoogleReadyAsync(address, ct);
+        await EnterWithGoogleAsync(address, await GoogleTicket.AskAsync(address, open, ct), device, ct);
+    }
+
+    private async Task EnterWithGoogleAsync(string address, GoogleTicket google, string device, CancellationToken ct)
+    {
+        using var login = await AskAsync(address, "google/login", new JsonObject { ["ticket"] = google.Ticket, ["secret"] = google.Secret, ["app"] = App, ["device"] = Short(device) }, ct);
+        var body = await JsonAsync(login, ct);
+        string Part(string key) => SetupBackup.Text(body, key) ?? throw NotOurs();
+        await SaveAsync(address, Part("name"), Part("token"), Convert.FromBase64String(Part("open")), ct);
+    }
+
+    /// Makes the account with Google and signs in. The recovery code is for when the Google account is gone; the user ID is its address.
+    public async Task CreateWithGoogleAsync(string address, string setupCode, string device, Action<string> open, Action<string> recovery, CancellationToken ct)
+    {
+        address = CleanAddress(address);
+        if (setupCode.Trim() == "") throw new AccountException("Type the setup code deploy.bat showed.");
+        await GoogleReadyAsync(address, ct);
+        var google = await GoogleTicket.AskAsync(address, open, ct);
+        var key = RandomNumberGenerator.GetBytes(32);
+        var code = "";
+        var ask = await NewKeysAsync(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), key, c => code = c);        // a password nobody knows
+        (ask["setup"], ask["ticket"], ask["secret"], ask["open"]) = (setupCode.Trim(), google.Ticket, google.Secret, Convert.ToBase64String(key));
+        using (await AskAsync(address, "google/signup", ask, ct)) recovery(code);
+        await EnterWithGoogleAsync(address, google, device, ct);
+    }
+
+    /// Lets this account sign in with Google too. Needs the password once more, because the service gets the account's key.
+    public async Task ConnectGoogleAsync(string password, string device, Action<string> open, CancellationToken ct)
+    {
+        var was = _saved ?? throw SignedOut();
+        await GoogleReadyAsync(was.Address, ct);
+        var (proof, key) = await EnterAsync(was.Address, was.Name, password, device, ct);
+        await LeaveAsync(was);
+        var google = await GoogleTicket.AskAsync(was.Address, open, ct);
+        using var answer = await AskAsync(was.Address, "google/connect", new JsonObject
+            { ["name"] = was.Name, ["key"] = proof, ["ticket"] = google.Ticket, ["secret"] = google.Secret, ["open"] = Convert.ToBase64String(key) }, ct);
+    }
+
+    /// The Google account that can sign in, or null.
+    public async Task<string?> GoogleAsync(CancellationToken ct)
+    {
+        using var answer = await SendAsync(HttpMethod.Get, "google", null, null, ct, HttpStatusCode.NotFound);
+        return SetupBackup.Text(await JsonAsync(answer, ct), "email");
+    }
+
+    /// The service forgets the key as well.
+    public async Task DisconnectGoogleAsync(CancellationToken ct) { using var answer = await SendAsync(HttpMethod.Delete, "google", null, null, ct); }
+
+    private async Task GoogleReadyAsync(string address, CancellationToken ct)
+    {
+        using var answer = await _http.GetAsync($"{address}/v1/google", ct);
+        var body = await JsonAsync(answer, ct);
+        if (SetupBackup.Flag(body, "ready") == true) return;
+        throw body.Count == 0 ? NotOurs() : new AccountException("Google sign-in isn't set up at your account service yet. Run deploy.bat -Google in Account\\cloud.");
     }
 
     /// Forgets the sign-in here, and at the service when it can be reached.
@@ -116,6 +190,11 @@ public sealed class OwnAccount : ISetupStore
     {
         if (_saved is not { } was) return;
         Forget();
+        await LeaveAsync(was);
+    }
+
+    private async Task LeaveAsync(Saved was)
+    {
         try
         {
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -235,7 +314,8 @@ public sealed class OwnAccount : ISetupStore
         using (answer)
             switch (SetupBackup.Text(await JsonAsync(answer, ct), "error"))
             {
-                case "signed-out": Forget(); throw SignedOut();
+                case "signed-out": if (ReferenceEquals(saved, _saved)) Forget();        // not a newer sign-in
+                    throw SignedOut();
                 case "changed": throw new ChangedOnlineException();
                 case "too-big": throw new AccountException("Your setup is too big to sync: 50 MB at most. A smaller account picture helps.");
                 case "full": throw new AccountException("The online storage is full. It stops at 5 GB so that it stays free.");
@@ -253,6 +333,10 @@ public sealed class OwnAccount : ISetupStore
                 "wrong-login" => "The user ID or password is wrong.",
                 "wrong-code" => "The setup code is wrong. It's the one deploy.bat showed.",
                 "wrong-recovery" => "The user ID or recovery code is wrong.",
+                "old-ticket" => "The Google sign-in took too long. Try again.",
+                "wrong-google" => "That isn't the Google account you connected. Choose the other one.",
+                "not-connected" => "Google isn't connected to your account yet. Sign in with your password, then connect it in the account view.",
+                "no-account" => "There's no account yet. Create it first.",
                 "exists" => "There is an account already. Sign in with it instead.",
                 "too-many" => "Too many wrong tries. Wait 15 minutes, then try again.",
                 "not-set-up" => "The service has no setup code yet. Run deploy.bat again.",

@@ -43,4 +43,23 @@ The keys, the same in every app (`OwnAccount.cs` is the example):
    `spare` is the account key once more, locked with `HKDF-SHA256(code, info "rs-account:spare")`.
 6. Locked means AES-256-GCM: 12-byte nonce, data, 16-byte tag. The additional data says what it is: `vault`, `spare`, or in Grim `setup` and `setup:about`.
 
-Google could become a second way into the same account, but Google can't open the vault: a new device would still need the password, or a device that is already signed in.
+## Google
+Optional: a second way into the same account, without the password. In Google Cloud make an OAuth client of the type **Web application** with the redirect URI
+`ADDRESS/v1/google/back`, then run `deploy.bat -Google` and paste the client ID and secret. Google is only asked who it is (`openid email`); nothing goes to Google Drive.
+
+Google can't open `vault`, so with Google connected the service keeps the account key itself (table `google`). Whoever gets into the Cloudflare account could then read the data.
+`DELETE google` forgets it.
+
+How an app signs in:
+1. Make a random `secret`, listen on a port of `127.0.0.1`, and open `ADDRESS/v1/google/start?port=PORT&check=SHA256-HEX-OF-SECRET` in the browser.
+2. The browser comes to `http://127.0.0.1:PORT/?ticket=...` (or `?error=`). A ticket is good for 5 minutes, and only with its `secret`.
+
+| Request | Sends | Answer |
+|---|---|---|
+| `GET google` | | `ready`; with a token: `email` or null |
+| `POST google/login` | `ticket, secret, app, device` | `token, name, open` · `old-ticket` · `not-connected` · `no-account` · `wrong-google` |
+| `POST google/signup` | as `signup` without `name`, and `ticket, secret, open` | 201 `name` · as `signup` |
+| `POST google/connect` | `name, key, ticket, secret, open` | `email` · `wrong-login` · `old-ticket` |
+| `DELETE google` | token | |
+
+`open` is the account key in base64. The one signed up with Google has the Google address as its name, and a recovery code like any other.

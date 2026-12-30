@@ -1,12 +1,30 @@
 // The account view: the picture, one sign-in, and the setup follows to every PC (WebBridge.Account.cs).
 "use strict";
 
-$("account").onclick = () => { $("acc").classList.remove("hidden"); $("acc-close").focus(); };
-function accountViewClose() { $("acc").classList.add("hidden"); $("account").focus(); }
+$("account").onclick = () => { $("acc").classList.remove("hidden"); $("acc-close").focus(); if (account?.signedIn) send("accLook"); };
+function accountViewClose() { nameEdit(false); $("acc").classList.add("hidden"); $("account").focus(); }
 $("acc-close").onclick = accountViewClose;
 $("acc").addEventListener("mousedown", (e) => { if (e.target.id === "acc") accountViewClose(); });
 $("acc-picture").onclick = () => send("profilePick");
 $("acc-windows").onclick = () => send("profileReset");
+
+// The name: yours in Grim, on every PC. Empty: the one Windows has.
+function nameEdit(on) {
+  $("acc-name-show").classList.toggle("hidden", on);
+  $("acc-name-edit").classList.toggle("hidden", !on);
+  if (!on) return;
+  $("acc-name-new").value = $("acc-who").textContent;
+  $("acc-name-new").placeholder = profile.windows || "";
+  $("acc-name-new").select();
+}
+$("acc-rename").onclick = () => nameEdit(true);
+$("acc-name-edit").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = $("acc-name-new").value.trim();
+  if (name !== $("acc-who").textContent) send("profileName", { name });
+  nameEdit(false);
+  $("acc-rename").focus();
+});
 
 let account = null, accountTold = "", accountAsk = false;
 
@@ -23,7 +41,12 @@ function renderAccountSync(m) {
   $("acc-out").classList.toggle("hidden", !m.signedIn);
   $("acc-status").textContent = m.problem && m.signedIn ? "" : m.busy ? "Syncing…" : m.offer ? "Waiting for your choice above." : m.at ? `Last synced ${m.at}.` : "Not synced yet.";
   $("acc-sync").disabled = m.busy;
-  for (const id of ["acc-sync-row", "acc-delete-row"]) $(id).classList.toggle("hidden", !m.signedIn);
+  $("acc-google-sub").textContent = m.google ? `Connected as ${m.google}. A new PC needs only Google, no password.` : "Sign in on a new PC with one click, without your password.";
+  $("acc-google-on").classList.toggle("hidden", !!m.google);
+  $("acc-google-off").classList.toggle("hidden", !m.google);
+  $("acc-lock").textContent = m.google ? "Your account service keeps the key for Google sign-in, so whoever gets into your Cloudflare account could read it."
+    : "It's locked on this PC before it's sent, so only your password or recovery code opens it.";
+  for (const id of ["acc-google-row", "acc-sync-row", "acc-delete-row"]) $(id).classList.toggle("hidden", !m.signedIn);
   $("acc-problem").textContent = m.problem ? `⚠ ${m.problem}` : "";
   $("acc-problem").classList.toggle("hidden", !m.problem);
 
@@ -159,9 +182,11 @@ $("acc-accept").onclick = () => {
 };
 
 const ACCOUNT_FORMS = {
-  in: { cmd: "accSignIn", title: "Sign in", action: "Sign in", pass: "Password" },
-  create: { cmd: "accCreate", title: "Create your account", action: "Create account", pass: "Password (10 characters or more)", code: "Setup code (deploy.bat showed it)" },
+  in: { cmd: "accSignIn", title: "Sign in", action: "Sign in", pass: "Password", google: "accGoogle", by: "Sign in with Google" },
+  create: { cmd: "accCreate", title: "Create your account", action: "Create account", pass: "Password (10 characters or more)", code: "Setup code (deploy.bat showed it)", google: "accGoogleCreate", by: "Sign up with Google" },
   recover: { cmd: "accRecover", title: "Choose a new password", action: "Change password", pass: "New password (10 characters or more)", code: "Recovery code" },
+  connect: { cmd: "accGoogleConnect", title: "Connect Google", action: "Continue with Google", pass: "Your password, once",
+    about: "Then a new PC needs only Google. For that, your account service keeps the key to your setup, so whoever gets into your Cloudflare account could read it." },
 };
 let accountForm = ACCOUNT_FORMS.in;
 function accountOpen(form = "in") {
@@ -170,27 +195,51 @@ function accountOpen(form = "in") {
   $("acc-pass-label").textContent = f.pass;
   $("acc-code-label").textContent = f.code || "";
   $("acc-more").classList.toggle("hidden", !f.code);
+  $("acc-code-row").classList.toggle("hidden", !f.code);
+  $("acc-google").classList.toggle("hidden", !f.google);
+  $("acc-where").classList.toggle("hidden", form === "connect");
+  $("acc-about").textContent = f.about || "";
+  $("acc-about").classList.toggle("hidden", !f.about);
   $("acc-forgot").classList.toggle("hidden", form !== "in");
   $("acc-pass").value = $("acc-pass2").value = $("acc-code").value = "";
   accountWrong("");
   accountBusy(false);
   $("acc-dialog").classList.remove("hidden");
+  if (form === "connect") { $("acc-pass").focus(); return; }
   ($("acc-address").value ? $("acc-name").value ? $("acc-pass") : $("acc-name") : $("acc-address")).focus();
 }
 function accountClose() {
+  if (accountGoogle) send("accGoogleStop");
+  accountGoogle = false;
   $("acc-dialog").classList.add("hidden");
   $("acc-pass").value = $("acc-pass2").value = $("acc-code").value = "";
 }
 function accountWrong(text) { $("acc-wrong").textContent = text; $("acc-wrong").classList.toggle("hidden", !text); }
-function accountBusy(on) { $("acc-yes").disabled = on; $("acc-yes").textContent = on ? "One moment…" : accountForm.action; }
+let accountGoogle = false;     // the browser is open for it
+function accountBusy(on, google = false) {
+  accountGoogle = on && google;
+  $("acc-yes").disabled = $("acc-google-go").disabled = on;
+  $("acc-yes").textContent = !on ? accountForm.action : google && !accountForm.google ? "Finish in your browser…" : "One moment…";
+  $("acc-google-go").querySelector("span").textContent = on && google ? "Finish in your browser…" : accountForm.by || "";
+}
+$("acc-google-go").onclick = () => {
+  if (!$("acc-address").value.trim()) { accountWrong("Type the address of your account service first."); $("acc-address").focus(); return; }
+  if (accountForm.code && !$("acc-code").value.trim()) { accountWrong("Type the setup code first."); $("acc-code").focus(); return; }
+  accountWrong("");
+  accountBusy(true, true);
+  accountAsk = true;
+  send(accountForm.google, { address: $("acc-address").value, ...(accountForm.code ? { code: $("acc-code").value } : {}) });
+};
 let accountLater = null;       // what waits until the recovery code is saved
 function accountIn(m) {
   accountBusy(false);
   if (m.recovery) {
     $("acc-recovery").textContent = m.recovery;
+    $("acc-saved-why").textContent = m.google ? "If you ever lose your Google account, only this code lets you back in: with Forgot password?, and your Google address as the user ID." : "If you forget your password, only this code lets you back in and opens your setup.";
     $("acc-saved").classList.remove("hidden");
     $("acc-copy").focus();
   }
+  if (m.problem === "") { accountAsk = false; return; }         // cancelled
   if (m.problem) {
     accountAsk = false;
     // The account or the new password is there; only signing in is left.
@@ -200,7 +249,7 @@ function accountIn(m) {
     return;
   }
   accountClose();
-  toast("You're signed in.");
+  toast(m.connected ? "Google is connected." : "You're signed in.");
 }
 $("acc-copy").onclick = async () => {
   try { await navigator.clipboard.writeText($("acc-recovery").textContent); toast("Copied. Paste it somewhere safe."); }
@@ -217,7 +266,7 @@ $("acc-form").addEventListener("submit", (e) => {
   if ($("acc-yes").disabled) return;
   if (accountForm.code && $("acc-pass").value !== $("acc-pass2").value) { accountWrong("The two passwords aren't the same."); return; }
   accountWrong("");
-  accountBusy(true);
+  accountBusy(true, accountForm.cmd === "accGoogleConnect");
   accountAsk = true;
   send(accountForm.cmd, { address: $("acc-address").value, name: $("acc-name").value, password: $("acc-pass").value, ...(accountForm.code ? { code: $("acc-code").value } : {}) });
 });
@@ -226,12 +275,17 @@ $("acc-no").onclick = accountClose;
 window.addEventListener("keydown", (e) => {
   const open = (id) => !$(id).classList.contains("hidden");
   if (e.key !== "Escape" || open("acc-saved") || open("ask")) return;
-  if (open("acc-request")) requestDecline(); else if (open("acc-dialog")) accountClose(); else if (open("acc")) accountViewClose(); else return;
+  if (open("acc") && open("acc-name-edit") && !open("acc-dialog") && !open("acc-request")) nameEdit(false);
+  else if (open("acc-request")) requestDecline(); else if (open("acc-dialog")) accountClose(); else if (open("acc")) accountViewClose(); else return;
   e.preventDefault();
   e.stopPropagation();
 });
 $("acc-in").onclick = () => accountOpen();
 $("acc-new").onclick = () => accountOpen("create");
+$("acc-google-on").onclick = () => accountOpen("connect");
+$("acc-google-off").onclick = async () => {
+  if (await ask("Disconnect Google?", "Your account service forgets the key, and a new PC needs your password again. If you made the account with Google, choose a password first: sign out, then Forgot password? with your recovery code.", "Disconnect")) send("accGoogleOff");
+};
 $("acc-sync").onclick = () => send("accSync");
 $("acc-load").onclick = requestShow;
 $("acc-out").onclick = async () => {

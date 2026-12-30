@@ -9,6 +9,6 @@
     <LangVersion>preview</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\SetupSync.cs;..\..\OwnAccount.cs;..\..\SetupBackup.cs;..\..\CountdownMerge.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
+    <Compile Include="..\..\SetupSync.cs;..\..\OwnAccount.cs;..\..\GoogleSignIn.cs;..\..\SetupBackup.cs;..\..\CountdownMerge.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
   </ItemGroup>
 </Project>
