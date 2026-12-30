@@ -391,6 +391,26 @@ Check("no connection: the saved details stay, and it's told", Info(portal)?.Name
 web.Down = false;
 await details.UpdateAsync([portal]);
 Check("after a month they're renewed", Times("appdetails") > before && details.Problem(portal.Key) is null && details.Get(portal)!.At > DateTimeOffset.Now.AddMinutes(-5));
+
+// One part of Steam's store is broken
+var half = Game("epic", "h", "Portal 2");
+web.Broken = "appreviews";
+await details.UpdateAsync([half]);
+Check("without the reviews, the rest is there", Info(half) is { Name: "Portal 2", Minimum.Count: > 0 } && !Info(half)!.Scores.Any(s => s.Value == "98%"));
+web.Broken = "appdetails";
+var alone = Game("steam", "620", "Portal 2") with { Key = "alone" };
+var next = Game("epic", "n", "Nobody Knows This");
+await details.UpdateAsync([alone]);
+Check("Steam's page is broken: IGDB alone", Info(alone)?.Sources.Select(s => s.Name).SequenceEqual(["IGDB"]) == true && details.Get(alone) is { Full: false, Steam: "620" });
+signedIn = false;
+var broken = Game("epic", "b", "The Witcher 3: Wild Hunt");
+await details.UpdateAsync([broken, next]);
+Check("without IGDB it says why, and the next game is still looked up", details.Problem(broken.Key)?.Contains("403") == true && details.Get(broken) is null && details.Get(next) is { Info: null });
+web.Broken = null;
+web.Mark = true;
+await details.UpdateAsync([broken]);
+Check("answers with a byte order mark are read", Info(broken)?.Name == "The Witcher 3: Wild Hunt" && details.Problem(broken.Key) is null);
+web.Mark = false;
 Check("no game breaks on odd answers", GameInfoReader.Steam("1", System.Text.Json.JsonDocument.Parse("""{"name":5,"pc_requirements":[],"screenshots":[1,{}],"release_date":"x","metacritic":{"score":"9"},"website":"javascript:alert(1)"}""").RootElement, default) is { Name: "", Links.Count: 1, Shots.Count: 0 }
     && GameInfoReader.Igdb(System.Text.Json.JsonDocument.Parse("""{"involved_companies":[3],"websites":[{"url":"file:///c:/x"}],"screenshots":[{"image_id":"../x"}]}""").RootElement) is { Links.Count: 0, Shots.Count: 0 });
 
@@ -405,7 +425,8 @@ sealed class Web(byte[] jpg, byte[] png) : HttpMessageHandler
 {
     public readonly List<string> Asked = [];
     public readonly HashSet<string> KeySentTo = [];
-    public bool Down;
+    public bool Down, Mark;
+    public string? Broken;
     public TaskCompletionSource? Wait;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -414,10 +435,11 @@ sealed class Web(byte[] jpg, byte[] png) : HttpMessageHandler
         var url = Uri.UnescapeDataString(request.RequestUri!.ToString());
         lock (Asked) Asked.Add(url);
         if (Down) throw new HttpRequestException("down");
+        if (Broken is { } part && url.Contains(part)) return new(System.Net.HttpStatusCode.Forbidden);
         var key = request.Headers.Authorization?.Parameter;
         if (key is not null) lock (KeySentTo) KeySentTo.Add(request.RequestUri.Host);
 
-        HttpResponseMessage Json(string json) => new(System.Net.HttpStatusCode.OK) { Content = new StringContent(json) };
+        HttpResponseMessage Json(string json) => new(System.Net.HttpStatusCode.OK) { Content = new StringContent((Mark ? "\uFEFF" : "") + json) };
         HttpResponseMessage Picture(byte[] data) => new(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(data) };
         HttpResponseMessage None() => new(System.Net.HttpStatusCode.NotFound) { Content = new StringContent("<html>") };
         string Item(int id, string name, int type) => $$"""{"success":1,"appid":{{id}},"name":"{{name}}","type":{{type}},"assets":{"asset_url_format":"steam/apps/{{id}}/${FILENAME}?t=1","library_capsule":"c.jpg","library_capsule_2x":"c2.jpg","header":"h.jpg","library_hero":"b.jpg"} }""";

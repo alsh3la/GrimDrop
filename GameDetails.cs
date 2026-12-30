@@ -100,6 +100,7 @@ public sealed class GameDetails
         _running = true;
         try
         {
+            var failed = 0;
             do
             {
                 (_again, var all, _force) = (false, _force, false);
@@ -107,7 +108,9 @@ public sealed class GameDetails
                 {
                     if (!_mayRun() || !_online()) return;
                     if (!Due(game, all) || _games.All(g => g.Key != game.Key)) continue;       // opened, or removed, in the meantime
-                    if (!await LookAsync(game)) return;                                        // no connection, or asked too much: the next ones would fail too
+                    // One game's page can be broken. Twice in a row is no connection, or asked too much: the next ones would fail too.
+                    failed = await LookAsync(game) ? 0 : failed + 1;
+                    if (failed == 2) return;
                     if (_again) break;
                     await Task.Delay(Pause);
                 }
@@ -190,8 +193,8 @@ public sealed class GameDetails
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
-            Log.Quiet(ex);
-            _problems[game.Key] = "The details couldn't be looked up. Grim tries again next time.";
+            Log.Info("games", $"No details for {game.Source} {game.Id}: {ex.Message}");
+            _problems[game.Key] = ex is HttpRequestException { StatusCode: { } code } ? $"Steam's store refused the question ({(int)code}). Grim tries again next time." : "Steam's store couldn't be reached. Grim tries again next time.";
             return false;
         }
         finally
@@ -207,12 +210,18 @@ public sealed class GameDetails
         var fix = _saved.Fixes.GetValueOrDefault(game.Key);
         var name = fix?.Name ?? game.Name;
         var certain = fix is not null || game.Source == InstalledGames.Steam;
-        var steam = fix is not null ? fix.Steam : game.Source == InstalledGames.Steam ? game.Id : await _sources.FindSteamAsync(name);
-        var fromSteam = steam is null ? null : await _sources.SteamAsync(steam, onlyGames: !certain);
+        var steam = fix is not null ? fix.Steam : game.Source == InstalledGames.Steam ? game.Id : null;
+        GameInfo? fromSteam = null, fromIgdb = null, fromBrain = null;
+        bool full = true, mayAskBrain = true;
+        Exception? steamFailed = null;
+        try
+        {
+            if (fix is null) steam ??= await _sources.FindSteamAsync(name);
+            fromSteam = steam is null ? null : await _sources.SteamAsync(steam, onlyGames: !certain);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { (steamFailed, full, mayAskBrain) = (ex, false, false); }
         if (fromSteam is null && !certain) steam = null;
 
-        GameInfo? fromIgdb = null, fromBrain = null;
-        bool full = true, mayAskBrain = true;
         try
         {
             if (fix is null or { Igdb: not null } or { Steam: not null })
@@ -223,6 +232,12 @@ public sealed class GameDetails
         if (fix?.Brain is not null || (fix is null && fromSteam is null && fromIgdb is null && mayAskBrain))
             try { fromBrain = (await _sources.GameBrainAsync(new(Brain: fix?.Brain), name))?.Info; }
             catch (GameServiceException ex) { full = false; Log.Info("games", $"No details from GameBrain: {ex.Message}"); }
+        // IGDB alone is better than nothing, and Steam is asked again tomorrow. Without either, it's a failure and not "no such game". Details from before stay.
+        if (steamFailed is not null)
+        {
+            if ((fromIgdb is null && fromBrain is null) || Get(game)?.Info is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(steamFailed);
+            Log.Info("games", $"Nothing from Steam for {game.Source} {game.Id}: {steamFailed.Message}");
+        }
         return new() { Asked = asked, Steam = steam, Info = GameInfo.Merge(fromSteam, fromIgdb, fromBrain), At = DateTimeOffset.Now, Full = full };
     }
 
