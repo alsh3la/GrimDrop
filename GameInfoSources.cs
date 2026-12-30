@@ -40,8 +40,15 @@ public sealed class GameInfoSources(ArtworkSources web)
         var entry = GameInfoReader.Get(answer.RootElement, id);
         if (GameInfoReader.Get(entry, "success").ValueKind != JsonValueKind.True || GameInfoReader.Get(entry, "data") is not { ValueKind: JsonValueKind.Object } data) return null;
         if (onlyGames && GameInfoReader.Text(data, "type") != "game") return null;
-        using var reviews = await web.GetJsonAsync($"https://store.steampowered.com/appreviews/{id}?json=1&language=all&purchase_type=all&num_per_page=0", null, ct);
+        using var reviews = await ReviewsAsync(id, ct);
         return GameInfoReader.Steam(id, data, reviews is null ? default : GameInfoReader.Get(reviews.RootElement, "query_summary"));
+    }
+
+    /// The rating is only an extra: without it, the rest still counts.
+    private async Task<JsonDocument?> ReviewsAsync(string id, CancellationToken ct)
+    {
+        try { return await web.GetJsonAsync($"https://store.steampowered.com/appreviews/{id}?json=1&language=all&purchase_type=all&num_per_page=0", null, ct); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { Log.Info("games", $"No rating from Steam: {ex.Message}"); return null; }
     }
 
     public async Task<string?> FindSteamAsync(string name, CancellationToken ct = default) => ArtworkSources.Match(name, await web.SearchStoreAsync(name, ct));

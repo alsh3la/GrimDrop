@@ -11,7 +11,16 @@ function Warn($t) { Write-Host "  !!  $t" -ForegroundColor Yellow }
 function Hidden($t) {
     $s = Read-Host $t -AsSecureString
     $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
-    try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($p).Trim() } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }
+    try { $text = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($p) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }
+    # In some windows Ctrl+V types one invisible character instead of pasting.
+    if ($text -match '[\x00-\x1F]') { Warn 'Ctrl+V did not paste here. Paste with a right-click instead.'; return (Hidden $t) }
+    $text.Trim()
+}
+# What the service itself says about a refused key, such as "invalid client". PowerShell alone only says "(400) Bad Request".
+function Reason($e) {
+    $said = $null
+    if ($e.ErrorDetails) { try { $said = ($e.ErrorDetails.Message | ConvertFrom-Json).message } catch { } }
+    if ($said) { "$said - $($e.Exception.Message)" } else { $e.Exception.Message }
 }
 function Save-Secret($name, $value) {
     $value | npx wrangler secret put $name --config wrangler.deploy.toml 2>&1 | Out-Null
@@ -93,13 +102,17 @@ if ($Games) {
     Write-Host '  What you paste in a hidden line shows as stars, or not at all.'
     $id = (Read-Host '  Twitch client ID (Enter to skip)').Trim()
     if ($id) {
+        if ($id -notmatch '^[a-z0-9]{30}$') { Warn "A client ID normally is 30 small letters and digits; this one has $($id.Length) characters. It is not the app's name." }
         $secret = Hidden '  Twitch client secret (hidden)'
+        if ($secret -notmatch '^[a-z0-9]{30}$') { Warn "A client secret normally is 30 small letters and digits; this one has $($secret.Length) characters." }
         $works = $false
+        $at = 'Twitch'
         try {
             $token = Invoke-RestMethod -Method Post -Uri 'https://id.twitch.tv/oauth2/token' -Body @{ client_id = $id; client_secret = $secret; grant_type = 'client_credentials' }
+            $at = 'IGDB'
             Invoke-RestMethod -Method Post -Uri 'https://api.igdb.com/v4/games' -Headers @{ 'Client-ID' = $id; Authorization = "Bearer $($token.access_token)" } -Body 'fields name; limit 1;' | Out-Null
             $works = $true
-        } catch { Warn "IGDB didn't accept them, so nothing was saved: $($_.Exception.Message)" }
+        } catch { Warn "$at didn't accept them, so nothing was saved: $(Reason $_)" }
         if ($works) { if ((Save-Secret 'TWITCH_ID' $id) -and (Save-Secret 'TWITCH_SECRET' $secret)) { Ok 'IGDB works' } else { Warn 'IGDB could not be saved. Run deploy.bat -Games again.' } }
     } else { Ok 'IGDB skipped' }
     $key = Hidden '  GameBrain API key (hidden, Enter to skip)'
@@ -108,7 +121,7 @@ if ($Games) {
         try {
             Invoke-RestMethod -Uri 'https://api.gamebrain.co/v1/games?query=portal&limit=1&offset=0&generate-filter-options=false' -Headers @{ 'x-api-key' = $key } | Out-Null
             $works = $true
-        } catch { Warn "GameBrain didn't accept it, so it wasn't saved: $($_.Exception.Message)" }
+        } catch { Warn "GameBrain didn't accept it, so it wasn't saved: $(Reason $_)" }
         if ($works) { if (Save-Secret 'GAMEBRAIN_KEY' $key) { Ok 'GameBrain works' } else { Warn 'GameBrain could not be saved. Run deploy.bat -Games again.' } }
     } else { Ok 'GameBrain skipped' }
     Write-Host '  GG.deals (where to buy) has a free key in the settings of your account there:'

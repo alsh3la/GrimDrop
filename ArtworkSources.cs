@@ -203,10 +203,11 @@ public sealed partial class ArtworkSources(HttpClient http, Func<string?> gridKe
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (key is not null && response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new ArtKeyException();
         if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest) return null;
-        response.EnsureSuccessStatusCode();
+        var place = new Uri(url) is var asked ? asked.Host + asked.AbsolutePath : "";              // for the log
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException($"{place} answered {(int)response.StatusCode}", null, response.StatusCode);
         if (await ReadAsync(response, MaxAnswer, ct) is not { } data) return null;
-        try { return JsonDocument.Parse(data); }
-        catch (JsonException ex) { throw new HttpRequestException("The answer couldn't be read.", ex); }
+        try { return JsonDocument.Parse(data.AsMemory(data.AsSpan().StartsWith("\uFEFF"u8) ? 3 : 0)); }        // the parser doesn't take a byte order mark
+        catch (JsonException ex) { throw new HttpRequestException($"The answer of {place} couldn't be read ({data.Length} bytes, {response.Content.Headers.ContentType?.MediaType})", ex); }
     }
 
     private static async Task<byte[]?> ReadAsync(HttpResponseMessage response, int max, CancellationToken ct)
