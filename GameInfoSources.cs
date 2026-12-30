@@ -47,7 +47,7 @@ public sealed class GameInfoSources(ArtworkSources web)
     /// The rating is only an extra: without it, the rest still counts.
     private async Task<JsonDocument?> ReviewsAsync(string id, CancellationToken ct)
     {
-        try { return await web.GetJsonAsync($"https://store.steampowered.com/appreviews/{id}?json=1&language=all&purchase_type=all&num_per_page=0", null, ct); }
+        try { return await web.GetJsonAsync($"https://store.steampowered.com/ajaxappreviews/{id}?json=1&language=all&purchase_type=all&num_per_page=0", null, ct); }
         catch (Exception ex) when (ex is HttpRequestException or IOException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) { Log.Info("games", $"No rating from Steam: {ex.Message}"); return null; }
     }
 
