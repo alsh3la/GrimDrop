@@ -1408,45 +1408,6 @@
           </div>
         </div>
 
-        <div id="acc">
-          <div class="section-label">Account</div>
-          <div class="card">
-            <div class="row">
-              <div>
-                <div class="row-title" id="acc-title"></div>
-                <div class="row-sub" id="acc-sub"></div>
-                <div class="row-sub hidden" id="acc-problem" role="status"></div>
-              </div>
-              <button class="btn small" id="acc-new">Create account…</button>
-              <button class="btn small primary" id="acc-in">Sign in…</button>
-              <button class="btn small" id="acc-out">Sign out</button>
-            </div>
-            <div class="row hidden" id="acc-offer">
-              <div>
-                <div class="row-title" id="acc-offer-title"></div>
-                <div class="row-sub" id="acc-offer-sub"></div>
-              </div>
-              <button class="btn small" id="acc-keep">Keep this PC's</button>
-              <button class="btn small primary" id="acc-load">Load…</button>
-            </div>
-            <div class="row" id="acc-sync-row">
-              <div>
-                <div class="row-title">Sync</div>
-                <div class="row-sub" id="acc-status"></div>
-              </div>
-              <button class="btn small" id="acc-sync">Sync now</button>
-            </div>
-            <div class="row" id="acc-delete-row">
-              <div>
-                <div class="row-title">Online copy</div>
-                <div class="row-sub">It's locked on this PC before it's sent, so only your password opens it.</div>
-              </div>
-              <button class="btn small" id="acc-delete">Delete…</button>
-            </div>
-          </div>
-          <div class="row-sub tab-note">Synced: the same things a backup has. Not synced: paired devices, the music bots' tokens and links, and programs blocked from the internet.</div>
-        </div>
-
         <div class="section-label">Backup</div>
         <div class="card">
           <div class="row">
@@ -1912,6 +1873,56 @@
     </div>
   </div>
 
+  <!-- The account view: a click on the card at the bottom of the sidebar (js/account.js) -->
+  <div class="scrim hidden" id="acc">
+    <div class="welcome acc-view" role="dialog" aria-modal="true" aria-labelledby="acc-who">
+      <div class="acc-top">
+        <span class="avatar acc-avatar" id="acc-avatar"></span>
+        <div class="account-text"><h2 id="acc-who"></h2><span class="row-sub" id="acc-pc"></span></div>
+        <button class="icon-btn" id="acc-close" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="btn-row">
+        <button class="btn small" id="acc-picture">Choose picture…</button>
+        <button class="btn small" id="acc-windows">Use Windows picture</button>
+      </div>
+      <div class="card">
+        <div class="row">
+          <div>
+            <div class="row-title" id="acc-title"></div>
+            <div class="row-sub" id="acc-sub"></div>
+            <div class="row-sub hidden" id="acc-problem" role="status"></div>
+          </div>
+          <button class="btn small" id="acc-new">Create account…</button>
+          <button class="btn small primary" id="acc-in">Sign in…</button>
+          <button class="btn small" id="acc-out">Sign out</button>
+        </div>
+        <div class="row hidden" id="acc-offer">
+          <div>
+            <div class="row-title" id="acc-offer-title"></div>
+            <div class="row-sub" id="acc-offer-sub"></div>
+          </div>
+          <button class="btn small" id="acc-keep">Keep this PC's</button>
+          <button class="btn small primary" id="acc-load">Load…</button>
+        </div>
+        <div class="row" id="acc-sync-row">
+          <div>
+            <div class="row-title">Sync</div>
+            <div class="row-sub" id="acc-status"></div>
+          </div>
+          <button class="btn small" id="acc-sync">Sync now</button>
+        </div>
+        <div class="row" id="acc-delete-row">
+          <div>
+            <div class="row-title">Online copy</div>
+            <div class="row-sub">It's locked on this PC before it's sent, so only your password opens it.</div>
+          </div>
+          <button class="btn small" id="acc-delete">Delete…</button>
+        </div>
+      </div>
+      <div class="row-sub tab-note">Synced: the same things a backup has. Not synced: paired devices, the music bots' tokens and links, and programs blocked from the internet.</div>
+    </div>
+  </div>
+
   <!-- Yes/no questions (ask() in js/core.js) -->
   <div class="scrim hidden" id="ask">
     <div class="dialog" role="alertdialog" aria-labelledby="ask-title" aria-describedby="ask-text">
@@ -1924,7 +1935,7 @@
     </div>
   </div>
 
-  <!-- Settings › Account (js/account.js) -->
+  <!-- Signing in (js/account.js) -->
   <div class="scrim hidden" id="acc-dialog">
     <form class="dialog ts-dialog" role="dialog" aria-modal="true" aria-labelledby="acc-head" id="acc-form">
       <h2 id="acc-head"></h2>

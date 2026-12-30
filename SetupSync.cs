@@ -19,7 +19,7 @@ public interface ISetupStore
     Task DeleteAsync(CancellationToken ct);
 }
 
-/// Settings › Account: keeps Grim's setup (what SetupBackup.cs saves) the same on every PC that's signed in.
+/// The account view: keeps Grim's setup (what SetupBackup.cs saves) the same on every PC that's signed in.
 /// Changes here go online by themselves. Changes from another PC are only offered, because loading them restarts Grim.
 /// When both changed, someone has to choose: nothing is ever replaced without asking.
 public sealed class SetupSync

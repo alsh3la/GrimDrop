@@ -7,7 +7,7 @@ One login for all of RS's apps, on RS's own Cloudflare. Grim is the first app th
 
 ## Put it online
 Run `cloud\deploy.bat`. It asks you to sign in to Cloudflare, makes the database and the bucket, and shows the **address** and a **setup code**.
-Make the account in Grim: **Settings › General › Account › Create account**. Run `deploy.bat` again to update the service; the account stays.
+Make the account in Grim: click your picture at the bottom left, then **Create account**. Run `deploy.bat` again to update the service; the account stays.
 
 **Forgotten password:** in Grim, **Sign in › Forgot password?** with the recovery code that was shown when the account was made. It works once, and a new one is shown.
 Every device has to sign in again; the data stays. If the recovery code is gone too, nobody can open what is online. Start over with the setup code

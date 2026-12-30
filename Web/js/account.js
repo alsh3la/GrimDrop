@@ -1,12 +1,20 @@
-// Settings › Account: one sign-in, and the setup follows to every PC (WebBridge.Account.cs).
+// The account view: the picture, one sign-in, and the setup follows to every PC (WebBridge.Account.cs).
 "use strict";
+
+$("account").onclick = () => { $("acc").classList.remove("hidden"); $("acc-close").focus(); };
+function accountViewClose() { $("acc").classList.add("hidden"); $("account").focus(); }
+$("acc-close").onclick = accountViewClose;
+$("acc").addEventListener("mousedown", (e) => { if (e.target.id === "acc") accountViewClose(); });
+$("acc-picture").onclick = () => send("profilePick");
+$("acc-windows").onclick = () => send("profileReset");
 
 let account = null, accountTold = "", accountAsk = false;
 
 function renderAccountSync(m) {
   account = m;
+  if (state) renderAccount(state);
   if (!$("welcome").classList.contains("hidden") && welcomeStep === 0) renderWelcome();
-  $("acc-title").textContent = m.signedIn ? `Signed in as ${m.name}` : "Your account";
+  $("acc-title").textContent = m.signedIn ? `Signed in as ${m.name}` : "Sync your setup";
   $("acc-sub").textContent = m.signedIn ? `Your setup follows to every PC where you sign in. ${(m.address || "").replace("https://", "")}`
     : "One login for your apps, on your own Cloudflare. Your setup is saved there, and a new PC gets it when you sign in.";
   $("acc-in").classList.toggle("hidden", m.signedIn);
@@ -31,7 +39,7 @@ function renderAccountSync(m) {
     accountAsk = false;
     if ($("acc-saved").classList.contains("hidden")) loadOnline(); else accountLater = loadOnline;
   }
-  else toast("Your setup changed on another PC. See Settings › General › Account.");
+  else toast("Your setup changed on another PC. Click your name at the bottom left.");
 }
 
 async function loadOnline() {
@@ -109,7 +117,13 @@ $("acc-form").addEventListener("submit", (e) => {
 });
 $("acc-forgot").onclick = () => accountOpen("recover");
 $("acc-no").onclick = accountClose;
-window.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("acc-saved").classList.contains("hidden") && !$("acc-dialog").classList.contains("hidden")) { e.preventDefault(); e.stopPropagation(); accountClose(); } });
+window.addEventListener("keydown", (e) => {
+  const open = (id) => !$(id).classList.contains("hidden");
+  if (e.key !== "Escape" || open("acc-saved") || open("ask")) return;
+  if (open("acc-dialog")) accountClose(); else if (open("acc")) accountViewClose(); else return;
+  e.preventDefault();
+  e.stopPropagation();
+});
 $("acc-in").onclick = () => accountOpen();
 $("acc-new").onclick = () => accountOpen("create");
 $("acc-sync").onclick = () => send("accSync");

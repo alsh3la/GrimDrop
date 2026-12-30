@@ -426,7 +426,9 @@ with sync_playwright() as p:
     assert native == set(page.evaluate("() => ACCENTS.map((a) => a[0])")), native
 
     # account: signing in, the offer from another PC, and nothing destructive without asking
-    page.keyboard.press("Control+1"); page.click('[data-page="settings"]'); page.click('#settings-tabs [data-tab="general"]')
+    page.click("#account"); assert page.inner_text("#acc-who") and page.locator("#acc-avatar > *").count()
+    page.click("#acc-picture"); expect("profilePick", "choose a picture")
+    page.keyboard.press("Escape"); assert not page.is_visible("#acc"); page.click("#account")
     acc = lambda more: page.evaluate("(m) => onMessage({ type: 'account', ...m })", more)
     offer = {"pc": "OLD-PC", "made": "30 December 2026 10:15", "why": "first", "revision": "r1", "putOff": False}
     acc({"signedIn": False}); assert not page.is_visible("#acc-sync")
@@ -454,7 +456,7 @@ with sync_playwright() as p:
     assert "OLD-PC" in page.inner_text("#ask-text"), "after signing in, the setup online is offered right away"
     page.click("#ask-no"); expect("accNotNow", "not now")
     if shots:
-        page.locator("#acc").scroll_into_view_if_needed(); page.screenshot(path=os.path.join(shots, "account-offer.png"))
+        page.screenshot(path=os.path.join(shots, "account-offer.png"))
     page.click("#acc-load"); page.click("#ask-yes"); expect("accLoad", "load the setup")
     acc({"signedIn": True, "offer": {**offer, "why": "newer", "revision": "r2"}}); assert not page.is_visible("#ask"), "a later change must not interrupt"
     before = len(sent); page.click("#acc-keep"); page.click("#ask-no"); page.wait_for_timeout(80); assert len(sent) == before
@@ -462,10 +464,10 @@ with sync_playwright() as p:
     acc({"signedIn": True, "name": "rs", "address": "https://rs-account.example.workers.dev", "at": "30/12/2026 10:15"}); assert not page.is_visible("#acc-offer")
     page.click("#acc-sync"); expect("accSync", "sync now")
     if shots:
-        page.locator("#acc").scroll_into_view_if_needed(); page.screenshot(path=os.path.join(shots, "account.png"))
+        page.screenshot(path=os.path.join(shots, "account.png"))
     page.click("#acc-delete"); page.click("#ask-yes"); expect("accDelete", "delete the online copy")
     page.click("#acc-out"); page.click("#ask-yes"); expect("accSignOut", "sign out")
-    acc({"signedIn": False}); page.evaluate("() => openWelcome()")
+    acc({"signedIn": False}); page.click("#acc-close"); page.evaluate("() => openWelcome()")
     if shots:
         page.screenshot(path=os.path.join(shots, "account-welcome.png"))
     page.click("#welcome-account"); page.fill("#acc-pass", "long password"); page.click("#acc-yes"); expect("accSignIn", "sign in from the setup guide")
@@ -700,10 +702,10 @@ with sync_playwright() as p:
     assert page.locator("#nb-list .app-tag").count() == 1, "a block that isn't Grim's says so"
     page.evaluate("() => onMessage({ ...nb, items: [], busy: 'Blocking…', firewallOff: true })")
     assert page.is_disabled("#nb-program") and page.is_visible("#nb-off") and "Nothing" in page.inner_text("#nb-list")
-    page.click("#account")
-    box = page.locator("#device-menu").bounding_box()
-    assert box["y"] >= 0 and box["y"] + box["height"] <= 800, "account menu is off the window"
-    page.keyboard.press("Escape")
+    page.set_viewport_size({"width": 600, "height": 500}); page.click("#account")
+    box = page.locator(".acc-view").bounding_box()
+    assert box["y"] >= 0 and box["y"] + box["height"] <= 500 and box["x"] >= 0 and box["x"] + box["width"] <= 600, "the account view is off the window"
+    page.keyboard.press("Escape"); assert not page.is_visible("#acc"); page.set_viewport_size({"width": 1240, "height": 800})
     page.goto(URL + "#pair"); page.reload(); page.wait_for_timeout(200)
     page.click('[data-answer="always"]'); expect("answer: always", "pairing")
     assert not errors, errors

@@ -346,7 +346,7 @@ yt-dlp) into `%LOCALAPPDATA%\Grim\DiscordMusic`; nothing is installed on the PC.
 - The token is encrypted for your Windows account. Run the bot in one place only.
 
 ## Account
-**Settings › Account** signs in to RS's own account service and keeps the setup the same on every PC (`SetupSync.cs`, `OwnAccount.cs`, `WebBridge.Account.cs`).
+**The account view** (the card with your picture at the bottom of the sidebar) signs in to RS's own account service and keeps the setup the same on every PC (`SetupSync.cs`, `OwnAccount.cs`, `WebBridge.Account.cs`).
 The service runs on RS's Cloudflare and is made for more apps than Grim: [Account/README.md](Account/README.md) has how to deploy it and how to connect another app.
 - What is synced is exactly what a backup has (below). It's locked with a key made from the password before it leaves the PC.
 - Changes here go online within 5 minutes. Changes from another PC are offered, because loading them restarts Grim. If both changed, Grim asks which to keep.

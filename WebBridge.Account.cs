@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 
 namespace Drop;
 
-/// Settings › Account (Web\js\account.js): signing in, and the setup that follows to every PC (SetupSync.cs, OwnAccount.cs).
+/// The account view (Web\js\account.js): signing in, and the setup that follows to every PC (SetupSync.cs, OwnAccount.cs).
 ///   C# → JS: {type:"account"}, {type:"accountIn", problem, recovery} when signing in ended
 ///   JS → C#: commands that begin with acc.
 public sealed partial class WebBridge

@@ -63,5 +63,5 @@ if ($code) {
     Write-Host "  Setup code:  $code"
     Write-Host "`n  Keep the code somewhere safe. You need it to make your account, and to start over if you forget the password."
 }
-Write-Host "  In Grim: Settings > General > Account > Create account."
+Write-Host "  In Grim: click your picture at the bottom left > Create account."
 Done
