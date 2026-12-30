@@ -55,7 +55,7 @@ with sync_playwright() as p:
                 wide = page.evaluate("() => { const m = document.querySelector('.main'); return m.scrollWidth - m.clientWidth; }")
                 assert wide <= 0, f"{name} (tab {i}) is {wide}px too wide at {width}"
                 gap = page.evaluate("n => { const m = document.querySelector('.main'), r = m.getBoundingClientRect(); const p = document.getElementById('page-' + n).getBoundingClientRect(); return [p.left - r.left, r.left + m.clientWidth - p.right]; }", name)
-                assert max(gap) <= 30, f"{name} leaves {gap}px empty at the sides at {width}"
+                assert max(gap) <= 60, f"{name} leaves {gap}px empty at the sides at {width}"
                 if shots:
                     page.screenshot(path=os.path.join(shots, f"{width}-{name}-{i}.png"))
     page.set_viewport_size({"width": 1240, "height": 800})

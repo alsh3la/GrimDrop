@@ -36,24 +36,24 @@ function read(id, list, value, unit, sub, warn = 101, hot = 101) {
   const box = $(`r-${id}`);
   if (value == null) {
     $(`r-${id}-v`).textContent = "–";
-    $(`r-${id}-sub`).textContent = sub || "\u00a0";
+    $(`r-${id}-sub`).textContent = sub || "";
     return;
   }
   push(list, value);
   box.className = "read " + level(value, warn, hot);
   $(`r-${id}-v`).innerHTML = `${Math.round(value)}<small>${unit}</small>`;
-  $(`r-${id}-sub`).textContent = sub || "\u00a0";
+  $(`r-${id}-sub`).textContent = sub || "";
   wave(`r-${id}-wave`, list);
 }
 
 function renderStats(st) {
   const gb = (b) => (b / 2 ** 30).toFixed(1);
   $("r-gpu-name").textContent = (st.gpuName || "GPU").replace(/^NVIDIA (GeForce )?/, "");
-  read("gpu", hist.gpu, st.gpu, "%", st.gpu == null ? "No NVIDIA GPU found" : `Peak ${Math.round(Math.max(st.gpu, ...hist.gpu))}%`);
-  read("temp", hist.temp, st.gpuTemp, "°C", st.gpuTemp == null ? "" : `Peak ${Math.round(Math.max(st.gpuTemp, ...hist.temp))}°C`, 75, 85);
-  read("cpu", hist.cpu, st.cpu, "%", st.cpu == null ? "" : `Peak ${Math.round(Math.max(st.cpu, ...hist.cpu))}%`, 80, 95);
+  read("gpu", hist.gpu, st.gpu, "%", st.gpu == null ? "No NVIDIA GPU found" : `peak ${Math.round(Math.max(st.gpu, ...hist.gpu))}%`);
+  read("temp", hist.temp, st.gpuTemp, "°C", st.gpuTemp == null ? "" : `peak ${Math.round(Math.max(st.gpuTemp, ...hist.temp))}°C`, 75, 85);
+  read("cpu", hist.cpu, st.cpu, "%", st.cpu == null ? "" : `peak ${Math.round(Math.max(st.cpu, ...hist.cpu))}%`, 80, 95);
   const ram = st.ram != null && st.ramTotal ? (st.ram / st.ramTotal) * 100 : null;
-  read("ram", hist.ram, ram, "%", ram == null ? "" : `Peak ${Math.round(Math.max(ram, ...hist.ram))}%`, 75, 90);
+  read("ram", hist.ram, ram, "%", ram == null ? "" : `peak ${Math.round(Math.max(ram, ...hist.ram))}%`, 75, 90);
   const heat = st.gpuTemp == null ? "" : level(st.gpuTemp, 75, 85);
   $("r-state").className = `rig-state ${heat}${st.gpuTemp == null ? " hidden" : ""}`;
   $("r-state").textContent = { warn: "Warm", hot: "Hot" }[heat] || "Optimal";
