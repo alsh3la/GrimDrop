@@ -40,19 +40,55 @@ public sealed class OwnAccount : ISetupStore
 
     // MARK: The account
 
-    /// Makes the one account of the service. `code` is the setup code deploy.bat showed.
-    public async Task CreateAsync(string address, string name, string password, string code, string device, CancellationToken ct)
+    /// Makes the one account of the service; `setupCode` is what deploy.bat showed. `recovery` gets the recovery code just before it
+    /// counts, so it isn't lost when the answer is. Sign in afterwards.
+    public async Task CreateAsync(string address, string name, string password, string setupCode, Action<string> recovery, CancellationToken ct)
     {
         (address, name) = (CleanAddress(address), CleanName(name));
+        var ask = await NewKeysAsync(password, RandomNumberGenerator.GetBytes(32), recovery);
+        (ask["setup"], ask["name"]) = (setupCode.Trim(), name);
+        using var answer = await AskAsync(address, "signup", ask, ct);
+    }
+
+    /// A new password with the recovery code, which is then replaced by a new one. What is online stays and can still be opened.
+    public async Task RecoverAsync(string address, string name, string code, string password, Action<string> recovery, CancellationToken ct)
+    {
+        (address, name) = (CleanAddress(address), CleanName(name));
+        var old = CodeBytes(code);
+        var proof = Convert.ToHexStringLower(Derive(old, "recovery"));
+        string spare;
+        using (var answer = await AskAsync(address, "recover", new JsonObject { ["name"] = name, ["code"] = proof }, ct)) spare = await TextAsync(answer, "spare", ct);
+        var ask = await NewKeysAsync(password, Open(Derive(old, "spare"), Convert.FromBase64String(spare), "spare"), recovery);
+        (ask["name"], ask["code"]) = (name, proof);
+        using var changed = await AskAsync(address, "password", ask, ct);
+    }
+
+    /// The account's key, locked twice: with the password, and with a new recovery code.
+    private static async Task<JsonObject> NewKeysAsync(string password, byte[] account, Action<string> recovery)
+    {
         if (password.Length < ShortestPassword) throw new AccountException($"The password needs at least {ShortestPassword} characters.");
         var salt = RandomNumberGenerator.GetBytes(16);
         var (sign, seal) = await KeysAsync(password, salt);
-        var vault = Seal(seal, RandomNumberGenerator.GetBytes(32), "vault");
-        using (await AskAsync(address, "signup", new JsonObject
+        var code = string.Join('-', Enumerable.Range(0, 5).Select(_ => RandomNumberGenerator.GetString(CodeLetters, 5)));
+        recovery(code);
+        var bytes = CodeBytes(code);
+        return new JsonObject
         {
-            ["setup"] = code.Trim(), ["name"] = name, ["salt"] = Convert.ToBase64String(salt), ["key"] = Convert.ToHexStringLower(sign), ["vault"] = Convert.ToBase64String(vault),
-        }, ct)) { }
-        await SignInAsync(address, name, password, device, ct);
+            ["salt"] = Convert.ToBase64String(salt),
+            ["key"] = Convert.ToHexStringLower(sign),
+            ["vault"] = Convert.ToBase64String(Seal(seal, account, "vault")),
+            ["recovery"] = Convert.ToHexStringLower(Derive(bytes, "recovery")),
+            ["spare"] = Convert.ToBase64String(Seal(Derive(bytes, "spare"), account, "spare")),
+        };
+    }
+
+    /// No I, L, O or U, which are easy to misread. 25 of them can't be guessed, so unlike a password they need no slow hashing.
+    private const string CodeLetters = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+    private static byte[] CodeBytes(string code)
+    {
+        var letters = string.Concat(code.ToUpperInvariant().Where(char.IsAsciiLetterOrDigit)).Replace('O', '0').Replace('I', '1').Replace('L', '1');
+        return letters.Length == 25 ? Encoding.ASCII.GetBytes(letters) : throw new AccountException("The recovery code has 25 letters and digits.");
     }
 
     public async Task SignInAsync(string address, string name, string password, string device, CancellationToken ct)
@@ -201,6 +237,7 @@ public sealed class OwnAccount : ISetupStore
                 case "signed-out": Forget(); throw SignedOut();
                 case "changed": throw new ChangedOnlineException();
                 case "too-big": throw new AccountException("Your setup is too big to sync: 50 MB at most. A smaller account picture helps.");
+                case "full": throw new AccountException("The online storage is full. It stops at 5 GB so that it stays free.");
                 default: throw new HttpRequestException($"The account service answered {(int)answer.StatusCode}", null, answer.StatusCode);
             }
     }
@@ -214,6 +251,7 @@ public sealed class OwnAccount : ISetupStore
             {
                 "wrong-login" => "The user ID or password is wrong.",
                 "wrong-code" => "The setup code is wrong. It's the one deploy.bat showed.",
+                "wrong-recovery" => "The user ID or recovery code is wrong.",
                 "exists" => "There is an account already. Sign in with it instead.",
                 "too-many" => "Too many wrong tries. Wait 15 minutes, then try again.",
                 "not-set-up" => "The service has no setup code yet. Run deploy.bat again.",

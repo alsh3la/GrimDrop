@@ -24,14 +24,14 @@ if ($who -match 'not authenticated|You are not') { npx wrangler login }
 Ok 'logged in'
 
 Step 'Storage (R2)'
-$made = npx wrangler r2 bucket create rs-account 2>&1 | Out-String
+$made = npx wrangler r2 bucket create rs-account --update-config=false 2>&1 | Out-String
 if ($LASTEXITCODE -and $made -notmatch 'already exists') { Write-Host $made; Warn 'The R2 bucket could not be made. Turn on R2 at dash.cloudflare.com, then run deploy again.'; Done }
 Ok 'bucket rs-account'
 
 Step 'Database (D1)'
 function Find-Database { try { (npx wrangler d1 list --json 2>$null | Out-String | ConvertFrom-Json) | Where-Object { $_.name -eq 'rs-account' } | Select-Object -First 1 -ExpandProperty uuid } catch { $null } }
 $db = Find-Database
-if (-not $db) { npx wrangler d1 create rs-account 2>&1 | Out-Null; $db = Find-Database }
+if (-not $db) { npx wrangler d1 create rs-account --update-config=false 2>&1 | Out-Null; $db = Find-Database }
 if (-not $db) { Warn 'The D1 database could not be made. Try: npx wrangler d1 create rs-account'; Done }
 # A copy with the id, so that the file in the repository stays as it is.
 [IO.File]::WriteAllText("$PSScriptRoot\wrangler.deploy.toml", [IO.File]::ReadAllText("$PSScriptRoot\wrangler.toml").Replace('00000000-0000-0000-0000-000000000000', $db))

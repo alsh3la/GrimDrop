@@ -1932,18 +1932,27 @@
       <input type="text" class="search grow" id="acc-address" placeholder="https://rs-account.….workers.dev" maxlength="200" autocomplete="off" spellcheck="false">
       <label class="ts-label" for="acc-name">User ID</label>
       <input type="text" class="search grow" id="acc-name" maxlength="64" autocomplete="off" spellcheck="false">
-      <label class="ts-label" for="acc-pass">Password</label>
+      <label class="ts-label" for="acc-pass" id="acc-pass-label">Password</label>
       <input type="password" class="search grow" id="acc-pass" maxlength="200" autocomplete="off">
       <div id="acc-more">
         <label class="ts-label" for="acc-pass2">Password again</label>
         <input type="password" class="search grow" id="acc-pass2" maxlength="200" autocomplete="off">
-        <label class="ts-label" for="acc-code">Setup code (deploy.bat showed it)</label>
+        <label class="ts-label" for="acc-code" id="acc-code-label"></label>
         <input type="text" class="search grow" id="acc-code" maxlength="64" autocomplete="off" spellcheck="false">
-        <p class="row-sub tab-note">Nobody can recover a forgotten password, not even the service. Keep it somewhere safe.</p>
       </div>
+      <button type="button" class="btn small tab-note" id="acc-forgot">Forgot password?</button>
       <div class="mt-blocked hidden" id="acc-wrong" role="alert"></div>
       <div class="dialog-actions"><button type="button" class="btn" id="acc-no">Cancel</button><button class="btn primary" id="acc-yes"></button></div>
     </form>
+  </div>
+
+  <div class="scrim hidden" id="acc-saved">
+    <div class="dialog" role="alertdialog" aria-labelledby="acc-saved-title" aria-describedby="acc-saved-text">
+      <h2 id="acc-saved-title">Save your recovery code</h2>
+      <p id="acc-saved-text">If you forget your password, only this code lets you back in and opens your setup. It's shown once. Keep it somewhere other than this PC.</p>
+      <p class="mono acc-code" id="acc-recovery"></p>
+      <div class="dialog-actions"><button class="btn" id="acc-copy">Copy</button><button class="btn primary" id="acc-kept">I saved it</button></div>
+    </div>
   </div>
 
   <!-- Files › Choose folders (js/filelib.js) -->

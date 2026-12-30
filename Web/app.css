@@ -607,7 +607,7 @@ button.art-item { cursor: pointer; }
 .ts-body { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
 .ts-dialog { width: min(520px, calc(100vw - 40px)); max-height: calc(100vh - 40px); overflow-y: auto; }
 .ts-dialog input { width: 100%; }
-#acc-form .search { width: 100%; }
+.acc-code { font-size: 17px; letter-spacing: .04em; user-select: text; overflow-wrap: anywhere; }
 .ts-label { display: block; margin: 16px 0 6px; color: var(--text-2); font-weight: 500; }
 .ts-text { display: block; width: 100%; height: auto; margin-bottom: 10px; padding: 9px 11px; font: inherit; line-height: 1.45; resize: vertical; }
 #ts-problem { margin-top: 12px; }

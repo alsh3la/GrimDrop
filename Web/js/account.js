@@ -27,7 +27,10 @@ function renderAccountSync(m) {
   $("acc-load").disabled = $("acc-keep").disabled = m.busy;
   if (o.putOff || accountTold === o.revision) return;
   accountTold = o.revision;
-  if (accountAsk) { accountAsk = false; loadOnline(); }
+  if (accountAsk) {
+    accountAsk = false;
+    if ($("acc-saved").classList.contains("hidden")) loadOnline(); else accountLater = loadOnline;
+  }
   else toast("Your setup changed on another PC. See Settings › General › Account.");
 }
 
@@ -41,12 +44,19 @@ async function loadOnline() {
   send("accLoad");
 }
 
-let accountNew = false;
-function accountOpen(create) {
-  accountNew = create;
-  $("acc-head").textContent = create ? "Create your account" : "Sign in";
-  $("acc-yes").textContent = create ? "Create account" : "Sign in";
-  $("acc-more").classList.toggle("hidden", !create);
+const ACCOUNT_FORMS = {
+  in: { cmd: "accSignIn", title: "Sign in", action: "Sign in", pass: "Password" },
+  create: { cmd: "accCreate", title: "Create your account", action: "Create account", pass: "Password (10 characters or more)", code: "Setup code (deploy.bat showed it)" },
+  recover: { cmd: "accRecover", title: "Choose a new password", action: "Change password", pass: "New password (10 characters or more)", code: "Recovery code" },
+};
+let accountForm = ACCOUNT_FORMS.in;
+function accountOpen(form = "in") {
+  const f = accountForm = ACCOUNT_FORMS[form];
+  $("acc-head").textContent = f.title;
+  $("acc-pass-label").textContent = f.pass;
+  $("acc-code-label").textContent = f.code || "";
+  $("acc-more").classList.toggle("hidden", !f.code);
+  $("acc-forgot").classList.toggle("hidden", form !== "in");
   $("acc-pass").value = $("acc-pass2").value = $("acc-code").value = "";
   accountWrong("");
   accountBusy(false);
@@ -58,26 +68,50 @@ function accountClose() {
   $("acc-pass").value = $("acc-pass2").value = $("acc-code").value = "";
 }
 function accountWrong(text) { $("acc-wrong").textContent = text; $("acc-wrong").classList.toggle("hidden", !text); }
-function accountBusy(on) { $("acc-yes").disabled = on; if (on) $("acc-yes").textContent = "Signing in…"; else $("acc-yes").textContent = accountNew ? "Create account" : "Sign in"; }
+function accountBusy(on) { $("acc-yes").disabled = on; $("acc-yes").textContent = on ? "One moment…" : accountForm.action; }
+let accountLater = null;       // what waits until the recovery code is saved
 function accountIn(m) {
   accountBusy(false);
-  if (m.problem) { accountAsk = false; accountWrong(m.problem); $("acc-pass").focus(); return; }
+  if (m.recovery) {
+    $("acc-recovery").textContent = m.recovery;
+    $("acc-saved").classList.remove("hidden");
+    $("acc-copy").focus();
+  }
+  if (m.problem) {
+    accountAsk = false;
+    // The account or the new password is there; only signing in is left.
+    if (m.recovery) accountOpen();
+    accountWrong(m.problem);
+    if (!m.recovery) $("acc-pass").focus();
+    return;
+  }
   accountClose();
   toast("You're signed in.");
 }
+$("acc-copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("acc-recovery").textContent); toast("Copied. Paste it somewhere safe."); }
+  catch { getSelection().selectAllChildren($("acc-recovery")); toast("Press Ctrl+C to copy it."); }
+};
+$("acc-kept").onclick = () => {
+  $("acc-saved").classList.add("hidden");
+  $("acc-recovery").textContent = "";
+  accountLater?.();
+  accountLater = null;
+};
 $("acc-form").addEventListener("submit", (e) => {
   e.preventDefault();
   if ($("acc-yes").disabled) return;
-  if (accountNew && $("acc-pass").value !== $("acc-pass2").value) { accountWrong("The two passwords aren't the same."); return; }
+  if (accountForm.code && $("acc-pass").value !== $("acc-pass2").value) { accountWrong("The two passwords aren't the same."); return; }
   accountWrong("");
   accountBusy(true);
   accountAsk = true;
-  send(accountNew ? "accCreate" : "accSignIn", { address: $("acc-address").value, name: $("acc-name").value, password: $("acc-pass").value, ...(accountNew ? { code: $("acc-code").value } : {}) });
+  send(accountForm.cmd, { address: $("acc-address").value, name: $("acc-name").value, password: $("acc-pass").value, ...(accountForm.code ? { code: $("acc-code").value } : {}) });
 });
+$("acc-forgot").onclick = () => accountOpen("recover");
 $("acc-no").onclick = accountClose;
-window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("acc-dialog").classList.contains("hidden")) { e.preventDefault(); e.stopPropagation(); accountClose(); } });
-$("acc-in").onclick = () => accountOpen(false);
-$("acc-new").onclick = () => accountOpen(true);
+window.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("acc-saved").classList.contains("hidden") && !$("acc-dialog").classList.contains("hidden")) { e.preventDefault(); e.stopPropagation(); accountClose(); } });
+$("acc-in").onclick = () => accountOpen();
+$("acc-new").onclick = () => accountOpen("create");
 $("acc-sync").onclick = () => send("accSync");
 $("acc-load").onclick = loadOnline;
 $("acc-keep").onclick = async () => {

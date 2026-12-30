@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace Drop;
 
 /// Settings › Account (Web\js\account.js): signing in, and the setup that follows to every PC (SetupSync.cs, OwnAccount.cs).
-///   C# → JS: {type:"account"}, {type:"accountIn", problem} when signing in ended
+///   C# → JS: {type:"account"}, {type:"accountIn", problem, recovery} when signing in ended
 ///   JS → C#: commands that begin with acc.
 public sealed partial class WebBridge
 {
@@ -74,24 +74,29 @@ public sealed partial class WebBridge
         {
             case "accSignIn":
             case "accCreate":
+            case "accRecover":
                 if (_signingIn || account.SignedIn) break;
                 _signingIn = true;
                 PushAccount();
-                string? problem = null;
+                string? problem = null, recovery = null;
+                var made = false;
                 try
                 {
                     var (address, name, password) = (Str(msg, "address"), Str(msg, "name"), Str(msg, "password"));
-                    if (cmd == "accCreate") await account.CreateAsync(address, name, password, Str(msg, "code"), _session.DeviceName, CancellationToken.None);
-                    else await account.SignInAsync(address, name, password, _session.DeviceName, CancellationToken.None);
+                    if (cmd == "accCreate") await account.CreateAsync(address, name, password, Str(msg, "code"), code => recovery = code, CancellationToken.None);
+                    if (cmd == "accRecover") await account.RecoverAsync(address, name, Str(msg, "code"), password, code => recovery = code, CancellationToken.None);
+                    made = true;
+                    await account.SignInAsync(address, name, password, _session.DeviceName, CancellationToken.None);
                 }
                 catch (Exception ex)
                 {
                     Log.Warn("sync", $"Sign-in failed: {ex.GetType().Name}");
+                    if (ex is AccountException && !made) recovery = null;       // refused, so the new code never counted
                     problem = ex is AccountException ? ex.Message : "The account service can't be reached. Check the address and your internet.";
                 }
                 _signingIn = false;
                 PushAccount();
-                Post(new { type = "accountIn", problem });
+                Post(new { type = "accountIn", problem, recovery });
                 if (problem is null) await sync.CheckAsync();
                 break;
             case "accSignOut": sync.Forget(); await account.SignOutAsync(); PushAccount(); break;

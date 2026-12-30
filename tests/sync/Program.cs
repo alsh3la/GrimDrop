@@ -40,19 +40,22 @@ async Task Load(Pc pc)
 async Task<string> Refused(Func<Task> work) { try { await work(); return ""; } catch (AccountException ex) { return ex.Message; } }
 async Task<string?> Ask(string path, object body) => (await (await http.PostAsJsonAsync($"{address}/v1/{path}", body)).Content.ReadFromJsonAsync<JsonObject>())!.ToJsonString();
 
-await Ask("reset", new { setup = Code });                                          // whatever an earlier run left
+// Whatever an earlier run left. The guesses at the end of that run block this for 15 minutes.
+if (await Ask("reset", new { setup = Code }) is { } left && left != "{}") { Console.WriteLine($"The service isn't fresh ({left}): start it again."); return 1; }
 
 // Making the account, and signing in
 var old = New("OLD-PC", @"C:\Users\rs");
 Theme(old, "black");
-Check("a stranger can't make the account", (await Refused(() => old.Account.CreateAsync(address, "rs", Password, "guess", "OLD-PC", default))).Contains("setup code"));
-Check("a short password is refused", (await Refused(() => old.Account.CreateAsync(address, "rs", "short", Code, "OLD-PC", default))).Contains("at least"));
+Check("a stranger can't make the account", (await Refused(() => old.Account.CreateAsync(address, "rs", Password, "guess", _ => { }, default))).Contains("setup code"));
+Check("a short password is refused", (await Refused(() => old.Account.CreateAsync(address, "rs", "short", Code, _ => { }, default))).Contains("at least"));
 Check("only https", (await Refused(() => old.Account.SignInAsync("http://example.com", "rs", Password, "x", default))).Contains("address"));
 wire.Sent.Clear();
-await old.Account.CreateAsync(address, " RS ", Password, Code, "OLD-PC", default);
+var recovery = "";
+await old.Account.CreateAsync(address, " RS ", Password, Code, c => recovery = c, default);
+await old.Account.SignInAsync(address, "RS", Password, "OLD-PC", default);
 Check("signed in", old.Account is { SignedIn: true, Name: "rs" }, old.Account.Name);
-Check("the password never leaves the PC", wire.Sent.Count > 0 && !wire.Sent.Any(s => s.Contains("horse")));
-Check("only one account", (await Refused(() => New("X", "x").Account.CreateAsync(address, "eve", Password, Code, "X", default))).Contains("already"));
+Check("the password never leaves the PC", wire.Sent.Count > 0 && !wire.Sent.Any(s => s.Contains("horse") || s.Contains(recovery)) && recovery.Length == 29, recovery);
+Check("only one account", (await Refused(() => New("X", "x").Account.CreateAsync(address, "eve", Password, Code, _ => { }, default))).Contains("already"));
 Check("remembered after a restart", New("OLD-PC", old.Home).Account.SignedIn);
 
 // The first PC saves its setup
@@ -137,6 +140,21 @@ var other = new HttpClient { BaseAddress = new Uri(address) };
 Check("nothing without signing in", (int)(await other.GetAsync("/v1/data/setup")).StatusCode == 401);
 other.DefaultRequestHeaders.Authorization = new("Bearer", await wire.LoginAsync(address, "other-app"));
 Check("each app has its own data", (int)(await other.GetAsync("/v1/data/setup")).StatusCode == 404);
+
+// A forgotten password
+const string Newer = "another long password";
+Check("a wrong recovery code", (await Refused(() => pc2.Account.RecoverAsync(address, "rs", "00000-00000-00000-00000-00000", Newer, _ => { }, default))).Contains("recovery code is wrong"));
+var second = "";
+await pc2.Account.RecoverAsync(address, "rs", recovery.ToLowerInvariant().Replace("-", " "), Newer, c => second = c, default);
+await old.Sync.CheckAsync();
+Check("every PC has to sign in again", old.Sync.Problem?.Contains("Sign in again") == true && !old.Account.SignedIn, old.Sync.Problem);
+Check("the old password is gone", (await Refused(() => old.Account.SignInAsync(address, "rs", Password, "OLD-PC", default))).Contains("wrong"));
+Check("the code worked once", second != recovery && (await Refused(() => old.Account.RecoverAsync(address, "rs", recovery, Newer, _ => { }, default))).Contains("wrong"));
+await old.Account.SignInAsync(address, "rs", Newer, "OLD-PC", default);
+await pc2.Account.SignInAsync(address, "rs", Newer, "NEW-PC", default);
+Check("the setup online still opens", (await pc2.Sync.TakeAsync())?.Setup is { } kept && (string?)kept["files"]!["settings.json"]!["Theme"] == "later", pc2.Sync.Problem);
+await old.Sync.CheckAsync();
+Check("and syncing goes on", old.Sync.Problem is null && old.Sync.Offer is null, old.Sync.Problem);
 
 // Leaving
 await pc2.Sync.DeleteOnlineAsync();

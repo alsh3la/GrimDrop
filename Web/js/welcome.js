@@ -21,7 +21,7 @@ function renderWelcome() {
       ${feat('<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M10 18h4"/>', "Control this PC from Grim on iPhone", "Wake it, put it to sleep, see temperatures, take screenshots, browse files.")}
       ${feat('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', "Play and work better", "Game Boost, maintenance, your Git repositories, a microphone shortcut and copying text from the screen.")}
       ${account && !account.signedIn ? `<div class="card"><div class="row"><div><div class="row-title">Already use Grim on another PC?</div><div class="row-sub">Sign in and bring your setup here.</div></div><button class="btn small" id="welcome-account">Sign in…</button></div></div>` : ""}`;
-    if ($("welcome-account")) $("welcome-account").onclick = () => accountOpen(false);
+    if ($("welcome-account")) $("welcome-account").onclick = () => accountOpen();
   } else if (welcomeStep === 1) {
     body.innerHTML = `<h2>Connect your iPhone</h2>
       <p>On your iPhone, open Grim › Library › Mac Drop, on the same Wi-Fi as this PC. When it asks, choose <b>Always Allow</b> so it remembers this PC.</p>

@@ -4,6 +4,7 @@
 // the app makes two keys from the password, sends one to sign in with, and locks the data with the other before it leaves the device.
 // How an app does that is in Account\README.md.
 const MAX_BYTES = 50_000_000;
+const MAX_ALL = 5_000_000_000;                                // everything together: R2 is free up to 10 GB, and costs money above
 const MAX_KEYS = 20, MAX_TRIES = 10, MAX_TRIES_ALL = 100, TRIES_MS = 15 * 60_000;
 const APP = /^[a-z0-9-]{1,32}$/, KEY = /^[a-z0-9._-]{1,64}$/;
 
@@ -24,7 +25,7 @@ async function same(a, b) {
 }
 
 const TABLES = [
-  "account (one INTEGER PRIMARY KEY CHECK (one = 1), name TEXT NOT NULL, salt TEXT NOT NULL, key TEXT NOT NULL, vault TEXT NOT NULL)",
+  "account (one INTEGER PRIMARY KEY CHECK (one = 1), name TEXT NOT NULL, salt TEXT NOT NULL, key TEXT NOT NULL, vault TEXT NOT NULL, recovery TEXT NOT NULL, spare TEXT NOT NULL)",
   "sessions (token TEXT PRIMARY KEY, app TEXT NOT NULL, device TEXT NOT NULL, made INTEGER NOT NULL)",
   "data (app TEXT NOT NULL, key TEXT NOT NULL, revision TEXT NOT NULL, about TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (app, key))",
   "tries (id TEXT PRIMARY KEY, who TEXT NOT NULL, at INTEGER NOT NULL)",
@@ -49,7 +50,7 @@ class Service {
 
   async answer(path, request) {
     const who = request.headers.get("CF-Connecting-IP") || "?";
-    if (request.method === "POST" && ["signup", "salt", "login", "reset"].includes(path)) {
+    if (request.method === "POST" && ["signup", "salt", "login", "recover", "password", "reset"].includes(path)) {
       let ask;
       try { ask = JSON.parse(await request.text()); } catch {}
       if (!ask || typeof ask !== "object") return no(400, "bad-request");
@@ -91,10 +92,40 @@ class Service {
   /** Makes the account, once. The setup code from deploy.bat keeps strangers from doing it first. */
   async signup(ask) {
     if (!(await same(String(ask.setup), this.env.SETUP_CODE))) return no(403, "wrong-code");
-    const [name, salt, key, vault] = [text(ask.name, 64), text(ask.salt, 64), text(ask.key, 128), text(ask.vault, 512)];
-    if (!name || !salt || !key || !vault) return no(400, "bad-request");
-    const made = await this.sql("INSERT OR IGNORE INTO account (one, name, salt, key, vault) VALUES (1, ?, ?, ?, ?)", name, salt, await sha(`${salt}:${key}`), vault).run();
+    const name = text(ask.name, 64), keys = await this.keys(ask);
+    if (!name || !keys) return no(400, "bad-request");
+    const made = await this.sql("INSERT OR IGNORE INTO account (one, name, salt, key, vault, recovery, spare) VALUES (1, ?, ?, ?, ?, ?, ?)", name, ...keys).run();
     return made.meta.changes ? json({}, 201) : no(409, "exists");
+  }
+
+  /** What a password and a recovery code leave here: for each, a check that it's right, and the vault only it can open. */
+  async keys(ask) {
+    const [salt, key, vault, recovery, spare] = [text(ask.salt, 64), text(ask.key, 128), text(ask.vault, 512), text(ask.recovery, 128), text(ask.spare, 512)];
+    return salt && key && vault && recovery && spare ? [salt, await sha(`${salt}:${key}`), vault, await sha(recovery), spare] : null;
+  }
+
+  async recovers(ask) {
+    const account = await this.sql("SELECT name, recovery, spare FROM account").first();
+    return (await same(await sha(String(ask.code)), account?.recovery ?? "")) && account.name === ask.name ? account : null;
+  }
+
+  /** The vault that the recovery code opens. */
+  async recover(ask) {
+    const account = await this.recovers(ask);
+    return account ? json({ spare: account.spare }) : no(401, "wrong-recovery");
+  }
+
+  /** A new password, and a new recovery code: the old one works once. Every device has to sign in again. */
+  async password(ask) {
+    const account = await this.recovers(ask);
+    if (!account) return no(401, "wrong-recovery");
+    const keys = await this.keys(ask);
+    if (!keys) return no(400, "bad-request");
+    const [changed] = await this.env.DB.batch([
+      this.sql("UPDATE account SET salt = ?, key = ?, vault = ?, recovery = ?, spare = ? WHERE recovery = ?", ...keys, account.recovery),
+      this.sql("DELETE FROM sessions"),
+    ]);
+    return changed.meta.changes ? json({}) : no(401, "wrong-recovery");
   }
 
   /** For a name that doesn't exist, a salt that looks as real, and the same one every time. */
@@ -118,7 +149,7 @@ class Service {
     return json({ token, vault: account.vault });
   }
 
-  /** For a forgotten password: everything goes, and a new account can be made. */
+  /** For when the password and the recovery code are both gone: everything goes, and a new account can be made. */
   async reset(ask) {
     if (!(await same(String(ask.setup), this.env.SETUP_CODE))) return no(403, "wrong-code");
     const { results } = await this.sql("SELECT app, key FROM data").all();
@@ -148,18 +179,19 @@ class Service {
   async write(app, key, request) {
     const about = text(request.headers.get("X-About"), 4000), expected = request.headers.get("If-Match");
     if (!about || !expected) return no(400, "bad-request");
-    if (Number(request.headers.get("Content-Length")) > MAX_BYTES) return no(413, "too-big");
+    const size = Number(request.headers.get("Content-Length") ?? NaN);
+    if (!(size > 0)) return no(411, "bad-request");
+    if (size > MAX_BYTES) return no(413, "too-big");
     if (((await this.find(app, key))?.revision ?? "none") !== expected) return no(412, "changed");
     if (expected === "none" && (await this.sql("SELECT COUNT(*) AS n FROM data WHERE app = ?", app).first("n")) >= MAX_KEYS) return no(409, "too-many-keys");
-    const bytes = await request.arrayBuffer();
-    if (bytes.byteLength > MAX_BYTES) return no(413, "too-big");
+    if ((await this.sql("SELECT COALESCE(SUM(size), 0) AS n FROM data WHERE NOT (app = ? AND key = ?)", app, key).first("n")) + size > MAX_ALL) return no(507, "full");
 
     const next = { revision: crypto.randomUUID(), at: Date.now() };
-    await this.env.DATA.put(place(app, key, next.revision), bytes);
+    await this.env.DATA.put(place(app, key, next.revision), request.body);          // straight through, without holding it
     // One statement, so of two devices that got this far only one succeeds.
     const saved = await (expected === "none"
-      ? this.sql("INSERT OR IGNORE INTO data (revision, about, size, at, app, key) VALUES (?, ?, ?, ?, ?, ?)", next.revision, about, bytes.byteLength, next.at, app, key)
-      : this.sql("UPDATE data SET revision = ?, about = ?, size = ?, at = ? WHERE app = ? AND key = ? AND revision = ?", next.revision, about, bytes.byteLength, next.at, app, key, expected)
+      ? this.sql("INSERT OR IGNORE INTO data (revision, about, size, at, app, key) VALUES (?, ?, ?, ?, ?, ?)", next.revision, about, size, next.at, app, key)
+      : this.sql("UPDATE data SET revision = ?, about = ?, size = ?, at = ? WHERE app = ? AND key = ? AND revision = ?", next.revision, about, size, next.at, app, key, expected)
     ).run();
     const won = saved.meta.changes === 1;
     await this.drop(app, key, won ? expected : next.revision);

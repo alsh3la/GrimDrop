@@ -438,6 +438,15 @@ with sync_playwright() as p:
         page.screenshot(path=os.path.join(shots, "account-create.png"))
     page.click("#acc-yes"); expect("accCreate", "create the account"); assert page.is_disabled("#acc-yes")
     page.evaluate("() => onMessage({ type: 'accountIn', problem: 'The setup code is wrong.' })"); assert "wrong" in page.inner_text("#acc-wrong") and page.is_enabled("#acc-yes")
+    page.click("#acc-yes"); page.evaluate("() => onMessage({ type: 'accountIn', problem: null, recovery: 'AAAAA-BBBBB-CCCCC-DDDDD-EEEEE' })")
+    assert not page.is_visible("#acc-dialog") and "AAAAA" in page.inner_text("#acc-recovery")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "account-recovery.png"))
+    acc({"signedIn": True, "offer": {**offer, "revision": "r0"}}); assert not page.is_visible("#ask"), "the recovery code comes first"
+    page.keyboard.press("Escape"); assert page.is_visible("#acc-saved"), "the code isn't closed by accident"
+    page.click("#acc-kept"); assert page.is_visible("#ask") and page.inner_text("#acc-recovery") == ""; page.click("#ask-no"); acc({"signedIn": False})
+    page.click("#acc-in"); page.click("#acc-forgot"); page.fill("#acc-pass", "newer password"); page.fill("#acc-pass2", "newer password"); page.fill("#acc-code", "x"); page.click("#acc-yes"); expect("accRecover", "a new password")
+    page.evaluate("() => onMessage({ type: 'accountIn', problem: 'No internet.', recovery: 'FFFFF' })"); page.click("#acc-kept"); assert page.inner_text("#acc-head") == "Sign in" and "internet" in page.inner_text("#acc-wrong")
     page.keyboard.press("Escape"); assert not page.is_visible("#acc-dialog") and page.input_value("#acc-pass") == ""
     page.click("#acc-in"); assert not page.is_visible("#acc-code"); page.fill("#acc-pass", "long password"); page.keyboard.press("Enter"); expect("accSignIn", "sign in")
     page.evaluate("() => onMessage({ type: 'accountIn', problem: null })"); assert not page.is_visible("#acc-dialog")
