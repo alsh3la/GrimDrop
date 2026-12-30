@@ -121,11 +121,11 @@ public sealed partial class WebBridge
                 PushAccount();
                 break;
             case "accAccept":
-                if (WhyNotRestore() is { } why) { Post(new { type = "mbReply", text = why }); PushAccount(); break; }
+                if (WhyNotRestore() is { } why) { Post(new { type = "accountBusy", text = why }); break; }
                 var before = await MakeForSyncAsync();
                 JsonObject? fresh = null;
                 string[] take = [.. (msg?["take"] as JsonArray ?? []).Select(p => p!.GetValue<string>())];
-                if (await sync.AcceptAsync(Str(msg, "revision"), take, setup => Keep(fresh = setup, before))) RestartWith(fresh!);
+                if (await sync.AcceptAsync(Str(msg, "revision"), take, setup => StageRestore(fresh = setup, before))) RestartWith(fresh!);
                 break;
         }
     }
@@ -136,11 +136,11 @@ public sealed partial class WebBridge
     /// Puts a setup in place by restarting Grim. `before` is kept as a file.
     private void Restore(JsonObject setup, JsonObject before)
     {
-        Keep(setup, before);
+        StageRestore(setup, before);
         RestartWith(setup);
     }
 
-    private static void Keep(JsonObject setup, JsonObject before)
+    private static void StageRestore(JsonObject setup, JsonObject before)
     {
         SetupBackup.Write(AppPaths.File("before-restore" + SetupBackup.Extension), before.ToJsonString());
         SetupBackup.Stage(setup, AppPaths.Data);

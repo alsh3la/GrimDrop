@@ -139,6 +139,13 @@ $("acc-all").addEventListener("click", (e) => {
   requestDraw(account.offer, requestPc(account.offer));
 });
 function requestHide() { $("acc-request").classList.add("hidden"); request = { revision: "", from: {}, sent: false, restart: false }; }
+/** Grim can't restart now (files are being sent), so nothing was accepted. */
+function requestRefused(text) {
+  request.sent = false;
+  requestShow();
+  $("acc-rq-wrong").textContent = text;
+  $("acc-rq-wrong").classList.remove("hidden");
+}
 function requestDecline() { if (request.sent) return; requestHide(); send("accNotNow"); }
 $("acc-decline").onclick = requestDecline;
 $("acc-accept").onclick = () => {

@@ -483,6 +483,8 @@ with sync_playwright() as p:
         page.wait_for_timeout(300); page.screenshot(path=os.path.join(shots, "account-merging.png"))
     page.keyboard.press("Escape"); assert page.is_visible("#acc-request"), "not closed halfway"
     acc({**state, "problem": "No internet."}); assert page.is_enabled("#acc-accept") and "internet" in page.inner_text("#acc-rq-wrong") and chosen()[0] == "here", "a failure can be tried again"
+    page.click("#acc-accept"); page.evaluate("() => onMessage({ type: 'accountBusy', text: 'Files are being sent.' })")
+    assert page.is_enabled("#acc-accept") and page.is_enabled("#acc-decline") and "Files" in page.inner_text("#acc-rq-wrong"), "refused while files are sent"
     page.click("#acc-accept"); acc({"signedIn": True, "busy": True, "step": "load"}); assert "Restart" in page.inner_text("#acc-steps .now")
     acc({"signedIn": True, "at": "now"}); page.evaluate("() => requestHide()")
     acc({**state, "offer": {**mixed, "revision": "r2c"}}); page.click('[data-all="here"]')
