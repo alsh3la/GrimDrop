@@ -348,11 +348,13 @@ yt-dlp) into `%LOCALAPPDATA%\Grim\DiscordMusic`; nothing is installed on the PC.
 ## Account
 **The account view** (the card with your picture at the bottom of the sidebar) signs in to RS's own account service and keeps the setup the same on every PC (`SetupSync.cs`, `OwnAccount.cs`, `WebBridge.Account.cs`).
 The service runs on RS's Cloudflare and is made for more apps than Grim: [Account/README.md](Account/README.md) has how to deploy it and how to connect another app.
-- What is synced is exactly what a backup has (below). It's locked with a key made from the password before it leaves the PC.
+- What is synced is exactly what a backup has (below). It's locked before it leaves the PC, and the key is locked with the password.
+- **Sign in with Google** (`GoogleSignIn.cs`) needs no password. Google can't open the lock, so once it's connected the account service keeps the key. The browser comes back to a port on `127.0.0.1` that Grim opens for that moment.
+- **Edit name** next to the name: it's `Name` in `settings.json`, and syncs. Empty is the Windows name.
 - Changes here go online within 5 minutes. Changes from another PC wait in a request that shows both PCs and every part that changed (look, sidebar, text shortcuts, app categories…). Nothing changes on this PC until it's accepted; a declined change isn't asked again.
 - The two setups are combined part by part: what one PC changed comes from that one, and for a part that both changed you choose. Countdowns are put together one by one. The result goes online first, then Grim restarts if something new came here. The setup from before is kept as `before-restore.grimbackup`.
 - The sign-in is in `account.bin` (DPAPI), what was last synced in `sync.json`. Neither is in a backup.
-- The tests need the service on this computer: `npx wrangler dev --port 8799 --var SETUP_CODE:test-code` in `Account/cloud` (after `npm install`).
+- The tests need the service on this computer: `npx wrangler dev --port 8799 --var SETUP_CODE:test-code --var GOOGLE_ID:test-id --var GOOGLE_SECRET:test-secret --var GOOGLE_AUTH:http://127.0.0.1:8798/auth --var GOOGLE_TOKEN:http://127.0.0.1:8798/token` in `Account/cloud` (after `npm install`).
 
 ## Backup
 **Settings › Backup** saves the setup in one `.grimbackup` file (plain JSON) and restores it, on this PC or another one (`SetupBackup.cs`).

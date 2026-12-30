@@ -134,7 +134,7 @@ public static partial class SetupBackup
         ["games.json"] = "Games", ["page/gamesLook"] = "Games", ["artwork.json"] = "Game artwork", ["artwork"] = "Game artwork", ["gameboost-settings.json"] = "Game Boost",
         ["files.json"] = "Files", ["git.json"] = "Git", ["maintenance.json"] = "Maintenance", ["spotlight.json"] = "Spotlight", ["shelf.json"] = "Shelf",
         ["displays.json"] = "Displays", ["mic.json"] = "Microphone", ["textgrab.json"] = "Copy text from the screen", ["phone-speaker.json"] = "iPhone audio",
-        ["musicbot-settings.json"] = "Music Bot", ["DiscordMusic/settings.json"] = "Discord Bot", ["picture"] = "Account picture",
+        ["musicbot-settings.json"] = "Music Bot", ["DiscordMusic/settings.json"] = "Discord Bot", ["picture"] = "Account picture", ["settings.json/Name"] = "Your name",
     };
 
     public const string CountdownPart = "Countdowns";

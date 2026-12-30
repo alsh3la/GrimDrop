@@ -1,6 +1,7 @@
 # The account service - put it on Cloudflare (Worker, D1 and R2). Run with deploy.bat. Needs a Cloudflare account (free).
+# Google sign-in is optional: Enter skips it. To add or change it later: deploy.bat -Google
 # Running it again updates the service and keeps the account. A lost setup code: deploy.bat -NewCode
-param([switch]$NewCode)
+param([switch]$NewCode, [switch]$Google)
 $ErrorActionPreference = 'Continue'   # native tools write to stderr; PowerShell 5.1 would stop on that
 Set-Location $PSScriptRoot
 function Step($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
@@ -56,6 +57,23 @@ if ($NewCode -or $secrets -notmatch 'SETUP_CODE') {
     if ($LASTEXITCODE) { Warn 'The setup code could not be saved. Run deploy.bat again.'; Done }
     Ok 'made'
 } else { Ok 'kept from before' }
+
+Step 'Google sign-in'
+if ($Google -or $secrets -notmatch 'GOOGLE_SECRET') {
+    Write-Host '  For a "Sign in with Google" button. In Google Cloud, make an OAuth client of the type "Web application":'
+    Write-Host '    https://console.cloud.google.com/auth/clients' -ForegroundColor Cyan
+    Write-Host '  and give it exactly this authorized redirect URI:'
+    Write-Host "    $($m.Value)/v1/google/back" -ForegroundColor Cyan
+    $id = (Read-Host '  Client ID (Enter to skip)').Trim()
+    if ($id -and $id -notmatch '\.apps\.googleusercontent\.com$') { Warn 'That is not a client ID (it ends in .apps.googleusercontent.com). Run deploy.bat -Google to try again.'; $id = '' }
+    if ($id) {
+        $secret = (Read-Host '  Client secret').Trim()
+        $id | npx wrangler secret put GOOGLE_ID --config wrangler.deploy.toml 2>&1 | Out-Null
+        $failed = $LASTEXITCODE
+        $secret | npx wrangler secret put GOOGLE_SECRET --config wrangler.deploy.toml 2>&1 | Out-Null
+        if (-not $secret -or $failed -or $LASTEXITCODE) { Warn 'Google sign-in could not be saved. Run deploy.bat -Google.' } else { Ok 'on' }
+    } else { Ok 'skipped' }
+} else { Ok 'kept from before (deploy.bat -Google changes it)' }
 
 Write-Host "`nDone." -ForegroundColor Cyan
 Write-Host "  Address:     $($m.Value)"

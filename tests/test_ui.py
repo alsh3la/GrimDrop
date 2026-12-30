@@ -428,6 +428,11 @@ with sync_playwright() as p:
     # account: signing in, the offer from another PC, and nothing destructive without asking
     page.click("#account"); assert page.inner_text("#acc-who") and page.locator("#acc-avatar > *").count()
     page.click("#acc-picture"); expect("profilePick", "choose a picture")
+    page.click("#acc-rename"); assert page.input_value("#acc-name-new") == page.evaluate("() => profile.name")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "account-name.png"))
+    page.keyboard.press("Escape"); assert page.is_visible("#acc") and not page.is_visible("#acc-name-edit"), "Escape only ends editing the name"
+    page.click("#acc-rename"); page.fill("#acc-name-new", "Rami S"); page.keyboard.press("Enter"); expect("profileName", "edit the name"); assert "Rami S" in sent[-1]
     page.keyboard.press("Escape"); assert not page.is_visible("#acc"); page.click("#account")
     acc = lambda more: page.evaluate("(m) => onMessage({ type: 'account', ...m })", more)
     offer = {"pc": "OLD-PC", "made": "30 December 2026 10:15", "first": True, "revision": "r1", "putOff": False,
@@ -451,6 +456,14 @@ with sync_playwright() as p:
     page.click("#acc-in"); page.click("#acc-forgot"); page.fill("#acc-pass", "newer password"); page.fill("#acc-pass2", "newer password"); page.fill("#acc-code", "x"); page.click("#acc-yes"); expect("accRecover", "a new password")
     page.evaluate("() => onMessage({ type: 'accountIn', problem: 'No internet.', recovery: 'FFFFF' })"); page.click("#acc-kept"); assert page.inner_text("#acc-head") == "Sign in" and "internet" in page.inner_text("#acc-wrong")
     page.keyboard.press("Escape"); assert not page.is_visible("#acc-dialog") and page.input_value("#acc-pass") == ""
+    page.click("#acc-new"); page.fill("#acc-code", ""); before = len(sent); page.click("#acc-google-go"); page.wait_for_timeout(80); assert len(sent) == before and "setup code" in page.inner_text("#acc-wrong")
+    page.fill("#acc-code", "c"); page.click("#acc-google-go"); expect("accGoogleCreate", "sign up with Google")
+    page.evaluate("() => onMessage({ type: 'accountIn', problem: null, recovery: 'GGGGG', google: true })"); assert "Google" in page.inner_text("#acc-saved-text"); page.click("#acc-kept")
+    page.click("#acc-in")
+    if shots:
+        page.wait_for_timeout(3500); page.screenshot(path=os.path.join(shots, "account-google.png"))
+    page.click("#acc-google-go"); expect("accGoogle", "sign in with Google"); assert page.is_disabled("#acc-google-go") and "browser" in page.inner_text("#acc-google-go")
+    page.click("#acc-no"); expect("accGoogleStop", "cancel it"); page.evaluate("() => onMessage({ type: 'accountIn', problem: '' })"); assert not page.is_visible("#acc-dialog")
     page.click("#acc-in"); assert not page.is_visible("#acc-code"); page.fill("#acc-pass", "long password"); page.keyboard.press("Enter"); expect("accSignIn", "sign in")
     page.evaluate("() => onMessage({ type: 'accountIn', problem: null })"); assert not page.is_visible("#acc-dialog")
     acc({"signedIn": True, "name": "rs", "address": "https://rs-account.example.workers.dev", "offer": offer})
@@ -500,6 +513,13 @@ with sync_playwright() as p:
     page.evaluate("() => $('acc-dialog').classList.add('hidden')")
     acc({"signedIn": True, "name": "rs", "address": "https://rs-account.example.workers.dev", "at": "30/12/2026 10:15"}); assert not page.is_visible("#acc-offer")
     page.click("#acc-sync"); expect("accSync", "sync now")
+    page.click("#acc-google-on"); assert not page.is_visible("#acc-address") and "key" in page.inner_text("#acc-about"); page.fill("#acc-pass", "long password")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "account-connect.png"))
+    page.click("#acc-yes"); expect("accGoogleConnect", "connect Google"); page.evaluate("() => onMessage({ type: 'accountIn', problem: null, connected: true })")
+    acc({"signedIn": True, "name": "rs", "google": "rs@gmail.com", "address": "https://rs-account.example.workers.dev", "at": "30/12/2026 10:15"})
+    assert "rs@gmail.com" in page.inner_text("#acc-google-sub") and "Cloudflare" in page.inner_text("#acc-lock")
+    page.click("#acc-google-off"); page.click("#ask-yes"); expect("accGoogleOff", "disconnect Google")
     if shots:
         page.screenshot(path=os.path.join(shots, "account.png"))
     page.click("#acc-delete"); page.click("#ask-yes"); expect("accDelete", "delete the online copy")

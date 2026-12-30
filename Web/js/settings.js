@@ -180,6 +180,7 @@ function renderAccount(s) {
   $("avatar").innerHTML = $("acc-avatar").innerHTML = profile.picture ? `<img alt="" src="${esc(profile.picture)}">` : `<span>${esc(initials)}</span>`;
   $("acc-who").textContent = profile.name || s.device;
   $("acc-pc").textContent = s.device;
+  $("acc-rename").title = profile.windows && profile.name !== profile.windows ? `Edit name (Windows: ${profile.windows})` : "Edit name";
   $("acc-windows").classList.toggle("hidden", !profile.custom);
 }
 

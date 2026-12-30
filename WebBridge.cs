@@ -236,6 +236,12 @@ public sealed partial class WebBridge : IDisposable
                     Restore(restore, MakeBackup(msg));
                     break;
                 case "profilePick": if (await _window.PickProfilePictureAsync()) await PushProfileAsync(); break;
+                case "profileName":
+                    var typed = string.Join(' ', Str(msg, "name").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                    if (typed.Length > 40) typed = typed[..40].TrimEnd();
+                    if (typed != "" || _session.ProfileName is not null) _session.ProfileName = typed;
+                    await PushProfileAsync();
+                    break;
                 case "profileReset": Profile.ClearCustomPicture(); await PushProfileAsync(); break;
                 case "awake":
                     switch (Str(msg, "mode"))
@@ -705,9 +711,10 @@ public sealed partial class WebBridge : IDisposable
     private async Task PushProfileAsync()
     {
         if (!_ready) return;
-        var name = await Profile.DisplayNameAsync();
+        var windows = await Profile.DisplayNameAsync();
+        var name = _session.ProfileName is { Length: > 0 } chosen ? chosen : windows;
         var picture = await Profile.PictureAsync();
-        Post(new { type = "profile", name, picture, custom = Profile.HasCustomPicture });
+        Post(new { type = "profile", name, windows, picture, custom = Profile.HasCustomPicture });
     }
 
     /// Shows or hides the page's "drop to send" overlay for drags the window sees.
