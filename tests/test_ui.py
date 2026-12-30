@@ -430,7 +430,8 @@ with sync_playwright() as p:
     page.click("#acc-picture"); expect("profilePick", "choose a picture")
     page.keyboard.press("Escape"); assert not page.is_visible("#acc"); page.click("#account")
     acc = lambda more: page.evaluate("(m) => onMessage({ type: 'account', ...m })", more)
-    offer = {"pc": "OLD-PC", "made": "30 December 2026 10:15", "why": "first", "revision": "r1", "putOff": False}
+    offer = {"pc": "OLD-PC", "made": "30 December 2026 10:15", "first": True, "revision": "r1", "putOff": False,
+             "changes": [{"part": "Look", "who": "theirs", "combined": False}, {"part": "Text shortcuts", "who": "theirs", "combined": False}]}
     acc({"signedIn": False}); assert not page.is_visible("#acc-sync")
     page.click("#acc-new"); page.fill("#acc-address", "https://a.example"); page.fill("#acc-name", "rs"); page.fill("#acc-pass", "long password"); page.fill("#acc-code", "c")
     before = len(sent); page.keyboard.press("Enter"); page.wait_for_timeout(80)
@@ -444,23 +445,57 @@ with sync_playwright() as p:
     assert not page.is_visible("#acc-dialog") and "AAAAA" in page.inner_text("#acc-recovery")
     if shots:
         page.screenshot(path=os.path.join(shots, "account-recovery.png"))
-    acc({"signedIn": True, "offer": {**offer, "revision": "r0"}}); assert not page.is_visible("#ask"), "the recovery code comes first"
+    acc({"signedIn": True, "offer": {**offer, "revision": "r0"}}); assert not page.is_visible("#acc-request"), "the recovery code comes first"
     page.keyboard.press("Escape"); assert page.is_visible("#acc-saved"), "the code isn't closed by accident"
-    page.click("#acc-kept"); assert page.is_visible("#ask") and page.inner_text("#acc-recovery") == ""; page.click("#ask-no"); acc({"signedIn": False})
+    page.click("#acc-kept"); assert page.is_visible("#acc-request") and page.inner_text("#acc-recovery") == ""; page.click("#acc-decline"); acc({"signedIn": False})
     page.click("#acc-in"); page.click("#acc-forgot"); page.fill("#acc-pass", "newer password"); page.fill("#acc-pass2", "newer password"); page.fill("#acc-code", "x"); page.click("#acc-yes"); expect("accRecover", "a new password")
     page.evaluate("() => onMessage({ type: 'accountIn', problem: 'No internet.', recovery: 'FFFFF' })"); page.click("#acc-kept"); assert page.inner_text("#acc-head") == "Sign in" and "internet" in page.inner_text("#acc-wrong")
     page.keyboard.press("Escape"); assert not page.is_visible("#acc-dialog") and page.input_value("#acc-pass") == ""
     page.click("#acc-in"); assert not page.is_visible("#acc-code"); page.fill("#acc-pass", "long password"); page.keyboard.press("Enter"); expect("accSignIn", "sign in")
     page.evaluate("() => onMessage({ type: 'accountIn', problem: null })"); assert not page.is_visible("#acc-dialog")
     acc({"signedIn": True, "name": "rs", "address": "https://rs-account.example.workers.dev", "offer": offer})
-    assert "OLD-PC" in page.inner_text("#ask-text"), "after signing in, the setup online is offered right away"
-    page.click("#ask-no"); expect("accNotNow", "not now")
+    assert "OLD-PC" in page.inner_text("#acc-rq-flow") and "Text shortcuts" in page.inner_text("#acc-changes") and page.is_enabled("#acc-accept"), "after signing in, the setup online is offered right away"
+    page.click("#acc-decline"); expect("accNotNow", "decline"); assert not page.is_visible("#acc-request")
+    acc({"signedIn": True, "name": "rs", "offer": {**offer, "putOff": True}}); assert not page.is_visible("#acc-request") and "declined" in page.inner_text("#acc-offer-sub"), "declined: not asked again"
     if shots:
         page.screenshot(path=os.path.join(shots, "account-offer.png"))
-    page.click("#acc-load"); page.click("#ask-yes"); expect("accLoad", "load the setup")
-    acc({"signedIn": True, "offer": {**offer, "why": "newer", "revision": "r2"}}); assert not page.is_visible("#ask"), "a later change must not interrupt"
-    before = len(sent); page.click("#acc-keep"); page.click("#ask-no"); page.wait_for_timeout(80); assert len(sent) == before
-    page.click("#acc-keep"); page.click("#ask-yes"); expect("accKeep", "keep this PC's")
+    page.click("#acc-load")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "account-first.png"))
+    page.keyboard.press("Escape")
+    mixed = {**offer, "first": False, "revision": "r2", "changes": [{"part": "App categories", "who": "both", "combined": False}, {"part": "Countdowns", "who": "both", "combined": True},
+             {"part": "Look", "who": "mine", "combined": False}, {"part": "Sidebar", "who": "theirs", "combined": False}, {"part": "Text shortcuts", "who": "theirs", "combined": False}]}
+    state = {"signedIn": True, "name": "rs", "here": "NEW-PC", "offer": mixed}
+    acc(state); assert page.is_disabled("#acc-accept") and "1 part " in page.inner_text("#acc-sum"), "a part both changed has to be chosen"
+    chosen = lambda: page.evaluate("() => [...document.querySelectorAll('#acc-changes [data-part]')].map((r) => r.querySelector('.active')?.dataset.from ?? '-')")
+    assert chosen() == ["-", "-", "here", "there", "there"], chosen()
+    if shots:
+        page.wait_for_timeout(300); page.screenshot(path=os.path.join(shots, "account-request.png"))
+    page.click('[data-part="App categories"] [data-from="here"]'); page.click('[data-part="Text shortcuts"] [data-from="here"]')
+    assert page.is_enabled("#acc-accept") and page.inner_text("#acc-accept") == "Accept and restart"
+    acc({**state, "busy": True, "step": "look"}); acc(state); assert chosen() == ["here", "-", "here", "there", "here"], "a sync in between keeps the choices"
+    page.evaluate("() => { const plain = send; send = (cmd, more) => { if (cmd === 'accAccept') window.accepted = more; plain(cmd, more); }; }")
+    page.click("#acc-accept"); expect("accAccept", "accept")
+    assert page.evaluate("() => accepted") == {"revision": "r2", "take": ["Sidebar"]}, page.evaluate("() => accepted")
+    assert page.is_disabled("#acc-accept") and page.is_disabled("#acc-decline")
+    acc({**state, "busy": True, "step": "send"}); assert page.locator("#acc-steps .done").count() == 3 and "online" in page.inner_text("#acc-steps .now")
+    if shots:
+        page.wait_for_timeout(300); page.screenshot(path=os.path.join(shots, "account-merging.png"))
+    page.keyboard.press("Escape"); assert page.is_visible("#acc-request"), "not closed halfway"
+    acc({**state, "problem": "No internet."}); assert page.is_enabled("#acc-accept") and "internet" in page.inner_text("#acc-rq-wrong") and chosen()[0] == "here", "a failure can be tried again"
+    page.click("#acc-accept"); acc({"signedIn": True, "busy": True, "step": "load"}); assert "Restart" in page.inner_text("#acc-steps .now")
+    acc({"signedIn": True, "at": "now"}); page.evaluate("() => requestHide()")
+    acc({**state, "offer": {**mixed, "revision": "r2c"}}); page.click('[data-all="here"]')
+    page.click("#acc-accept") if page.inner_text("#acc-accept") == "Accept" else None
+    acc({**state, "offer": {**mixed, "revision": "r2d"}}); assert page.is_disabled("#acc-accept") and page.is_enabled("#acc-decline"), "a newer change is a new question"
+    page.click('[data-all="there"]'); assert chosen() == ["there", "-", "there", "there", "there"]
+    own = {**mixed, "revision": "r2e", "changes": mixed["changes"][2:]}
+    acc({**state, "offer": own}); page.click('[data-all="here"]'); assert page.inner_text("#acc-accept") == "Accept"; page.click("#acc-accept")
+    acc({"signedIn": True, "at": "now"}); assert not page.is_visible("#acc-request"), "nothing to load, so it just closes"
+    acc({**state, "offer": {**mixed, "revision": "r2f"}})
+    page.keyboard.press("Escape"); expect("accNotNow", "Escape declines"); assert not page.is_visible("#acc-request") and page.is_visible("#acc")
+    page.evaluate("() => $('acc-dialog').classList.remove('hidden')"); acc({"signedIn": True, "offer": {**offer, "first": False, "revision": "r2b"}}); assert not page.is_visible("#acc-request"), "not over something that's open"
+    page.evaluate("() => $('acc-dialog').classList.add('hidden')")
     acc({"signedIn": True, "name": "rs", "address": "https://rs-account.example.workers.dev", "at": "30/12/2026 10:15"}); assert not page.is_visible("#acc-offer")
     page.click("#acc-sync"); expect("accSync", "sync now")
     if shots:
@@ -473,7 +508,8 @@ with sync_playwright() as p:
     page.click("#welcome-account"); page.fill("#acc-pass", "long password"); page.click("#acc-yes"); expect("accSignIn", "sign in from the setup guide")
     page.evaluate("() => onMessage({ type: 'accountIn', problem: null })")
     acc({"signedIn": True, "offer": {**offer, "revision": "r3"}})
-    page.click("#ask-yes"); expect("accLoad", "load from the setup guide"); assert not page.is_visible("#welcome")
+    page.click("#acc-accept"); expect("accAccept", "load from the setup guide"); assert not page.is_visible("#welcome")
+    acc({"signedIn": True, "at": "now"}); page.evaluate("() => requestHide()")
 
     # backup: what the page remembers goes along, restoring asks first, and the restored page part survives the reload
     page.keyboard.press("Control+1"); page.click('[data-page="settings"]'); page.click('#settings-tabs [data-tab="general"]')
@@ -703,7 +739,7 @@ with sync_playwright() as p:
     page.evaluate("() => onMessage({ ...nb, items: [], busy: 'Blocking…', firewallOff: true })")
     assert page.is_disabled("#nb-program") and page.is_visible("#nb-off") and "Nothing" in page.inner_text("#nb-list")
     page.set_viewport_size({"width": 600, "height": 500}); page.click("#account")
-    box = page.locator(".acc-view").bounding_box()
+    box = page.locator("#acc .acc-view").bounding_box()
     assert box["y"] >= 0 and box["y"] + box["height"] <= 500 and box["x"] >= 0 and box["x"] + box["width"] <= 600, "the account view is off the window"
     page.keyboard.press("Escape"); assert not page.is_visible("#acc"); page.set_viewport_size({"width": 1240, "height": 800})
     page.goto(URL + "#pair"); page.reload(); page.wait_for_timeout(200)

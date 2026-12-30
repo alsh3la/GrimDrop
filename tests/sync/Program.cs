@@ -29,14 +29,19 @@ Pc New(string name, string home)
 void Theme(Pc pc, string theme) => File.WriteAllText(Path.Combine(pc.Data, "settings.json"),
     new JsonObject { ["Theme"] = theme, ["ReceiveDirectory"] = pc.Home + @"\Drops" }.ToJsonString());
 JsonObject Settings(Pc pc) => (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(pc.Data, "settings.json")))!;
-async Task Load(Pc pc)
+/// Accepts what is offered, with these parts from the other PC (null: what changed there), and "restarts" when there's something to load.
+async Task<bool> Accept(Pc pc, string[]? take = null, string? revision = null)
 {
-    var (setup, online) = (await pc.Sync.TakeAsync())!.Value;
-    SetupBackup.Stage(setup, pc.Data);
-    pc.Sync.Loaded(online);
+    var restart = await pc.Sync.AcceptAsync(revision ?? pc.Sync.Offer!.Online.Revision, take ?? [.. pc.Sync.Offer!.Changes.Where(c => c.Who != "mine").Select(c => c.Part)], setup => SetupBackup.Stage(setup, pc.Data));
+    if (!restart) return false;
     SetupBackup.ApplyPending(pc.Data, pc.Home);
     SetupBackup.TakePage(pc.Data);
+    await pc.Sync.CheckAsync();              // Grim does this right after it started
+    return true;
 }
+string Asked(Pc pc) => pc.Sync.Offer is { } o ? string.Join(", ", o.Changes.Select(c => $"{c.Part}: {c.Who}{(c.Combined ? "+" : "")}")) : "nothing";
+void Shortcut(Pc pc, string text) => File.WriteAllText(Path.Combine(pc.Data, "shortcuts.json"), new JsonObject { ["Items"] = new JsonArray(new JsonObject { ["Keys"] = ";a", ["Text"] = text }) }.ToJsonString());
+string? ShortcutOf(Pc pc) => (string?)JsonNode.Parse(File.ReadAllText(Path.Combine(pc.Data, "shortcuts.json")))!["Items"]![0]!["Text"];
 async Task<string> Refused(Func<Task> work) { try { await work(); return ""; } catch (AccountException ex) { return ex.Message; } }
 async Task<string?> Ask(string path, object body) => (await (await http.PostAsJsonAsync($"{address}/v1/{path}", body)).Content.ReadFromJsonAsync<JsonObject>())!.ToJsonString();
 
@@ -75,50 +80,93 @@ Check("a wrong password", (await Refused(() => pc2.Account.SignInAsync(address, 
 Check("a wrong name says the same", (await Refused(() => pc2.Account.SignInAsync(address, "eve", Password, "NEW-PC", default))).Contains("user ID or password"));
 await pc2.Account.SignInAsync(address, "Rs", Password, "NEW-PC", default);
 await pc2.Sync.CheckAsync();
-Check("asks first", pc2.Sync.Offer is { Why: "first", Online.Pc: "OLD-PC" } && wire.Puts == 2 && (string?)Settings(pc2)["Theme"] == "black", pc2.Sync.Offer);
+Check("asks first", pc2.Sync.Offer is { First: true, Online.Pc: "OLD-PC" } && Asked(pc2) == "Look: theirs" && wire.Puts == 2 && (string?)Settings(pc2)["Theme"] == "black", Asked(pc2));
 pc2.Sync.NotNow();
 await pc2.Sync.CheckAsync();
-Check("not now is remembered, and nothing is overwritten", pc2.Sync.PutOff && wire.Puts == 2);
-await Load(pc2);
-Check("loaded, in this PC's user folder", (string?)Settings(pc2)["Theme"] == "dark" && (string?)Settings(pc2)["ReceiveDirectory"] == @"D:\Users\Rami\Drops", Settings(pc2));
+Check("a declined change is remembered, and nothing is overwritten", pc2.Sync.PutOff && wire.Puts == 2);
+Check("loaded, in this PC's user folder", await Accept(pc2) && (string?)Settings(pc2)["Theme"] == "dark" && (string?)Settings(pc2)["ReceiveDirectory"] == @"D:\Users\Rami\Drops", Settings(pc2));
 await pc2.Sync.CheckAsync();
 Check("the same now", pc2.Sync.Offer is null && wire.Puts == 2);
 await old.Sync.CheckAsync();
 Check("the old PC has nothing to do", old.Sync.Offer is null && wire.Puts == 2);
 
-// Changes on one, then on both
+// A different part on each PC: both stay
 Theme(pc2, "blue");
 await pc2.Sync.CheckAsync();
+Shortcut(old, "from the old PC");
 await old.Sync.CheckAsync();
-Check("the other PC is offered the change", old.Sync.Offer?.Why == "newer" && wire.Puts == 3, old.Sync.Offer);
-Theme(old, "mine");
-await old.Sync.CheckAsync();
-Check("both changed: it asks", old.Sync.Offer?.Why == "both" && wire.Puts == 3, old.Sync.Offer);
-Theme(pc2, "newest");
-await pc2.Sync.CheckAsync();                                                       // while the question is open on the other PC
-var puts = wire.Puts;
-var asked = old.Sync.Offer?.Online.Revision;
-await old.Sync.KeepMineAsync();
-Check("something newer online: it asks again and replaces nothing", wire.Puts == puts && old.Sync.Offer is { Why: "both" } o2 && o2.Online.Revision != asked && old.Sync.Problem is null, old.Sync.Offer);
-await old.Sync.KeepMineAsync();
+Check("it says what changed where", Asked(old) == "Look: theirs, Text shortcuts: mine" && !old.Sync.PutOff && (string?)Settings(old)["Theme"] == "dark" && wire.Puts == 3, Asked(old));
+var steps = new List<string>();
+void Note() { if (old.Sync.Busy && steps.LastOrDefault() != old.Sync.Step) steps.Add(old.Sync.Step); }
+old.Sync.Changed += Note;
+Check("both changes on this PC", await Accept(old, ["Look"]) && (string?)Settings(old)["Theme"] == "blue" && ShortcutOf(old) == "from the old PC", old.Sync.Problem);
+old.Sync.Changed -= Note;
+Check("each step is told", string.Join(" ", steps).StartsWith("look get combine send load"), string.Join(" ", steps));
+Check("the folder of this PC stays", (string?)Settings(old)["ReceiveDirectory"] == old.Home + @"\Drops", Settings(old));
 await pc2.Sync.CheckAsync();
-Check("this PC's setup won", old.Sync.Offer is null && pc2.Sync.Offer?.Online.Pc == "OLD-PC", pc2.Sync.Offer);
+Check("the other PC is only asked about the rest", Asked(pc2) == "Text shortcuts: theirs", Asked(pc2));
+Check("and has both as well", await Accept(pc2) && (string?)Settings(pc2)["Theme"] == "blue" && ShortcutOf(pc2) == "from the old PC");
+await pc2.Sync.CheckAsync();
+await old.Sync.CheckAsync();
+Check("then it's quiet", Asked(old) == "nothing" && Asked(pc2) == "nothing" && wire.Puts == 4, wire.Puts);
+
+// The same change on both isn't a question
+Theme(pc2, "same"); Theme(old, "same"); Shortcut(old, "newer");
+await pc2.Sync.CheckAsync();
+await old.Sync.CheckAsync();
+Check("the same change on both: nothing to ask", Asked(old) == "nothing" && wire.Puts == 6 && old.Sync.Problem is null, Asked(old));
+await pc2.Sync.CheckAsync();
+await Accept(pc2);
+
+// The same part on both: a choice, and only what was shown is accepted
+Theme(pc2, "theirs"); Theme(old, "mine");
+await pc2.Sync.CheckAsync();
+await old.Sync.CheckAsync();
+Check("both changed the same part", Asked(old) == "Look: both", Asked(old));
+Shortcut(pc2, "while it was open");
+await pc2.Sync.CheckAsync();
+var (puts, shown) = (wire.Puts, old.Sync.Offer!.Online.Revision);
+Check("something newer came in: it asks again and changes nothing", !await Accept(old, []) && wire.Puts == puts && old.Sync.Offer!.Online.Revision != shown && Asked(old) == "Look: both, Text shortcuts: theirs" && old.Sync.Problem is null, Asked(old));
+Check("an answer to the earlier question doesn't count", !await Accept(old, [], shown) && wire.Puts == puts && old.Sync.Offer is not null);
+Check("keeping only this PC's needs no restart", !await Accept(old, []) && old.Sync.Offer is null && wire.Puts == puts + 1 && (string?)Settings(old)["Theme"] == "mine" && ShortcutOf(old) == "newer", old.Sync.Problem);
+await pc2.Sync.CheckAsync();
+Check("the other PC may take one and refuse one", Asked(pc2) == "Look: theirs, Text shortcuts: theirs" && await Accept(pc2, ["Look"]) && (string?)Settings(pc2)["Theme"] == "mine" && ShortcutOf(pc2) == "while it was open", Asked(pc2));
+await old.Sync.CheckAsync();
+Check("what it refused goes back as its own", Asked(old) == "Text shortcuts: theirs" && await Accept(old) && ShortcutOf(old) == "while it was open", Asked(old));
+
+// Countdowns are put together one by one, deletions too
+JsonObject Day(string id, string title) => new() { ["id"] = id, ["title"] = title, ["emoji"] = "x", ["accentHex"] = "theme", ["targetDate"] = 9e8, ["createdAt"] = 1.0, ["modifiedAt"] = 1.0 };
+string[] ids = [.. Enumerable.Range(0, 3).Select(_ => Guid.NewGuid().ToString().ToUpperInvariant())];
+void Days(Pc pc, string[] deleted, params JsonObject[] days) => File.WriteAllText(Path.Combine(pc.Data, "countdowns.json"), new JsonObject { ["v"] = 1, ["alerts"] = true, ["events"] = new JsonArray(days),
+    ["deleted"] = new JsonObject(deleted.Select(id => KeyValuePair.Create(id, (JsonNode?)800_000_000.0))) }.ToJsonString());
+string DaysOf(Pc pc) => string.Join(" ", ((JsonArray)JsonNode.Parse(File.ReadAllText(Path.Combine(pc.Data, "countdowns.json")))!["events"]!).Select(e => (string?)e!["title"]).Order());
+Days(old, [], Day(ids[0], "eid"));
+await old.Sync.CheckAsync(); await pc2.Sync.CheckAsync();
+Check("a new list of countdowns", await Accept(pc2) && DaysOf(pc2) == "eid", old.Sync.Problem ?? pc2.Sync.Problem);
+Days(pc2, [ids[0]], Day(ids[1], "trip"));
+Days(old, [], Day(ids[0], "eid"), Day(ids[2], "exam"));
+await pc2.Sync.CheckAsync(); await old.Sync.CheckAsync();
+Check("changed on both: no choice needed", Asked(old) == "Countdowns: both+", Asked(old));
+Check("both new ones stay, the deleted one is gone", await Accept(old, []) && DaysOf(old) == "exam trip", DaysOf(old));
+await pc2.Sync.CheckAsync(); await Accept(pc2); await pc2.Sync.CheckAsync(); await old.Sync.CheckAsync();
+Check("the same on the other PC", DaysOf(pc2) == "exam trip" && Asked(pc2) == "nothing" && Asked(old) == "nothing", DaysOf(pc2));
 var late = "";
-try { await pc2.Account.WriteAsync("{}", "x", "NEW-PC", "an-older-revision", default); } catch (ChangedOnlineException) { late = "refused"; }
+try { await pc2.Account.WriteAsync("{}", "x", [], "NEW-PC", "an-older-revision", default); } catch (ChangedOnlineException) { late = "refused"; }
 Check("two PCs saving at once can't undo each other", late == "refused");
 var now = (await old.Account.LatestAsync(default))!.Revision;
 var race = await Task.WhenAll(Enumerable.Range(0, 6).Select(async i =>
 {
     var pc = i % 2 == 0 ? old : pc2;
-    try { return (await pc.Account.WriteAsync($"race {i}", $"print {i}", "PC", now, default)).Revision; } catch (ChangedOnlineException) { return null; }
+    try { return (await pc.Account.WriteAsync($"race {i}", $"print {i}", [], "PC", now, default)).Revision; } catch (ChangedOnlineException) { return null; }
 }));
 var winner = Array.FindIndex(race, r => r is not null);
 Check("six at the same moment: one wins, and its setup is the one online", race.Count(r => r is not null) == 1
     && (await old.Account.LatestAsync(default))!.Fingerprint == $"print {winner}" && await pc2.Account.ReadAsync(default) == $"race {winner}", string.Join(",", race));
+// What the race left there isn't a setup, so start over
+await old.Sync.DeleteOnlineAsync();
 await old.Sync.CheckAsync();
-await old.Sync.KeepMineAsync();
-await Load(pc2);
-Check("and reached the other", (string?)Settings(pc2)["Theme"] == "mine");
+await pc2.Sync.CheckAsync();
+Check("syncing goes on", old.Sync.Problem is null && pc2.Sync.Problem is null && Asked(pc2) == "nothing", Asked(pc2));
 
 // A big setup, with a picture
 Directory.CreateDirectory(Path.Combine(old.Data, "Avatar"));
@@ -127,8 +175,13 @@ new Random(1).NextBytes(picture);
 File.WriteAllBytes(Path.Combine(old.Data, "Avatar", "avatar.png"), picture);
 await old.Sync.CheckAsync();
 await pc2.Sync.CheckAsync();
-await Load(pc2);
+await Accept(pc2);
 Check("9 MB there and back", File.ReadAllBytes(Path.Combine(pc2.Data, "Avatar", "avatar.png")).SequenceEqual(picture), old.Sync.Problem ?? pc2.Sync.Problem);
+
+Directory.Delete(Path.Combine(old.Data, "Avatar"), recursive: true);
+await old.Sync.CheckAsync();
+await pc2.Sync.CheckAsync();
+Check("a picture taken away is taken away there too", Asked(pc2) == "Account picture: theirs" && await Accept(pc2) && !Directory.Exists(Path.Combine(pc2.Data, "Avatar")), Asked(pc2));
 
 // Things that go wrong
 wire.Down = true;
@@ -138,8 +191,23 @@ Check("offline is said, not thrown", old.Sync.Problem?.Contains("reached") == tr
 wire.Down = false;
 await old.Sync.CheckAsync();
 Check("sent when back online", old.Sync.Problem is null, old.Sync.Problem);
+Shortcut(pc2, "just before");
+await pc2.Sync.CheckAsync();
+await Accept(pc2);
+await old.Sync.CheckAsync();
+if (await old.Sync.AcceptAsync(old.Sync.Offer!.Online.Revision, ["Text shortcuts"], setup => SetupBackup.Stage(setup, old.Data))) SetupBackup.ApplyPending(old.Data, old.Home);
+wire.Down = true;
+await old.Sync.CheckAsync();                    // Grim restarted, without internet
+Shortcut(old, "offline");
+wire.Down = false;
+await old.Sync.CheckAsync();
+await pc2.Sync.CheckAsync();
+Check("a change made offline right after loading still goes online", Asked(pc2) == "Text shortcuts: theirs" && await Accept(pc2) && ShortcutOf(pc2) == "offline", Asked(pc2));
+Theme(old, "later still"); await old.Sync.CheckAsync();
+await pc2.Sync.CheckAsync();
 wire.Damage = true;
-Check("a damaged setup is refused", await pc2.Sync.TakeAsync() is null && pc2.Sync.Problem?.Contains("damaged") == true && (string?)Settings(pc2)["Theme"] == "mine", pc2.Sync.Problem);
+var untouched = Settings(pc2).ToJsonString();
+Check("a damaged setup is refused", !await Accept(pc2) && pc2.Sync.Problem?.Contains("damaged") == true && Settings(pc2).ToJsonString() == untouched, pc2.Sync.Problem);
 wire.Damage = false;
 
 // Another app, with the same login, must not see Grim's data
@@ -159,7 +227,8 @@ Check("the old password is gone", (await Refused(() => old.Account.SignInAsync(a
 Check("the code worked once", second != recovery && (await Refused(() => old.Account.RecoverAsync(address, "rs", recovery, Newer, _ => { }, default))).Contains("wrong"));
 await old.Account.SignInAsync(address, "rs", Newer, "OLD-PC", default);
 await pc2.Account.SignInAsync(address, "rs", Newer, "NEW-PC", default);
-Check("the setup online still opens", (await pc2.Sync.TakeAsync())?.Setup is { } kept && (string?)kept["files"]!["settings.json"]!["Theme"] == "later", pc2.Sync.Problem);
+await pc2.Sync.CheckAsync();
+Check("the setup online still opens", await Accept(pc2) && (string?)Settings(pc2)["Theme"] == "later still", pc2.Sync.Problem);
 await old.Sync.CheckAsync();
 Check("and syncing goes on", old.Sync.Problem is null && old.Sync.Offer is null, old.Sync.Problem);
 

@@ -27,6 +27,7 @@ public sealed partial class WebBridge
             _sync = new SetupSync(_account, AppPaths.File("sync.json"), MakeForSyncAsync);
             if (SetupBackup.Error is not null) _sync.Forget();        // it was noted as loaded, but couldn't be put in place
             _sync.Changed += PushAccount;
+            _sync.Changed += TellOffer;
             _syncTimer = _window.DispatcherQueue.CreateTimer();
             _syncTimer.Interval = TimeSpan.FromSeconds(5);
             _syncTimer.Tick += (timer, _) => { timer.Interval = SyncEvery; if (_account.SignedIn && !_sync.Busy) _ = _sync.CheckAsync(); };
@@ -38,7 +39,17 @@ public sealed partial class WebBridge
     private void StopAccount()
     {
         _syncTimer?.Stop();
-        if (_sync is not null) _sync.Changed -= PushAccount;
+        if (_sync is not null) { _sync.Changed -= PushAccount; _sync.Changed -= TellOffer; }
+    }
+
+    private string? _told;
+
+    /// With the window hidden, Windows says that another PC's change waits here. Once for each change.
+    private void TellOffer()
+    {
+        if (_sync is not { Busy: false, PutOff: false, Offer: { } offer } || _told == offer.Online.Revision) return;
+        _told = offer.Online.Revision;
+        _window.Notify("Your setup changed on another PC", $"Click to accept or decline the changes{(offer.Online.Pc == "" ? "" : $" from {offer.Online.Pc}")}.", _window.ShowWindow);
     }
 
     private async Task<JsonObject> MakeForSyncAsync()
@@ -61,9 +72,11 @@ public sealed partial class WebBridge
             signedIn = _account?.SignedIn == true,
             signingIn = _signingIn,
             busy = _sync?.Busy == true,
+            step = _sync?.Step,
+            here = _session.DeviceName,
             problem = _sync?.Problem,
             at = _sync?.At?.LocalDateTime.ToString("g"),
-            offer = _sync?.Offer is { } o ? new { pc = o.Online.Pc, made = o.Online.Made.LocalDateTime.ToString("f"), why = o.Why, revision = o.Online.Revision, putOff = _sync.PutOff } : null,
+            offer = _sync?.Offer is { } o ? new { pc = o.Online.Pc, made = o.Online.Made.LocalDateTime.ToString("f"), first = o.First, changes = o.Changes.Select(c => new { part = c.Part, who = c.Who, combined = c.Combined }), revision = o.Online.Revision, putOff = _sync.PutOff } : null,
         });
     }
 
@@ -101,18 +114,18 @@ public sealed partial class WebBridge
                 break;
             case "accSignOut": sync.Forget(); await account.SignOutAsync(); PushAccount(); break;
             case "accSync": if (account.SignedIn && !sync.Busy) await sync.CheckAsync(); break;
-            case "accKeep": await sync.KeepMineAsync(); break;
             case "accNotNow": sync.NotNow(); break;
             case "accDelete":
                 await sync.DeleteOnlineAsync();
                 if (sync.Problem is null) { sync.Forget(); await account.SignOutAsync(); }        // signed in, it would save again
                 PushAccount();
                 break;
-            case "accLoad":
-                if (WhyNotRestore() is { } why) { Post(new { type = "mbReply", text = why }); break; }
-                if (await sync.TakeAsync() is not { } taken) break;
+            case "accAccept":
+                if (WhyNotRestore() is { } why) { Post(new { type = "mbReply", text = why }); PushAccount(); break; }
                 var before = await MakeForSyncAsync();
-                Restore(taken.Setup, before, () => sync.Loaded(taken.Online));
+                JsonObject? fresh = null;
+                string[] take = [.. (msg?["take"] as JsonArray ?? []).Select(p => p!.GetValue<string>())];
+                if (await sync.AcceptAsync(Str(msg, "revision"), take, setup => Keep(fresh = setup, before))) RestartWith(fresh!);
                 break;
         }
     }
@@ -121,11 +134,20 @@ public sealed partial class WebBridge
         _session.Transfers.Any(t => t.IsActive) ? "⚠ Files are being sent. Restore when they're done, because Grim restarts." : null;
 
     /// Puts a setup in place by restarting Grim. `before` is kept as a file.
-    private void Restore(JsonObject setup, JsonObject before, Action? staged = null)
+    private void Restore(JsonObject setup, JsonObject before)
+    {
+        Keep(setup, before);
+        RestartWith(setup);
+    }
+
+    private static void Keep(JsonObject setup, JsonObject before)
     {
         SetupBackup.Write(AppPaths.File("before-restore" + SetupBackup.Extension), before.ToJsonString());
         SetupBackup.Stage(setup, AppPaths.Data);
-        staged?.Invoke();
+    }
+
+    private void RestartWith(JsonObject setup)
+    {
         if (SetupBackup.Flag(setup, "startWithWindows") is { } withWindows && withWindows != _window.StartWithWindows) _window.StartWithWindows = withWindows;
         _window.RestartInto(Environment.ProcessPath!);
     }

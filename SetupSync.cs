@@ -3,8 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace Drop;
 
-/// The setup kept online: which one it is, whose, and what's in it (SetupBackup.Fingerprint).
-public sealed record OnlineSetup(string Revision, string Fingerprint, string Pc, DateTimeOffset Made);
+/// The setup kept online: which one it is, whose, and what's in it (SetupBackup.Fingerprint, and SetupBackup.Parts).
+public sealed record OnlineSetup(string Revision, string Fingerprint, string Pc, DateTimeOffset Made, Dictionary<string, string> Parts);
 
 /// Another PC saved in the same moment.
 public sealed class ChangedOnlineException() : Exception("Another PC just saved its setup. Sync again.");
@@ -15,13 +15,13 @@ public interface ISetupStore
     Task<OnlineSetup?> LatestAsync(CancellationToken ct);
     Task<string> ReadAsync(CancellationToken ct);
     /// Replaces the revision `over` (null: nothing is there yet). Throws ChangedOnlineException when it's another one by now.
-    Task<OnlineSetup> WriteAsync(string setup, string fingerprint, string pc, string? over, CancellationToken ct);
+    Task<OnlineSetup> WriteAsync(string setup, string fingerprint, Dictionary<string, string> parts, string pc, string? over, CancellationToken ct);
     Task DeleteAsync(CancellationToken ct);
 }
 
 /// The account view: keeps Grim's setup (what SetupBackup.cs saves) the same on every PC that's signed in.
-/// Changes here go online by themselves. Changes from another PC are only offered, because loading them restarts Grim.
-/// When both changed, someone has to choose: nothing is ever replaced without asking.
+/// Changes here go online by themselves. Changes from another PC wait until they're accepted here, and are combined part by part
+/// (SetupBackup.Parts): what only one PC changed is kept from that one, and for a part both changed someone has to choose.
 public sealed class SetupSync
 {
     /// What this PC and the online setup last had in common.
@@ -29,14 +29,20 @@ public sealed class SetupSync
     {
         public string? Revision { get; set; }
         public string? Fingerprint { get; set; }
+        /// The parts of both, to say later which ones changed on which PC.
+        public Dictionary<string, string> OnlineParts { get; set; } = [];
+        public Dictionary<string, string> MyParts { get; set; } = [];
         /// A setup was just loaded: what it became here (paths, settings only this PC has) counts as the same.
         public bool Loaded { get; set; }
         public string? NotNow { get; set; }
         public DateTimeOffset? At { get; set; }
     }
 
-    /// first: this PC never synced. newer: another PC changed the setup. both: this PC did too.
-    public sealed record Choice(OnlineSetup Online, string Why);
+    /// A part that differs, and who changed it: "theirs", "mine" or "both". Combined: both are kept, so there's nothing to choose.
+    public sealed record Change(string Part, string Who, bool Combined);
+
+    /// First: this PC never synced, so the parts are the ones that differ.
+    public sealed record Choice(OnlineSetup Online, bool First, IReadOnlyList<Change> Changes);
 
     private readonly ISetupStore _store;
     private readonly string _file;
@@ -53,65 +59,89 @@ public sealed class SetupSync
 
     public event Action? Changed;
     public bool Busy { get; private set; }
+    /// What is happening while Busy: "look", "get", "combine", "send" or "load".
+    public string Step { get; private set; } = "";
     public string? Problem { get; private set; }
     public DateTimeOffset? At => _saved.At;
     public Choice? Offer { get; private set; }
-    /// The offer was put off; it stays in Settings but shouldn't be asked again.
+    /// The offer was declined: it stays in the account view, but isn't asked again. Another change is a new question.
     public bool PutOff => Offer is not null && _saved.NotNow == Offer.Online.Revision;
 
     /// Sends this PC's changes, or finds out that another PC has some.
     public Task CheckAsync(CancellationToken ct = default) => RunAsync(async () =>
     {
-        var online = await _store.LatestAsync(ct);
         var mine = await _make();
         var print = SetupBackup.Fingerprint(mine);
-        if (online is null) { await SendAsync(mine, print, null, ct); return; }
-        if (online.Revision == _saved.Revision && _saved.Loaded) { Same(online, print); return; }
-        if (online.Fingerprint == print) { Same(online, print); return; }
-        var changedHere = _saved.Fingerprint != print;
+        if (_saved.Loaded)          // before asking online, so that a change made while offline isn't taken for a part of what was loaded
+        {
+            (_saved.Loaded, _saved.Fingerprint, _saved.MyParts) = (false, print, SetupBackup.Parts(mine));
+            Save();
+        }
+        var online = await _store.LatestAsync(ct);
+        if (online is null) { await SendAsync(mine, null, ct); return; }
+        if (online.Fingerprint == print) { Same(online, mine); return; }
         if (online.Revision == _saved.Revision)
         {
-            if (changedHere) await SendAsync(mine, print, online.Revision, ct); else Same(online, print);
+            if (_saved.Fingerprint != print) await SendAsync(mine, online.Revision, ct); else Same(online, mine);
             return;
         }
-        Offer = new(online, _saved.Revision is null ? "first" : changedHere ? "both" : "newer");
+        var offer = OfferOf(online, mine);
+        // Another PC saved, but what it changed is the same here: nothing to ask.
+        if (!offer.First && offer.Changes.All(c => c.Who == "mine")) { await SendAsync(mine, online.Revision, ct); return; }
+        Offer = offer;
     }, ct);
 
-    /// This PC's setup replaces the one online that was offered. If another PC saved since, that one is offered instead: nobody has seen it yet.
-    public Task KeepMineAsync(CancellationToken ct = default) => RunAsync(async () =>
+    private Choice OfferOf(OnlineSetup online, JsonObject mine)
     {
-        if (Offer is not { } seen) return;
-        var online = await _store.LatestAsync(ct);
-        if (online is not null && online.Revision != seen.Online.Revision) { Offer = new(online, "both"); return; }
-        var mine = await _make();
-        await SendAsync(mine, SetupBackup.Fingerprint(mine), online?.Revision, ct);
-    }, ct);
-
-    /// The online setup, checked, for SetupBackup.Stage(). Call Loaded() once it's staged. null when it failed (Problem says why).
-    public async Task<(JsonObject Setup, OnlineSetup Online)?> TakeAsync(CancellationToken ct = default)
-    {
-        (JsonObject, OnlineSetup)? taken = null;
-        await RunAsync(async () =>
+        var (here, there) = (SetupBackup.Parts(mine), online.Parts);
+        var first = _saved.Revision is null;
+        var changes = new List<Change>();
+        foreach (var part in here.Keys.Union(there.Keys).Order(StringComparer.Ordinal))
         {
-            // Another PC may save in between: only a text that belongs to the revision may be remembered as loaded.
-            for (var tries = 0; tries < 3; tries++)
-            {
-                var online = await _store.LatestAsync(ct) ?? throw new InvalidDataException("There's no setup online any more.");
-                var setup = SetupBackup.Parse(await _store.ReadAsync(ct));
-                if (SetupBackup.Fingerprint(setup) != online.Fingerprint) continue;
-                taken = (setup, online);
-                return;
-            }
-            throw new InvalidDataException("The setup online is damaged or was just changing. Try again.");
-        }, ct);
-        return taken;
+            if (here.GetValueOrDefault(part) == there.GetValueOrDefault(part)) continue;
+            var theirs = first || there.GetValueOrDefault(part) != _saved.OnlineParts.GetValueOrDefault(part);
+            var ours = !first && here.GetValueOrDefault(part) != _saved.MyParts.GetValueOrDefault(part);
+            if (theirs || ours) changes.Add(new(part, theirs && ours ? "both" : theirs ? "theirs" : "mine", part == SetupBackup.CountdownPart && (first || theirs && ours)));
+        }
+        return new(online, first, changes);
     }
 
-    public void Loaded(OnlineSetup online)
+    /// Combines the two setups: the parts in `take` come from the other PC, the rest stays. The result goes online, and what is new here goes to
+    /// `load`, which keeps it for a restart of Grim. True when there is something to load. Only the offer someone saw (`revision`) is ever accepted;
+    /// if another PC saved since, that one is offered instead.
+    public async Task<bool> AcceptAsync(string revision, IReadOnlyCollection<string> take, Action<JsonObject> load, CancellationToken ct = default)
     {
-        _saved = new() { Revision = online.Revision, Fingerprint = online.Fingerprint, Loaded = true, At = DateTimeOffset.Now };
-        Offer = null;
-        Save();
+        var loaded = false;
+        await RunAsync(async () =>
+        {
+            if (Offer is not { } seen || seen.Online.Revision != revision) return;
+            var online = await _store.LatestAsync(ct) ?? throw new InvalidDataException("There's no setup online any more.");
+            var mine = await _make();
+            if (online.Revision != revision) { Offer = OfferOf(online, mine); return; }
+            string[] parts = [.. seen.Changes.Where(c => c.Combined || take.Contains(c.Part)).Select(c => c.Part)];
+            var next = mine;
+            if (parts.Length > 0)
+            {
+                Now("get");
+                var other = SetupBackup.Parse(await _store.ReadAsync(ct));
+                // Also when another PC saved between the two.
+                if (SetupBackup.Fingerprint(other) != online.Fingerprint) throw new InvalidDataException("The setup online is damaged or was just changing. Try again.");
+                Now("combine");
+                next = SetupBackup.Combine(mine, other, parts, both: seen.Changes.Any(c => c.Combined));
+            }
+            // First online, where a newer one stops it, and only then here.
+            if (SetupBackup.Fingerprint(next) != online.Fingerprint) online = await WriteAsync(next, online.Revision, ct);
+            var (was, now) = (SetupBackup.Parts(mine), SetupBackup.Parts(next));
+            string[] fresh = [.. parts.Where(p => was.GetValueOrDefault(p) != now.GetValueOrDefault(p))];
+            if (fresh.Length == 0) { Same(online, mine); return; }
+            Now("load");
+            load(SetupBackup.Only(next, fresh));
+            _saved = new() { Revision = online.Revision, Fingerprint = online.Fingerprint, OnlineParts = online.Parts, MyParts = online.Parts, Loaded = true, At = DateTimeOffset.Now };
+            Offer = null;
+            Save();
+            loaded = true;
+        }, ct);
+        return loaded;
     }
 
     public void NotNow()
@@ -138,12 +168,19 @@ public sealed class SetupSync
         Save();
     }, ct);
 
-    private async Task SendAsync(JsonObject mine, string print, string? over, CancellationToken ct) =>
-        Same(await _store.WriteAsync(mine.ToJsonString(), print, SetupBackup.Text(mine, "pc") ?? "", over, ct), print);
+    private void Now(string step) { Step = step; Changed?.Invoke(); }
 
-    private void Same(OnlineSetup online, string print)
+    private async Task SendAsync(JsonObject mine, string? over, CancellationToken ct) => Same(await WriteAsync(mine, over, ct), mine);
+
+    private Task<OnlineSetup> WriteAsync(JsonObject setup, string? over, CancellationToken ct)
     {
-        _saved = new() { Revision = online.Revision, Fingerprint = print, At = DateTimeOffset.Now };
+        Now("send");
+        return _store.WriteAsync(setup.ToJsonString(), SetupBackup.Fingerprint(setup), SetupBackup.Parts(setup), SetupBackup.Text(setup, "pc") ?? "", over, ct);
+    }
+
+    private void Same(OnlineSetup online, JsonObject mine)
+    {
+        _saved = new() { Revision = online.Revision, Fingerprint = SetupBackup.Fingerprint(mine), OnlineParts = online.Parts, MyParts = SetupBackup.Parts(mine), At = DateTimeOffset.Now };
         Offer = null;
         Save();
     }
@@ -152,6 +189,7 @@ public sealed class SetupSync
     {
         await _one.WaitAsync(ct);
         Busy = true;
+        Step = "look";
         Problem = null;
         Changed?.Invoke();
         try { await work(); }
@@ -164,6 +202,7 @@ public sealed class SetupSync
         finally
         {
             Busy = false;
+            Step = "";
             _one.Release();
             Changed?.Invoke();
         }

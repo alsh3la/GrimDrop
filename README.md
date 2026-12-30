@@ -349,7 +349,8 @@ yt-dlp) into `%LOCALAPPDATA%\Grim\DiscordMusic`; nothing is installed on the PC.
 **The account view** (the card with your picture at the bottom of the sidebar) signs in to RS's own account service and keeps the setup the same on every PC (`SetupSync.cs`, `OwnAccount.cs`, `WebBridge.Account.cs`).
 The service runs on RS's Cloudflare and is made for more apps than Grim: [Account/README.md](Account/README.md) has how to deploy it and how to connect another app.
 - What is synced is exactly what a backup has (below). It's locked with a key made from the password before it leaves the PC.
-- Changes here go online within 5 minutes. Changes from another PC are offered, because loading them restarts Grim. If both changed, Grim asks which to keep.
+- Changes here go online within 5 minutes. Changes from another PC wait in a request that shows both PCs and every part that changed (look, sidebar, text shortcuts, app categories…). Nothing changes on this PC until it's accepted; a declined change isn't asked again.
+- The two setups are combined part by part: what one PC changed comes from that one, and for a part that both changed you choose. Countdowns are put together one by one. The result goes online first, then Grim restarts if something new came here. The setup from before is kept as `before-restore.grimbackup`.
 - The sign-in is in `account.bin` (DPAPI), what was last synced in `sync.json`. Neither is in a backup.
 - The tests need the service on this computer: `npx wrangler dev --port 8799 --var SETUP_CODE:test-code` in `Account/cloud` (after `npm install`).
 

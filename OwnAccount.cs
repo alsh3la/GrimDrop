@@ -186,7 +186,8 @@ public sealed class OwnAccount : ISetupStore
         var body = await JsonAsync(answer, ct);
         var about = JsonNode.Parse(Open(_saved!.Key, Convert.FromBase64String(SetupBackup.Text(body, "about") ?? ""), "setup:about")) as JsonObject ?? [];
         return new(SetupBackup.Text(body, "revision") ?? "", SetupBackup.Text(about, "print") ?? "", SetupBackup.Text(about, "pc") ?? "",
-            DateTimeOffset.TryParse(SetupBackup.Text(about, "made"), out var made) ? made : DateTimeOffset.Now);
+            DateTimeOffset.TryParse(SetupBackup.Text(about, "made"), out var made) ? made : DateTimeOffset.Now,
+            (about["parts"] as JsonObject ?? []).Where(p => p.Value is JsonValue).ToDictionary(p => p.Key, p => p.Value!.ToString()));
     }
 
     public async Task<string> ReadAsync(CancellationToken ct)
@@ -204,19 +205,19 @@ public sealed class OwnAccount : ISetupStore
         return Encoding.UTF8.GetString(text.ToArray());
     }
 
-    public async Task<OnlineSetup> WriteAsync(string setup, string fingerprint, string pc, string? over, CancellationToken ct)
+    public async Task<OnlineSetup> WriteAsync(string setup, string fingerprint, Dictionary<string, string> parts, string pc, string? over, CancellationToken ct)
     {
         var key = _saved?.Key ?? throw SignedOut();
         using var zipped = new MemoryStream();
         await using (var zip = new GZipStream(zipped, CompressionLevel.Optimal, leaveOpen: true)) await zip.WriteAsync(Encoding.UTF8.GetBytes(setup), ct);
         var made = DateTimeOffset.Now;
-        var about = new JsonObject { ["print"] = fingerprint, ["pc"] = pc, ["made"] = made.ToString("O") };
+        var about = new JsonObject { ["print"] = fingerprint, ["pc"] = pc, ["made"] = made.ToString("O"), ["parts"] = JsonSerializer.SerializeToNode(parts) };
         using var answer = await SendAsync(HttpMethod.Put, Data, new ByteArrayContent(Seal(key, zipped.ToArray(), "setup")), ask =>
         {
             ask.Headers.TryAddWithoutValidation("If-Match", over ?? "none");
             ask.Headers.Add("X-About", Convert.ToBase64String(Seal(key, Encoding.UTF8.GetBytes(about.ToJsonString()), "setup:about")));
         }, ct);
-        return new(await TextAsync(answer, "revision", ct), fingerprint, pc, made);
+        return new(await TextAsync(answer, "revision", ct), fingerprint, pc, made, parts);
     }
 
     public async Task DeleteAsync(CancellationToken ct) { using var answer = await SendAsync(HttpMethod.Delete, Data, null, null, ct); }
