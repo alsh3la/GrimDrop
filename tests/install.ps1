@@ -36,8 +36,9 @@ $shell = New-Object -ComObject WScript.Shell
 $s = $shell.CreateShortcut($link); $s.TargetPath = "$work\90.0.1\Grim.exe"; $s.Save()
 
 Start-Process "$work\90.0.1\Grim.exe" '--tray'; Expect 'the first one installs itself' '90.0.1'
-Start-Sleep 5
-if ((Get-ItemProperty $run).Grim -ne "`"$exe`" --tray") { throw "Start with Windows still opens $((Get-ItemProperty $run).Grim)" }
+# Grim does this in the background after it started, which takes longer on a busy machine
+foreach ($i in 1..60) { if ((Get-ItemProperty $run).Grim -eq "`"$exe`" --tray" -and $shell.CreateShortcut($link).TargetPath -eq $exe) { break }; Start-Sleep 1 }
+if ((Get-ItemProperty $run).Grim -ne "`"$exe`" --tray") { Show; throw "Start with Windows still opens $((Get-ItemProperty $run).Grim)" }
 if ($shell.CreateShortcut($link).TargetPath -ne $exe) { throw 'the shortcut still opens the download' }
 Write-Host 'ok      start with Windows and the shortcut open the installed one'
 
