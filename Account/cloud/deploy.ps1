@@ -20,7 +20,16 @@ function Hidden($t) {
 function Said($answer) { foreach ($m in $answer.message, $answer.data.message, $answer.error) { if ($m -is [string] -and $m) { return $m } } }
 function Reason($e) {
     $said = $null
-    if ($e.ErrorDetails) { try { $said = Said ($e.ErrorDetails.Message | ConvertFrom-Json) } catch { } }
+    $body = if ($e.ErrorDetails) { $e.ErrorDetails.Message }
+    # Windows PowerShell 5.1 often leaves that empty. The answer is still in the exception, already read to its end.
+    if (-not $body -and $e.Exception -is [Net.WebException] -and $e.Exception.Response) {
+        try {
+            $stream = $e.Exception.Response.GetResponseStream()
+            if ($stream.CanSeek) { $stream.Position = 0 }
+            $body = (New-Object IO.StreamReader($stream)).ReadToEnd()
+        } catch { }
+    }
+    if ($body) { try { $said = Said ($body | ConvertFrom-Json) } catch { } }
     if ($said) { "$said - $($e.Exception.Message)" } else { $e.Exception.Message }
 }
 function Save-Secret($name, $value) {
@@ -136,7 +145,7 @@ if ($Games) {
             $works = [bool]$answer.success
             if (Said $answer) { $why = Said $answer }
         } catch { $why = Reason $_ }
-        if (-not $works) { Warn "GG.deals didn't accept it, so it wasn't saved: $why" }
+        if (-not $works) { Warn "GG.deals didn't accept it, so it wasn't saved: $why (you pasted $($key.Length) characters)" }
         elseif (Save-Secret 'GGDEALS_KEY' $key) { Ok 'GG.deals works' } else { Warn 'GG.deals could not be saved. Run deploy.bat -Games again.' }
     } else { Ok 'GG.deals skipped' }
 } elseif ($secrets -match 'TWITCH_SECRET|GAMEBRAIN_KEY|GGDEALS_KEY') { Ok 'kept from before (deploy.bat -Games changes it)' }

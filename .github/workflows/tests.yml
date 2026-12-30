@@ -180,3 +180,15 @@ jobs:
       - name: Install, take over, hand over, update
         shell: pwsh
         run: ./tests/install.ps1
+
+  # deploy.bat runs in Windows PowerShell 5.1, which hides a service's answer in another place than 7 does.
+  deploy:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Why a key was refused (Windows PowerShell 5.1)
+        shell: powershell
+        run: ./tests/deploy-reason.ps1
+      - name: Why a key was refused (PowerShell 7)
+        shell: pwsh
+        run: ./tests/deploy-reason.ps1
