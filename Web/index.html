@@ -185,48 +185,60 @@
           <pre class="update-notes hidden" id="update-notes-text"></pre>
         </div>
 
-        <!-- Live load: each strip is one slanted bar per 2 s sample, newest on the right -->
+        <!-- Live load: one sample every 2 s, newest on the right. Everything here is read from the driver and Windows (SystemMonitor.cs). -->
+        <div class="rigs">
         <div class="card rig">
+          <div class="rig-head"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg><span id="r-gpu-name">GPU</span><span class="rig-state hidden" id="r-state"></span></div>
           <div class="reads">
             <div class="read" id="r-gpu">
-              <div class="read-label" id="r-gpu-name">GPU</div>
               <div class="read-value"><span id="r-gpu-v">–</span></div>
-              <svg class="strip" id="r-gpu-strip" viewBox="0 0 240 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <div class="read-label">GPU usage</div>
               <div class="read-sub" id="r-gpu-sub">&nbsp;</div>
+              <svg class="wave" id="r-gpu-wave" viewBox="0 0 240 60" preserveAspectRatio="none" aria-hidden="true"></svg>
             </div>
             <div class="read" id="r-temp">
-              <div class="read-label" id="r-temp-name">GPU temperature</div>
               <div class="read-value"><span id="r-temp-v">–</span></div>
-              <svg class="strip" id="r-temp-strip" viewBox="0 0 240 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <div class="read-label">GPU temperature</div>
               <div class="read-sub" id="r-temp-sub">&nbsp;</div>
-            </div>
-            <div class="read" id="r-cpu">
-              <div class="read-label" id="r-cpu-name">CPU</div>
-              <div class="read-value"><span id="r-cpu-v">–</span></div>
-              <svg class="strip" id="r-cpu-strip" viewBox="0 0 240 40" preserveAspectRatio="none" aria-hidden="true"></svg>
-              <div class="read-sub" id="r-cpu-sub">&nbsp;</div>
-            </div>
-            <div class="read" id="r-ram">
-              <div class="read-label" id="r-ram-name">Memory</div>
-              <div class="read-value"><span id="r-ram-v">–</span></div>
-              <svg class="strip" id="r-ram-strip" viewBox="0 0 240 40" preserveAspectRatio="none" aria-hidden="true"></svg>
-              <div class="read-sub" id="r-ram-sub">&nbsp;</div>
+              <svg class="wave" id="r-temp-wave" viewBox="0 0 240 60" preserveAspectRatio="none" aria-hidden="true"></svg>
             </div>
           </div>
           <div class="rig-facts">
-            <span>GPU power<b id="f-power">–</b></span>
-            <span>Fan<b id="f-fan">–</b></span>
-            <span>Up for<b id="f-up">–</b></span>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg><b id="f-power">–</b>Power</span>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M12 10c-3-3-2-7 1-7s3 4-1 7M14 12c3-3 7-2 7 1s-4 3-7-1M12 14c3 3 2 7-1 7s-3-4 1-7M10 12c-3 3-7 2-7-1s4-3 7 1"/></svg><b id="f-fan">–</b>Fan speed</span>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="9" rx="1.5"/><path d="M7 10v3M12 10v3M17 10v3M6 16v3M10 16v3M14 16v3M18 16v3"/></svg><b id="f-vram">–</b>VRAM in use</span>
           </div>
         </div>
+        <div class="card rig pc">
+          <div class="rig-head"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span>This PC</span></div>
+          <div class="reads">
+            <div class="read" id="r-cpu">
+              <div class="read-value"><span id="r-cpu-v">–</span></div>
+              <div class="read-label">CPU</div>
+              <div class="read-sub" id="r-cpu-sub">&nbsp;</div>
+              <svg class="wave" id="r-cpu-wave" viewBox="0 0 240 60" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+            <div class="read" id="r-ram">
+              <div class="read-value"><span id="r-ram-v">–</span></div>
+              <div class="read-label">Memory</div>
+              <div class="read-sub" id="r-ram-sub">&nbsp;</div>
+              <svg class="wave" id="r-ram-wave" viewBox="0 0 240 60" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+          </div>
+          <div class="rig-facts">
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="9" rx="1.5"/><path d="M7 10v3M12 10v3M17 10v3M6 16v3M10 16v3M14 16v3M18 16v3"/></svg><b id="f-ram">–</b>Memory in use</span>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b id="f-up">–</b>Uptime</span>
+          </div>
+        </div>
+        </div>
 
-        <div class="split">
+        <div class="split flow-wide">
           <div>
             <div class="section-label">Devices</div>
-            <div class="card list" id="home-devices"></div>
+            <div class="card list cells" id="home-devices"></div>
             <div class="card clip-empty" id="home-devices-empty">No devices yet. Open Grim on your iPhone or Grim Finder on your Mac, on the same Wi-Fi.</div>
             <div class="section-label">Recent files</div>
-            <div class="card list" id="home-recent"></div>
+            <div class="card list cells" id="home-recent"></div>
             <div class="card clip-empty" id="home-recent-empty">Files you send or receive show up here.</div>
           </div>
           <div>
@@ -311,7 +323,7 @@
           <div class="section-label">Transfers</div>
           <button class="link" id="clear">Clear finished</button>
         </div>
-        <div class="card list" id="transfers"></div>
+        <div class="card list cells" id="transfers"></div>
         <div class="card clip-empty hidden" id="transfers-empty">Nothing sent or received yet. Transfers show their speed and time left here.</div>
         </div>
         </div>
@@ -349,7 +361,7 @@
           <div class="section-label fl-label"><span>Tags</span><button class="link" id="fl-tag-new">New tag</button></div>
           <div class="fl-tags" id="fl-tags"></div>
           <div class="section-label hidden" id="fl-recent-head">Recent</div>
-          <div class="card list" id="fl-recent"></div>
+          <div class="card list cells" id="fl-recent"></div>
           <div class="card clip-empty" id="fl-none">Your files show up here as Grim finds them.</div>
         </div>
 
@@ -435,7 +447,7 @@
           <div class="section-label">History</div>
           <button class="link" id="clips-clear">Clear</button>
         </div>
-        <div class="card list" id="clips"></div>
+        <div class="card list cells" id="clips"></div>
         <div class="card clip-empty" id="clips-empty">Nothing yet. Text you copy here or receive from a device shows up here (kept until Grim quits; pinned items stay at the top).</div>
         <div id="grab-status" class="boost-busy hidden"><span id="grab-status-text"></span></div>
         <div class="section-row hidden" id="grabs-head">
@@ -543,7 +555,7 @@
               <option value="price">Lowest price first</option>
             </select>
           </div>
-          <div class="card list" id="wl-list"></div>
+          <div class="card list cells" id="wl-list"></div>
           <div class="card clip-empty" id="wl-empty"></div>
           <div class="row-sub wl-from hidden" id="wl-from">Prices from GG.deals, in the US. Check them before you buy.</div>
         </div>
@@ -621,17 +633,17 @@
           <div class="section-label">Recommended to close</div>
           <button class="link" id="gb-select-rec">Select all</button>
         </div>
-        <div class="card list" id="gb-rec"></div>
+        <div class="card list cells" id="gb-rec"></div>
 
         <div class="section-row" id="gb-opt-head">
           <div class="section-label">Other apps</div>
           <span class="section-hint">Stay open unless you tick them</span>
         </div>
-        <div class="card list" id="gb-opt"></div>
+        <div class="card list cells" id="gb-opt"></div>
 
         <details class="boost-kept" id="gb-kept-box">
           <summary><span class="section-label" id="gb-kept-label">Always kept</span></summary>
-          <div class="card list" id="gb-kept"></div>
+          <div class="card list cells" id="gb-kept"></div>
         </details>
         </div>
         <div>
@@ -697,7 +709,7 @@
           <div class="section-label">Games</div>
           <select class="select add-game" id="gb-add-game"><option value="">Add a running app as a game…</option></select>
         </div>
-        <div class="card list" id="gb-games"></div>
+        <div class="card list cells" id="gb-games"></div>
         <div class="card clip-empty" id="gb-games-empty">Games show up here once you play them full screen, or add one that's running. Each game can close the recommended apps or the apps you tick.</div>
         </div>
         </div>
@@ -736,7 +748,7 @@
         <div class="split">
         <div>
         <div class="section-label">Caches and temporary files</div>
-        <div class="card list" id="mt-items"></div>
+        <div class="card list cells" id="mt-items"></div>
 
         <div class="section-row">
           <div class="section-label">Leftovers from removed programs</div>
@@ -854,7 +866,7 @@
           </div>
           <input class="search" id="git-search" placeholder="Search" spellcheck="false">
         </div>
-        <div class="card list" id="git-repos"></div>
+        <div class="card list cells" id="git-repos"></div>
         <div class="card clip-empty hidden" id="git-empty"></div>
         </div>
         <div>
@@ -983,7 +995,7 @@
           </div>
 
           <div class="tab-panel hidden" data-panel="friends">
-          <div class="split even">
+          <div class="split even flow-wide">
           <div>
           <div class="section-label">Friends</div>
           <div class="card">
@@ -1027,7 +1039,7 @@
           </div>
 
           <div class="tab-panel hidden" data-panel="setup">
-          <div class="split even">
+          <div class="split even flow-wide">
           <div>
           <div class="section-label">Device</div>
           <div class="card">
@@ -1122,7 +1134,7 @@
       </section>
 
       <!-- Discord music bot (DiscordMusic.cs) -->
-      <section class="page narrow hidden" id="page-discord">
+      <section class="page hidden" id="page-discord">
         <header class="page-head">
           <h1>Discord Bot</h1>
           <p>Your music bot runs inside Grim, with no window. It turns off when Grim or the PC does.</p>
@@ -1158,7 +1170,7 @@
           </div>
         </div>
 
-        <div id="dm-more">
+        <div id="dm-more" class="flow cols-2">
           <div class="section-label">Options</div>
           <div class="card">
             <label class="row switch-row">
@@ -1261,7 +1273,7 @@
             <button class="btn small primary" id="ts-add">Add a shortcut</button>
           </div>
         </div>
-        <div class="card list" id="ts-list"></div>
+        <div class="card list cells" id="ts-list"></div>
         <p class="row-sub tab-note">They are saved as plain text on this PC, so don't keep passwords here. Grim never saves what you type.</p>
       </section>
 
@@ -1297,7 +1309,7 @@
           <div class="section-label">Updates</div>
           <div class="row-sub" id="ap-checked"></div>
         </div>
-        <div class="card list live-list" id="ap-updates"></div>
+        <div class="card list cells live-list" id="ap-updates"></div>
 
         <div class="section-row">
           <div class="section-label">Installed</div>
@@ -1306,7 +1318,7 @@
             <select class="select" id="ap-sort" aria-label="Sort by"><option value="name">Name</option><option value="size">Largest first</option><option value="new">Newest first</option></select>
           </div>
         </div>
-        <div class="card list live-list" id="ap-list"></div>
+        <div class="card list cells live-list" id="ap-list"></div>
         </div>
       </section>
 
@@ -1343,11 +1355,11 @@
           </div>
         </div>
         <div class="boost-result hidden" id="in-live-bar"><span id="in-live-since"></span><button class="btn small" id="in-stop">Stop</button></div>
-        <div class="card list live-list" id="in-list"></div>
+        <div class="card list cells live-list" id="in-list"></div>
         <p class="row-sub tab-note">Today, 7 days and 30 days come from Windows' own record for the network you're on, which can run an hour behind. Block uses Windows Firewall; everything blocked is listed in Maintenance.</p>
       </section>
 
-      <section class="page narrow hidden" id="page-settings">
+      <section class="page hidden" id="page-settings">
         <header class="page-head">
           <h1>Settings</h1>
           <p>Grim keeps running in the tray, next to the clock.</p>
@@ -1360,7 +1372,7 @@
           <button class="tab" data-tab="spotlight" role="tab">Spotlight &amp; Shelf</button>
         </div>
 
-        <div class="tab-panel" data-panel="general">
+        <div class="tab-panel flow cols-3" data-panel="general">
         <div class="section-label">General</div>
         <div class="card">
           <label class="row switch-row">
@@ -1482,7 +1494,7 @@
         </div>
         </div>
 
-        <div class="tab-panel hidden" data-panel="devices">
+        <div class="tab-panel flow cols-2 hidden" data-panel="devices">
         <div class="section-label">Power</div>
         <div class="card">
           <label class="row switch-row">
@@ -1561,7 +1573,7 @@
 
         </div>
 
-        <div class="tab-panel hidden" data-panel="mic">
+        <div class="tab-panel flow  hidden" data-panel="mic">
         <div class="section-label">Microphone</div>
         <div class="card">
           <div class="row">
@@ -1600,7 +1612,7 @@
 
         </div>
 
-        <div class="tab-panel hidden" data-panel="shortcuts">
+        <div class="tab-panel flow cols-2 hidden" data-panel="shortcuts">
         <div class="section-label">Work everywhere</div>
         <div class="card">
           <div class="row">
@@ -1641,7 +1653,7 @@
         </div>
         </div>
 
-        <div class="tab-panel hidden" data-panel="spotlight">
+        <div class="tab-panel flow cols-3 hidden" data-panel="spotlight">
         <div class="section-label">Spotlight</div>
         <div class="card">
           <div class="row">
