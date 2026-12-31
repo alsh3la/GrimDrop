@@ -160,6 +160,7 @@ public sealed partial class MainWindow : Window
         // Someone who sees the screen is told about even with the window in front.
         Remote.Notice += (title, text) => { if (Session.Notifications) _tray.Notify(title, text, () => { ShowWindow(); _bridge?.Navigate("remote"); }); };
         Remote.Changed += HoldAwake;
+        Session.RemoteAsked = Remote.FromPhone;
         _tray.RemoteState = () => Remote.Installed ? Remote.On : null;
         _tray.RemoteRequested += () => _ = Remote.ToggleAsync();
         Maintenance = new Maintenance(DispatcherQueue, () => Session.Boost.ActiveGame is not null);

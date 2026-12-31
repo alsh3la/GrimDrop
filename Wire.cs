@@ -37,6 +37,7 @@ public enum FrameKind : byte
     Mic = 23,           // phone → PC: {id, name: start|stop, rate} → done / failed{reason}. Paired devices only (PhoneMic.cs).
     Audio = 24,         // phone → PC: [24][48 kHz mono 16-bit LE PCM, 20 ms]. No reply.
     Countdowns = 25,    // {id, name: push, text: list} → done; phone → PC also {id, name: pull, size: part} → done{text, size: parts}. Paired only.
+    Remote = 26,        // phone → PC: {id, name: state|on|off} → done{id, text: RemoteRules.ForPhone} / failed{reason}. Paired + allowed only.
 }
 
 public sealed class WireHeader
@@ -88,7 +89,7 @@ public static class Wire
 
     /// Message kinds this PC understands, sent in hello. A device without `caps` is an older Grim/Drop:
     /// requests to it are still tried. Phones and Macs list what they understand (clip, info, alert).
-    public static readonly List<string> Capabilities = ["clip", "power", "stats", "shot", "boost", "list", "fetch", "status", "mic", "countdowns"];
+    public static readonly List<string> Capabilities = ["clip", "power", "stats", "shot", "boost", "list", "fetch", "status", "mic", "countdowns", "remote"];
     public const int ChunkSize = 256 * 1024;
     public const int MaxHeader = 64 * 1024;
     public const int MaxRecord = ChunkSize + 64 * 1024;

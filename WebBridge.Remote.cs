@@ -38,7 +38,7 @@ public sealed partial class WebBridge
             offAt = r.OffAt is { } at ? new DateTimeOffset(at).ToUnixTimeMilliseconds() : (long?)null,
             guests = r.Guests.Select(g => new { name = g.Name, direct = g.Direct, relayed = g.Relayed, since = new DateTimeOffset(g.Since).ToUnixTimeMilliseconds() }),
             trusted = r.Trusted.Select(t => new { id = t.Id, name = t.Name }),
-            settings = new { withGrim = s.WithGrim, offWithGrim = s.OffWithGrim, offAfter = s.OffAfter, pauseInGames = s.PauseInGames, tell = s.Tell, lockAfter = s.LockAfter, awake = s.Awake, wifi = s.Wifi ?? false, port = s.Port },
+            settings = new { withGrim = s.WithGrim, offWithGrim = s.OffWithGrim, offAfter = s.OffAfter, pauseInGames = s.PauseInGames, tell = s.Tell, lockAfter = s.LockAfter, awake = s.Awake, phone = s.Phone, wifi = s.Wifi ?? false, port = s.Port },
         });
     }
 

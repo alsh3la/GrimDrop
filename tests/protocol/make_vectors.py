@@ -104,6 +104,7 @@ def messages():
         m("mic", id="6", name="start", rate=48_000),
         m("countdowns", id="7", name="pull", size=1),
         m("countdowns", id="8", name="push", text='{"v":1,"events":[],"deleted":{}}'),
+        m("remote", id="9", name="on"),
     ]
 
 
@@ -119,7 +120,7 @@ def build():
         "limits": {"chunk": 262_144, "maxHeader": 65_536, "maxRecord": 327_680},
         "kinds": {name: n for n, name in enumerate(
             "hello accept decline offer data end ready reject done failed ping clip power info stats shot alert boost "
-            "list fetch status search mic audio countdowns".split(), 1)},
+            "list fetch status search mic audio countdowns remote".split(), 1)},
         "handshakes": [first, padded],
         "records": records(),
         "messages": messages(),

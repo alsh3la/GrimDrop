@@ -17,6 +17,7 @@ public static partial class RemoteRules
         public bool Tell { get; set; } = true;            // a notification when someone connects or leaves
         public bool LockAfter { get; set; }
         public bool Awake { get; set; } = true;
+        public bool Phone { get; set; } = true;           // the paired iPhone gets the address and may turn it on and off
         public bool? Wifi { get; set; }
         public int Port { get; set; } = DefaultPort;
     }
@@ -83,6 +84,23 @@ public static partial class RemoteRules
             ? ("One step is left: turn on MagicDNS and HTTPS Certificates in Tailscale.", "dns")
         : problem.Contains("Connect to Tailscale", StringComparison.OrdinalIgnoreCase) ? ("Tailscale isn't connected. Open it and sign in.", "open")
         : (problem, "");
+
+    /// What the iPhone's Remote Control screen gets. Wifi carries the code, so it's only for a paired iPhone. Error: what went wrong; Note: what Tailscale still needs.
+    public static string ForPhone(bool installed, Status? status, string? busy, string? error) => new JsonObject
+    {
+        ["installed"] = installed, ["on"] = status is not null, ["busy"] = busy is not null, ["service"] = status?.Service == true,
+        ["address"] = status?.Address ?? "",
+        ["wifi"] = status is { Wifi: { On: true } w } ? (w.Qr == "" ? w.Address : w.Qr) : "",
+        ["note"] = Explain(status?.Problem ?? "").Text, ["error"] = error ?? "",
+    }.ToJsonString();
+
+    /// Why the iPhone may not do it, or null.
+    public static string? PhoneRefusal(string wish, Config config, bool installed, Status? status) =>
+        wish is not ("state" or "on" or "off") ? "This Grim on the PC is older. Update it."
+        : !config.Phone ? "The PC doesn't allow it. Turn on “My iPhone can turn it on” on Grim's Remote page."
+        : wish == "on" && !installed ? "Set up remote control on the PC first: Grim, Remote."
+        : wish == "off" && status is { Service: true } ? "“Reach the locked PC” is on, so it can only be turned off on the PC."
+        : null;
 
     public enum Do { Nothing, TurnOff, Pause, Resume }
 

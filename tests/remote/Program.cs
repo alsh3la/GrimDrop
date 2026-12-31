@@ -30,6 +30,14 @@ Check(Newer("2.10.0", "2.9.1") && !Newer("2.6.0", "2.6.0") && !Newer("2.6.0", ""
 Check(PortAllowed(7444) && !PortAllowed(7443) && !PortAllowed(80) && !PortAllowed(70000), "ports");
 Check(Explain("Tailscale isn't installed.").Help == "get" && Explain("Enable MagicDNS and HTTPS Certificates in your Tailscale Admin Console").Help == "dns" && Explain("Connect to Tailscale").Help == "open" && Explain("").Text == "", "what Tailscale needs");
 
+// Grim on the paired iPhone
+using (var said = System.Text.Json.JsonDocument.Parse(ForPhone(true, status, null, null)))
+    Check(said.RootElement.GetProperty("on").GetBoolean() && said.RootElement.GetProperty("address").GetString() == "https://pc.tail1.ts.net:7443" && said.RootElement.GetProperty("wifi").GetString() == "http://192.168.1.20:7450/#q", "the iPhone gets both ways in");
+using (var said = System.Text.Json.JsonDocument.Parse(ForPhone(true, null, "on", null)))
+    Check(!said.RootElement.GetProperty("on").GetBoolean() && said.RootElement.GetProperty("busy").GetBoolean() && said.RootElement.GetProperty("wifi").GetString() == "", "and hears that it's turning on");
+Check(PhoneRefusal("on", new(), true, null) is null && PhoneRefusal("state", new(), false, null) is null && PhoneRefusal("off", new(), true, status) is null, "what it may ask");
+Check(PhoneRefusal("state", new() { Phone = false }, true, status) is not null && PhoneRefusal("on", new(), false, null) is not null && PhoneRefusal("format", new(), true, null) is not null && PhoneRefusal("off", new(), true, status with { Service = true }) is not null, "and what not");
+
 // When it turns off and on by itself
 TimeSpan Min(int m) => TimeSpan.FromMinutes(m);
 var hour = new Config { OffAfter = 60 };

@@ -329,6 +329,8 @@ SHA-256 and who signed it, installs it, runs its commands and asks its local add
 - **Options** (`RemoteRules.cs`): on with Grim, off when Grim is quit, off after a while alone, paused in games, keep the PC awake, a notification when
   someone connects or leaves, lock the PC afterwards. Nobody who is connected is cut off by these.
 - **Reach the locked PC** adds TailRemote's Windows service. It's then on from the moment Windows starts, and Windows asks each time it's turned on or off.
+- **Grim on the iPhone** (alsh3la/WZ, Menu › Remote Control) shows the PC inside the app. A paired iPhone gets the address by itself and may turn this on and off
+  (`DropSession.Remote.cs`), unless "My iPhone can turn it on" is off.
 - **Updates**: the page offers a newer TailRemote and installs it the same checked way. Removing it: Apps, or Windows' own list.
 - Good to know: it needs an Intel or AMD PC. One device can't be cut off alone; turning it off ends all of them.
 

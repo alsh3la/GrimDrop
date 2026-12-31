@@ -272,6 +272,10 @@ public sealed partial class DropSession
                         await HandleCountdownsAsync(link, peer, message.Header);
                         break;
 
+                    case FrameKind.Remote:
+                        await HandleRemoteAsync(link, message.Header);
+                        break;
+
                     case FrameKind.Audio:
                         Mic.Feed(peer, message.Data.Span);
                         break;
