@@ -1,0 +1,14 @@
+<!-- Runs Lyrics.cs on made songs of every kind, and LyricsOnline.cs against a stand-in for LRCLIB. On any system: dotnet run in this folder. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Drop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Lyrics.cs;..\..\LyricsOnline.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
+  </ItemGroup>
+</Project>

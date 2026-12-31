@@ -2,6 +2,12 @@
 "use strict";
 
 let sampleGameInfo = null;
+/** Made-up words: Copper Sky has timed ones in its file, Tin Roof plain ones, Paper Planets none anywhere; the rest come from LRCLIB. */
+function sampleLyrics(x, chosen) {
+  const t = x.song.title, words = ["Streetlights hum <b>low</b> tonight", "The last bus hums along", "", "Copper on the window glass", "سماء من نحاس فوق المدينة", "And nobody is wrong", "Hold the morning where it is\nدع الصباح في مكانه", "Hold it till the song is gone", "Every road a ribbon now", "Every ribbon, dawn"];
+  const from = chosen ? "online" : t === "Paper Planets" ? "none" : ["Copper Sky", "Tin Roof"].includes(t) ? "file" : x.online ? "online" : "none", timed = from !== "none" && (chosen || t !== "Tin Roof");
+  return { type: "lyrics", key: x.song.key, from, chosen, shift: 0, timed, title: t, artist: x.song.artist, lines: from === "none" ? null : words.map((text, i) => ({ at: timed ? 1 + i * 2 : null, text })) };
+}
 const samplePrice = { url: "https://gg.deals/game/portal-2/", currency: "USD", stores: "9.99", storesLow: "0.99", keyshops: "4.5", keyshopsLow: null };
 if (!wv) {
   onMessage({ type: "speaker", supported: true, busy: false, connected: "bt1", auto: true, last: "bt1", status: "Playing RS iPhone's audio on this PC.",
@@ -193,6 +199,8 @@ if (!wv) {
       const say = (m) => setTimeout(() => onMessage(m), 10);
       if (cmd === "flList") { const { l, groups } = answer(x); say({ type: "fileList", token: x.token, revision: 1, offset: x.offset, ...total(l), rows: l.slice(x.offset, x.offset + 100), groups: x.heads ? groups : null, error: x.folder.endsWith("Old") ? "Windows doesn't let you open this folder." : null }); }
       else if (cmd === "flSongs") say({ type: "songs", token: x.token, rows: x.paths.map((p) => songs.find((f) => flJoin(f) === p)).filter(Boolean) });
+      else if (cmd === "lyGet" || cmd === "lyPick" || cmd === "lyForget") say(sampleLyrics(x, cmd === "lyPick"));
+      else if (cmd === "lySearch") say({ type: "lyricsFound", key: x.song.key, text: x.text, failed: x.text === "offline", rows: x.text === "offline" ? null : [{ id: 1, title: "Copper Sky <b>", artist: "The Late Ferries", album: "Night Bus", seconds: 261, timed: true }, { id: 2, title: "Copper Sky (Live)", artist: "The Late Ferries", album: "", seconds: 290, timed: false }] });
       else if (cmd === "flDrives") say({ type: "drives", drives: [{ name: "C:", label: "Windows", free: 212e9, total: 1e12 }, { name: "D:", label: "Games", free: 90e9, total: 2e12 }] });
       else if (cmd === "inWeek") say({ type: "internetWeek", days: [8.1, 13.4, 5.2, 16.9, 10.3, 6.6, 12.4].map((n, i) => ({ day: Date.now() - (6 - i) * 864e5, received: n * 1e9, sent: n * 1.4e8 })) });
       else if (cmd === "flIds") say({ type: "fileIds", token: x.token, ids: answer(x).l.slice(x.from, x.from + x.count).map((f) => f.id) });
