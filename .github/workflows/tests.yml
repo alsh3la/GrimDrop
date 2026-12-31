@@ -69,6 +69,8 @@ jobs:
         run: dotnet run --project tests/shortcuts
       - name: App categories
         run: dotnet run --project tests/categories
+      - name: Songs from Google Drive
+        run: dotnet run --project tests/drive
 
   # Two PCs and the account service (Account/cloud) as it runs on Cloudflare: making the account, signing in, syncing.
   account:

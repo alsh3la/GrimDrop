@@ -1,0 +1,14 @@
+<!-- The songs in Google Drive (DriveMusic.cs) with a stand-in for Drive. On any system: dotnet run in this folder. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Drop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\DriveMusic.cs;..\..\FilePreview.cs;..\..\FileKinds.cs;..\..\OwnAccount.cs;..\..\GoogleSignIn.cs;..\..\SetupSync.cs;..\..\SetupBackup.cs;..\..\GameInfo.cs;..\..\GameInfoSources.cs;..\..\ArtworkSources.cs;..\..\CountdownMerge.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
+  </ItemGroup>
+</Project>
