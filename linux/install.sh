@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Grim Music for Linux: the Discord music bot from Grim, alone, as a background service.
 #   curl -fsSL https://raw.githubusercontent.com/alsh3la/GrimDrop/main/linux/install.sh | bash
-# Running it again updates to the newest Grim release. Playlists and the token are kept.
+# Running it again updates to the newest version on main. Playlists and the token are kept.
 set -euo pipefail
 
 REPO=alsh3la/GrimDrop
@@ -25,13 +25,13 @@ if [ ${#missing[@]} -gt 0 ]; then
   sudo apt-get install -y -qq "${missing[@]}"
 fi
 
-# 2. The bot's code, from the newest Grim release
-tag=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])') \
-  || fail "Couldn't reach GitHub."
-say "Getting Grim Music from $tag"
+# 2. The bot's code, from main (no Grim release needed)
+say "Getting Grim Music"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-curl -fsSL "https://codeload.github.com/$REPO/tar.gz/refs/tags/$tag" | tar -xz -C "$tmp" --wildcards '*/DiscordBot/*' '*/linux/*'
+curl -fsSL "https://codeload.github.com/$REPO/tar.gz/refs/heads/main" | tar -xz -C "$tmp" --wildcards '*/DiscordBot/*' '*/linux/*' \
+  || fail "Couldn't reach GitHub."
 src=$(echo "$tmp"/*)
+tag=$(curl -fsSL "https://api.github.com/repos/$REPO/commits/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"][:7])' || echo main)
 [ -f "$src/DiscordBot/bot.py" ] || fail "The release has no DiscordBot folder."
 
 mkdir -p "$APP/data" "$CONF" "$BIN" "$(dirname "$UNIT")"
