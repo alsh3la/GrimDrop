@@ -28,14 +28,15 @@ public static class FilePreview
     /// The start of a file as text, or null when it isn't text. Web pages come out as their source.
     public static TextPart? Text(string path)
     {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Text(file);
+    }
+
+    public static TextPart? Text(Stream file)
+    {
         var bytes = new byte[TextBytes];
-        int read;
-        long length;
-        using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        {
-            length = file.Length;
-            read = file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
-        }
+        var length = file.Length;
+        var read = file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
         var part = bytes.AsSpan(0, read);
         string text;
         if (part.StartsWith(new byte[] { 0xFF, 0xFE })) text = Encoding.Unicode.GetString(part[2..(read - read % 2)]);

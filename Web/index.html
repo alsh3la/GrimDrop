@@ -100,6 +100,10 @@
           <svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/></svg>
           <span>Remote</span><i class="nav-dot hidden" id="nav-remote" title="This PC can be controlled from your devices"></i>
         </button>
+        <button class="nav-item" data-page="vault">
+          <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+          <span>Vault</span><i class="nav-dot hidden" id="nav-vault" title="The vault is open"></i>
+        </button>
         <button class="nav-item" data-page="settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
           <span>Settings</span>
@@ -1793,6 +1797,215 @@
         </div>
       </section>
 
+      <section class="page hidden" id="page-vault">
+        <header class="page-head head-row">
+          <div>
+            <h1>Vault</h1>
+            <p>A private folder that opens only with your PIN or Windows Hello.</p>
+          </div>
+          <button class="btn hidden" id="vt-lock">Lock now</button>
+        </header>
+        <div class="card vt-work hidden" id="vt-work" role="status"><span class="spinner"></span><span class="vt-work-text" id="vt-work-text" dir="auto"></span><button class="btn small" id="vt-stop">Stop</button><div class="bar"><i id="vt-bar"></i></div></div>
+        <div class="card vt-note hidden" id="vt-done" role="status"><div><div id="vt-done-text"></div><ul id="vt-problems"></ul></div><button class="icon-btn" id="vt-done-close" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+        <div class="boost-result hidden" id="vt-waiting"><span id="vt-waiting-text"></span><button class="btn small" id="vt-not-now">Not now</button></div>
+
+        <div class="split even cp-top hidden" id="vt-setup">
+          <form class="card cp-do" id="vt-make">
+            <div class="cp-head"><svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div>
+              <h2>Make your vault</h2>
+              <p>Choose a PIN for it. Six or more numbers or letters.</p>
+            </div></div>
+            <div class="vt-fields">
+              <label for="vt-pin1">PIN</label><input type="password" class="search" id="vt-pin1" maxlength="64" autocomplete="off">
+              <label for="vt-pin2">The same PIN again</label><input type="password" class="search" id="vt-pin2" maxlength="64" autocomplete="off">
+              <span>Its folder</span><div class="vt-place"><bdi id="vt-place"></bdi><button class="btn small" type="button" id="vt-place-change">Change</button></div>
+            </div>
+            <div class="mt-blocked hidden" id="vt-make-problem" role="alert"></div>
+            <div class="cp-acts"><button class="btn primary" id="vt-make-yes">Make the vault</button><button class="link" type="button" id="vt-existing">I already have a vault</button></div>
+          </form>
+          <div class="card cp-do">
+            <h2 class="vt-h">Good to know</h2>
+            <ul class="rc-facts vt-facts">
+              <li><b>If you forget the PIN</b>, a recovery code opens the vault and you choose a new PIN. You get the code in the next step.</li>
+              <li><b>On a new PC</b>, copy the vault's folder there, choose “I already have a vault” and type the recovery code.</li>
+              <li><b>If you lose both</b> the PIN and the recovery code, nobody can open the vault. Grim can't either, so keep the code somewhere safe.</li>
+              <li><b>Your files are never erased</b> after wrong PINs. The waits only get longer.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card cp-do vt-gate hidden" id="vt-away">
+          <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><h2>The vault's folder isn't there</h2>
+          <p><bdi class="vt-path" id="vt-away-path"></bdi></p>
+          <p>If it's on another drive, connect that drive. If you moved the folder, or have a second copy, choose it here.</p>
+          <div class="mt-blocked hidden" id="vt-existing-problem" role="alert"></div>
+          <div class="cp-acts"><button class="btn primary" id="vt-away-find">Choose the folder</button><button class="link" id="vt-away-leave">Stop using this vault</button></div>
+        </div>
+
+        <div class="card cp-do vt-gate hidden" id="vt-locked">
+          <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><h2 id="vt-locked-title">The vault is locked</h2>
+          <p id="vt-locked-text"></p>
+          <form id="vt-open-form"><input type="password" class="search" id="vt-pin" maxlength="64" autocomplete="off" placeholder="PIN" aria-label="PIN"><button class="btn primary" id="vt-open-yes">Open</button></form>
+          <button class="btn" id="vt-hello">Use Windows Hello</button>
+          <form class="hidden" id="vt-code-form"><input type="text" class="search" id="vt-code" maxlength="60" autocomplete="off" spellcheck="false" dir="ltr" placeholder="AAAAA-AAAAA-AAAAA-AAAAA-AAAAA" aria-label="Recovery code"><button class="btn primary" id="vt-code-yes">Open</button></form>
+          <div class="mt-blocked hidden" id="vt-open-problem" role="alert"></div>
+          <div class="cp-acts"><button class="link" id="vt-forgot">I forgot my PIN</button><button class="link" id="vt-other">This is the wrong folder</button></div>
+        </div>
+
+        <div class="hidden" id="vt-main">
+          <div class="card cp-do vt-new hidden" id="vt-newcode">
+            <div class="cp-head"><svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l3 3"/></svg><div><h2>Save your recovery code</h2><p>It opens the vault if you forget the PIN, and on a new PC. Keep it away from this PC, on paper or in a password manager. Grim shows it only until you confirm it or the vault locks.</p></div></div>
+            <code class="vt-code" id="vt-newcode-text" dir="ltr"></code>
+            <div class="cp-acts"><button class="btn" id="vt-code-copy">Copy</button><button class="btn" id="vt-code-file">Save as a text file</button></div>
+            <form class="cp-acts" id="vt-seen-form"><label for="vt-last">Type its last five letters to show that you have it</label><input type="text" class="search vt-last" id="vt-last" maxlength="8" autocomplete="off" spellcheck="false" dir="ltr"><button class="btn primary">I saved it</button></form>
+            <div class="mt-blocked hidden" id="vt-seen-problem" role="alert"></div>
+          </div>
+          <div class="boost-result hidden" id="vt-nocode"><span>You haven't confirmed your recovery code. Without it, a forgotten PIN means the files are gone.</span><button class="btn small" id="vt-nocode-new">Make a new code</button></div>
+          <div class="boost-result hidden" id="vt-wants"><span>Choose a new PIN for this PC, or the recovery code is needed the next time too.</span><button class="btn small" id="vt-wants-pin">Choose a PIN</button></div>
+          <div class="boost-result hidden" id="vt-damaged"><span id="vt-damaged-text"></span><button class="btn small" id="vt-damaged-check">Check and repair</button></div>
+
+          <div class="vt-bar">
+            <div class="cp-acts" id="vt-tools"><button class="btn primary" id="vt-add">Add files</button><button class="btn" id="vt-add-folder">Add a folder</button></div>
+            <div class="cp-acts hidden" id="vt-chosen"><b id="vt-count"></b><button class="btn small" id="vt-do-out">Take out…</button><button class="btn small" id="vt-do-back">Put back</button><button class="btn small" id="vt-do-move">Move to…</button><button class="btn small danger" id="vt-do-delete">Delete</button><button class="btn small" id="vt-do-restore">Restore</button><button class="btn small danger" id="vt-do-erase">Delete for good</button><button class="link" id="vt-clear">Clear</button></div>
+            <div class="cp-acts vt-find"><input type="search" class="search" id="vt-search" placeholder="Search the vault" aria-label="Search the vault" autocomplete="off" spellcheck="false" dir="auto"><select class="select" id="vt-sort" aria-label="Sort by"><option value="added">Newest first</option><option value="name">By name</option><option value="size">Largest first</option></select></div>
+          </div>
+          <div class="vt-crumbs" id="vt-crumbs"></div>
+          <div class="cp-list" id="vt-list"></div>
+          <button class="btn hidden" id="vt-more">Show more</button>
+          <div class="dropzone idle hidden" id="vt-none"><div class="drop-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><div class="row-title" id="vt-none-title"></div><div class="row-sub" id="vt-none-text"></div></div>
+
+          <div class="flow cols-2 cp-options" id="vt-options">
+          <div class="section-label">Locking</div>
+          <div class="card">
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.5M9.5 3h5"/></svg><div>
+              <div class="row-title">Lock by itself</div>
+              <div class="row-sub">When you haven't used the vault for this long.</div>
+            </div>
+            <select class="select" id="vt-autolock" aria-label="Lock by itself"><option value="0">Never</option><option value="1">After 1 minute</option><option value="5">After 5 minutes</option><option value="15">After 15 minutes</option><option value="60">After 1 hour</option></select>
+          </div>
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/></svg><div>
+              <div class="row-title">Lock with Windows</div>
+              <div class="row-sub">When Windows is locked or the PC sleeps.</div>
+            </div>
+            <input type="checkbox" class="switch" data-vt="withWindows">
+          </label>
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18h14"/></svg><div>
+              <div class="row-title">Lock when Grim is closed to the tray</div>
+              <div class="row-sub">Files that are on their way in or out are finished first.</div>
+            </div>
+            <input type="checkbox" class="switch" data-vt="onHide">
+          </label>
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/></svg><div>
+              <div class="row-title">Lock when I open another page</div>
+              <div class="row-sub">The strictest choice. You open it again each time.</div>
+            </div>
+            <input type="checkbox" class="switch" data-vt="onLeave">
+          </label>
+          </div>
+          <div class="section-label">Opening</div>
+          <div class="card">
+          <label class="row switch-row" id="vt-hello-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5M9 10v1M15 10v1M9 15c1.8 1.4 4.2 1.4 6 0"/></svg><div>
+              <div class="row-title">Windows Hello</div>
+              <div class="row-sub" id="vt-hello-row-sub">Your face, fingerprint or Windows PIN opens the vault on this PC. The vault's own PIN keeps working.</div>
+            </div>
+            <input type="checkbox" class="switch" id="vt-hello-on" aria-label="Windows Hello">
+          </label>
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5M9 10v1M15 10v1M9 15c1.8 1.4 4.2 1.4 6 0"/></svg><div>
+              <div class="row-title">Ask for Windows Hello right away</div>
+              <div class="row-sub">As soon as you open this page.</div>
+            </div>
+            <input type="checkbox" class="switch" data-vt="helloFirst">
+          </label>
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div>
+              <div class="row-title">PIN</div>
+              <div class="row-sub">Change the PIN on this PC.</div>
+            </div>
+            <button class="btn small" id="vt-change-pin">Change</button>
+          </div>
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l3 3"/></svg><div>
+              <div class="row-title">Recovery code</div>
+              <div class="row-sub">A new code replaces the old one, which then stops working.</div>
+            </div>
+            <button class="btn small" id="vt-new-code">New code</button>
+          </div>
+          </div>
+          <div class="section-label">Files</div>
+          <div class="card">
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><div>
+              <div class="row-title">Originals</div>
+              <div class="row-sub">Only after the locked copy was written and read back. Recycled files stay readable until you empty the Recycle Bin.</div>
+            </div>
+            <select class="select" id="vt-originals" aria-label="Originals"><option value="bin">Move to the Recycle Bin</option><option value="delete">Delete them</option><option value="keep">Leave them there</option></select>
+          </div>
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.5M9.5 3h5"/></svg><div>
+              <div class="row-title">Keep deleted files</div>
+              <div class="row-sub">What you delete in the vault waits in Deleted.</div>
+            </div>
+            <select class="select" id="vt-keep" aria-label="Keep deleted files"><option value="7">For 7 days</option><option value="30">For 30 days</option><option value="90">For 90 days</option><option value="0">Until I delete them</option></select>
+          </div>
+          </div>
+          <div class="section-label">Privacy</div>
+          <div class="card">
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg><div>
+              <div class="row-title">Hide from screenshots and recordings</div>
+              <div class="row-sub">Grim's window shows black in them, and in screen sharing, while the open vault is on screen.</div>
+            </div>
+            <input type="checkbox" class="switch" data-vt="hideFromScreen">
+          </label>
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg><div>
+              <div class="row-title">Small pictures</div>
+              <div class="row-sub">Show pictures in the list instead of icons.</div>
+            </div>
+            <input type="checkbox" class="switch" data-vt="smallPictures">
+          </label>
+          </div>
+          <div class="section-label">Safety</div>
+          <div class="card">
+          <div class="row" id="vt-second">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><div>
+              <div class="row-title">Second copy</div>
+              <div class="row-sub" id="vt-second-sub"></div>
+            </div>
+            <button class="btn small" id="vt-second-now">Update now</button><input type="checkbox" class="switch" id="vt-second-on" aria-label="Second copy">
+          </div>
+          <div class="row" id="vt-check-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 7.5 3v5.5c0 4.5-3 7.7-7.5 9.5-4.5-1.8-7.5-5-7.5-9.5V6z"/></svg><div>
+              <div class="row-title">Check and repair</div>
+              <div class="row-sub" id="vt-check-row-sub"></div>
+            </div>
+            <button class="btn small" id="vt-check">Check</button>
+          </div>
+          <div class="row" id="vt-where">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><div>
+              <div class="row-title">The vault's folder</div>
+              <div class="row-sub" id="vt-where-sub"></div>
+            </div>
+            <button class="btn small" id="vt-folder">Show</button><button class="btn small" id="vt-move-vault">Move</button>
+          </div>
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/></svg><div>
+              <div class="row-title">Forget the vault on this PC</div>
+              <div class="row-sub">The folder and its files stay. Afterwards only the recovery code opens it.</div>
+            </div>
+            <button class="btn small" id="vt-forget">Forget</button>
+          </div>
+          </div>
+          </div>
+        </div>
+      </section>
+
       <section class="page hidden" id="page-settings">
         <header class="page-head">
           <h1>Settings</h1>
@@ -2695,6 +2908,24 @@
       <div class="adder-body" id="adder-body"></div>
     </div>
   </div>
+  <!-- Vault: a file, large; and the questions that need a PIN -->
+  <div class="fl-view hidden" id="vt-view" role="dialog" aria-label="A file in the vault">
+    <div class="fl-view-top"><div class="fl-text"><div class="row-title" id="vv-name" dir="auto"></div><div class="row-sub" id="vv-sub"></div></div>
+      <button class="btn small" id="vv-open">Open in its program</button><button class="icon-btn" id="vv-close" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <button class="icon-btn fv-side" id="vv-prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+    <div class="fv-stage" id="vv-stage"></div>
+    <button class="icon-btn fv-side" id="vv-next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>
+  </div>
+  <div class="scrim hidden" id="vt-ask">
+    <form class="dialog ts-dialog" role="dialog" aria-labelledby="vta-title">
+      <h2 id="vta-title"></h2>
+      <p id="vta-text"></p>
+      <div id="vta-now-box"><label class="ts-label" for="vta-now">Your PIN</label><input type="password" class="search" id="vta-now" maxlength="64" autocomplete="off"></div>
+      <div id="vta-new-box"><label class="ts-label" for="vta-new">New PIN</label><input type="password" class="search" id="vta-new" maxlength="64" autocomplete="off"><label class="ts-label" for="vta-again">The same PIN again</label><input type="password" class="search" id="vta-again" maxlength="64" autocomplete="off"></div>
+      <div class="mt-blocked hidden" id="vta-problem" role="alert"></div>
+      <div class="dialog-actions"><button class="btn" type="button" id="vta-no">Cancel</button><button class="btn primary" id="vta-yes"></button></div>
+    </form>
+  </div>
   <div class="scrim hidden" id="fl-name">
     <form class="dialog" role="dialog" aria-labelledby="fln-title">
       <h2 id="fln-title"></h2>
@@ -2843,6 +3074,7 @@
   <script src="js/drive.js"></script>
   <script src="js/music.js"></script>
   <script src="js/remote.js"></script>
+  <script src="js/vault.js"></script>
   <script src="js/powertimer.js"></script>
   <script src="js/cards.js"></script>
   <script src="js/main.js"></script>

@@ -85,6 +85,9 @@ public sealed partial class DropSession
         Clipboard.SetContent(package);
     }
 
+    /// This text comes to the clipboard next, and is nobody's business: not in the history, not on other devices.
+    public void IgnoreNextClip(string text) => _justWritten = text;
+
     public void CopyLastClip()
     {
         if (string.IsNullOrEmpty(LastClipText)) return;

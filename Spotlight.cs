@@ -656,6 +656,8 @@ public sealed class Spotlight : IDisposable
             new("grim.record", "Record the screen, or stop recording", "Grim › Capture", "record recording screen video capture stop clip", "display", () => _ = _main.Capture.RecordAsync()),
             new("grim.remote", "Turn remote control on or off", "Grim › Remote", "remote control desktop tailremote iphone browser screen access", "display",
                 () => { if (_main.Remote.Installed) _ = _main.Remote.ToggleAsync(); else Page("remote"); }),
+            new("grim.vault", "Open the vault", "Grim › Vault", "vault private locked secret files pin safe", "settings", () => Page("vault")),
+            new("grim.vaultLock", "Lock the vault now", "Grim › Vault", "vault private lock close files", "settings", () => _ = _main.Vault.LockAsync()),
             new("grim.mic", "Mute or unmute the microphone", "Toggles every microphone", "mic microphone mute unmute", "mic", () => _main.Mic.Toggle()),
             new("grim.awake1", "Keep the PC awake for 1 hour", "Grim › Keep awake", "awake caffeine sleep stay on", "awake", () => _main.Awake.ForMinutes(60)),
             new("grim.awakeOff", "Stop keeping the PC awake", "Grim › Keep awake", "awake caffeine sleep off", "awake", () => _main.Awake.Stop()),

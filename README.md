@@ -320,6 +320,22 @@ SHA-256 and who signed it, installs it, runs its commands and asks its local add
 - **Updates**: the page offers a newer TailRemote and installs it the same checked way. Removing it: Apps, or Windows' own list.
 - Good to know: it needs an Intel or AMD PC. One device can't be cut off alone; turning it off ends all of them.
 
+## Vault
+Sidebar › **Vault** is a private folder that opens only with its PIN or Windows Hello (`Vault.cs`; the file format is in `VaultFile.cs`, the keys in `VaultKeys.cs`).
+- **Putting files in**: add them on the page, drop them on it, or Files › right-click › *Move to the vault…*. Each file is written locked, read back and compared, and only then
+  the original goes to the Recycle Bin (or is deleted, or stays; your choice). **Taking out** works the same way around and never overwrites anything.
+- **If you forget the PIN**: the recovery code, 25 letters that Grim shows when the vault is made, opens it, and you choose a new PIN. **On a new PC**: copy the vault's folder,
+  choose *I already have a vault* and type the code. **Without the PIN and the code nobody can open it**, Grim included.
+- **Wrong PINs** only make you wait: four are free, then 30 seconds, doubling up to an hour. Nothing is ever erased. The PIN works on this PC alone: a copied folder can't be opened by guessing it.
+- **Inside**: folders, search, pictures, videos, songs, PDFs and texts shown without writing them to the drive. *Open in its program* does write a readable copy to
+  `%LOCALAPPDATA%\Grim\VaultOpen`; changes go back in, the older version goes to Deleted, and the copy is removed when the program is done or the vault locks.
+- **Options**: when it locks (time, Windows locked, closed to the tray, another page), Windows Hello, originals, how long deleted files are kept (30 days), hidden from
+  screenshots and recordings, small pictures, a **second copy** on another drive, **Check and repair**, moving the vault.
+- **How it's locked**: AES-256-GCM in parts of 1 MB with a key per file, from one random key. That key is wrapped by the recovery code (in the folder, twice) and by the PIN and
+  Windows Hello (only on this PC, `vault-pc.json`, tied to your Windows account). Every `.grimlock` file carries its own name, so there is no list that could get lost.
+- Good to know: the vault isn't in the setup backup or the sync, only its options are; copy its folder or turn on the second copy. Originals can be read in the Recycle Bin until you empty it, and
+  Windows or another program may remember small pictures of files that were outside once.
+
 ### What runs as administrator
 Only these, and only after Windows asks: **Create restore point** runs `Scripts\CreateRestorePoint.ps1`
 (a plain file next to Grim.exe, readable by anyone), blocking and allowing a program runs `Scripts\BlockInternet.ps1`, Internet › **Live** runs
@@ -472,6 +488,7 @@ dotnet run --project tests/backup      # backing up and restoring the setup
 dotnet run --project tests/files       # the list of files behind the Files page, folders, tags, storage
 dotnet run --project tests/changes     # moving, copying, deleting and undoing files, also when cut off in the middle
 dotnet run --project tests/sorter      # Downloads that sort themselves: what moves, when, where to, and what stays
+dotnet run --project tests/vault       # the vault: locking away and taking out with a power cut at every step, PIN, recovery code, repair
 python tests/files/app.py Grim.exe     # the Files page in the real app (Windows, a build machine: it adds files to the user's folders)
 dotnet run --project tests/games       # finding installed games and their artwork
 dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)
