@@ -171,6 +171,17 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet run --project tests/${{ matrix.part }}
 
+  # The converter with real pictures, PDFs, videos and sound, and the FFmpeg it fetches.
+  convert:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project tests/convert
+
   # Grim.exe installs itself in one place, a newer one takes over, an older one never does, and a waiting update goes in at start.
   install:
     runs-on: windows-latest

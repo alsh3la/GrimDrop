@@ -12,7 +12,7 @@ import threading
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "discord", "countdowns", "shortcuts", "apps", "internet", "settings"]
+PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "discord", "countdowns", "shortcuts", "apps", "internet", "convert", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -144,7 +144,7 @@ with sync_playwright() as p:
     # what Grim has saved wins; an old state still on its way does not undo a change; bad data is repaired
     page.evaluate("""() => { const s = JSON.stringify({ v: 1, items: ["settings", "home", "home", "gone", 5, null, { name: "", icon: "constructor", items: ["git", "git"] }] });
         onMessage({ ...state, sidebar: s }); }""")
-    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "discord", "countdowns", "shortcuts", "apps", "internet", "settings", "home", ["Group", "git"]], order()
+    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "discord", "countdowns", "shortcuts", "apps", "internet", "convert", "settings", "home", ["Group", "git"]], order()
     assert page.evaluate("() => navLayout.at(-1).icon") == "folder"
     page.click(".group-btn"); page.evaluate("() => onMessage(state)")
     assert page.is_hidden('[data-page="git"]'), "an old state must not reopen the group"
@@ -834,6 +834,26 @@ with sync_playwright() as p:
     page.fill("#ap-search", "spotify"); assert page.locator("#ap-list .ap-row").count() == 1 and "Store" in name("#ap-list")
     page.click("#ap-list [data-uninstall]"); page.click("#ask-yes"); expect("apRemove {key: Spotify_x}", "uninstall")
     page.fill("#ap-search", "nvidia"); assert page.is_disabled("#ap-list [data-uninstall]")
+
+    # converter: what each kind becomes, the choices that go with a format, dropping, and progress under the mouse
+    page.click('[data-page="convert"]'); expect("cvShow {on: true}", "Grim hears that dropped files are to be converted")
+    assert page.evaluate("() => document.querySelector('#drag-overlay .drag-box').textContent") == "Drop to convert"
+    assert page.inner_text("#cv-start") == "Convert 5 files" and "39 MB" in page.inner_text("#cv-sub"), "the download is said before it happens"
+    page.click('[data-kind="picture"] [data-format="pdf"]'); expect("format: pdf", "pictures become PDFs")
+    page.select_option('[data-kind="picture"] [data-what="oneFile"]', "true"); expect("oneFile: true", "one PDF for all")
+    page.click('[data-kind="picture"] [data-format="ico"]'); assert page.locator('[data-kind="picture"] select').count() == 0, "an icon has no choices"
+    page.select_option('[data-kind="video"] [data-what="size"]', "720"); expect("size: 720", "a smaller video")
+    page.click('[data-kind="video"] [data-format="gif"]'); assert page.locator('[data-kind="video"] [data-what="size"]').count() == 0, "a GIF has its own size"
+    assert "damaged" in page.inner_text("#cv-groups") and "53% smaller" in page.inner_text("#cv-done"), "what went wrong, and what was saved"
+    page.click("#cv-start"); expect("cvStart", "convert")
+    page.evaluate("() => { cv.items[2].state = 'working'; cv.items[2].progress = .4; onMessage({ ...cv, type: 'convert', busy: true, ffmpeg: true }); }")
+    assert page.is_visible("#cv-stop") and page.is_visible("#nav-convert") and page.is_hidden("#cv-start"), "converting"
+    page.focus('[data-key="picture-png"]')
+    page.evaluate("() => { cv.items[2].progress = .5; onMessage({ ...cv, type: 'convert' }); cv.items[1].state = 'done'; onMessage({ ...cv, type: 'convert' }); }")
+    assert page.evaluate("() => document.activeElement.dataset.key") == "picture-png", "progress must not take the keyboard's place"
+    assert page.evaluate("() => document.querySelector('[data-part]').style.width") == "50%", "progress"
+    page.click('#cv-done [data-do="cvReveal"] >> nth=0'); expect("cvReveal", "show in folder")
+    page.click('[data-page="home"]'); assert any("cvShow {on: false}" in x for x in sent[-3:]), "dropped files are sent again on other pages"
 
     # internet: spans, blocking, the live meter, and a list that changes under the mouse
     page.click('[data-page="internet"]'); expect("inShow {days: 1}", "today")

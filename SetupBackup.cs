@@ -28,6 +28,7 @@ public static partial class SetupBackup
         ["settings.json"] = ["Onboarded"],
         ["apps.json"] = [],
         ["artwork.json"] = ["Found", "Looked", "Software", "Fixed"],
+        ["converter.json"] = ["Folder"],
         ["countdowns.json"] = ["peers", "checked"],
         ["displays.json"] = ["Software"],
         ["downloads.json"] = ["On", "Since", "Sorted"],       // each PC is turned on by itself: it moves files
@@ -133,7 +134,7 @@ public static partial class SetupBackup
     {
         ["settings.json/Theme"] = "Look", ["settings.json/Accent"] = "Look", ["page/theme"] = "Look", ["page/accent"] = "Look",
         ["settings.json/Sidebar"] = "Sidebar", ["page/navLayout"] = "Sidebar", ["page/sidebar"] = "Sidebar",
-        ["shortcuts.json"] = "Text shortcuts", ["apps.json"] = "App categories", ["countdowns.json"] = "Countdowns",
+        ["shortcuts.json"] = "Text shortcuts", ["apps.json"] = "App categories", ["countdowns.json"] = "Countdowns", ["converter.json"] = "Converter",
         ["games.json"] = "Games", ["gamedetails.json"] = "Games", ["wishlist.json"] = "Game wishlist", ["page/gamesLook"] = "Games", ["page/wishSort"] = "Game wishlist", ["artwork.json"] = "Game artwork", ["artwork"] = "Game artwork", ["gameboost-settings.json"] = "Game Boost",
         ["files.json"] = "Files", ["downloads.json"] = "Sorting Downloads", ["git.json"] = "Git", ["maintenance.json"] = "Maintenance", ["spotlight.json"] = "Spotlight", ["shelf.json"] = "Shelf",
         ["displays.json"] = "Displays", ["mic.json"] = "Microphone", ["textgrab.json"] = "Copy text from the screen", ["phone-speaker.json"] = "iPhone audio",

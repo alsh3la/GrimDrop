@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     public Maintenance Maintenance { get; }
     public NetBlock NetBlock { get; }
     public NetUsage NetUsage { get; }
+    public Converter Converter { get; }
     public AppManager Apps { get; }
     public MyApps MyApps { get; }
     public TextShortcuts TextShortcuts { get; }
@@ -124,6 +125,9 @@ public sealed partial class MainWindow : Window
         NetBlock = new NetBlock(ui);
         NetUsage = new NetUsage(ui);
         Apps = new AppManager(ui);
+        Converter = new Converter(AppPaths.File("converter.json"), AppPaths.File("Converter"), ui);
+        Converter.Notice += (title, text) => Notify(title, text, () => { ShowWindow(); _bridge?.Navigate("convert"); });
+        Converter.Changed += HoldAwake;
         TextShortcuts = new TextShortcuts(AppPaths.File("shortcuts.json"));
         _shortcutKeys = new TextShortcutKeys(TextShortcuts);
         Maintenance = new Maintenance(DispatcherQueue, () => Session.Boost.ActiveGame is not null);
@@ -169,6 +173,7 @@ public sealed partial class MainWindow : Window
         {
             _shortcutKeys.Dispose();
             NetUsage.Dispose();
+            Converter.Dispose();
             Mic.Dispose();
             MusicBot.Dispose();
             DiscordMusic.Dispose();
@@ -219,7 +224,7 @@ public sealed partial class MainWindow : Window
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = Session.IsReady ? "Send with Grim" : "Connect a device first";
+        e.DragUIOverride.Caption = _bridge.ConverterShown ? "Convert with Grim" : Session.IsReady ? "Send with Grim" : "Connect a device first";
         e.DragUIOverride.IsGlyphVisible = true;
         _bridge.ShowDrag(true);
     }
@@ -241,7 +246,7 @@ public sealed partial class MainWindow : Window
     private string _lastDrop = "";
     private long _lastDropTicks;
 
-    /// Sends dropped files; the same set arriving twice within 2 s (page and window both saw the drop) goes once.
+    /// Sends dropped files, or converts them on the Converter page; the same set arriving twice within 2 s (page and window both saw the drop) goes once.
     public void SendDropped(List<string> paths)
     {
         if (paths.Count == 0) return;
@@ -250,7 +255,8 @@ public sealed partial class MainWindow : Window
         if (key == _lastDrop && now - _lastDropTicks < 2000) return;
         _lastDrop = key;
         _lastDropTicks = now;
-        Session.Send(paths);
+        if (_bridge.ConverterShown) _bridge.AddToConverter(paths);
+        else Session.Send(paths);
     }
 
     private static bool IsElevated()
@@ -306,6 +312,7 @@ public sealed partial class MainWindow : Window
         if (Maintenance.Busy is not null || Git.Busy is not null) return "Grim is working";
         if (Files.Ops.Progress is not null) return "files are being moved or copied";
         if (Apps.Updates.Busy == "updating" || Apps.Busy is not null) return "apps are being updated or uninstalled";
+        if (Converter.Busy) return "files are being converted";
         if (NetUsage.Live is not null) return "Grim measures the internet use";
         // A window someone may be using: only after 10 minutes without mouse or keyboard.
         if (AppWindow.IsVisible && AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized } && IdleMinutes() < 10)
@@ -329,7 +336,8 @@ public sealed partial class MainWindow : Window
     private void HoldAwake() => Awake.SetHold(
         MusicBot.KeepAwake && (MusicBot.Online || MusicBot.Running) ? "the music bot is on"
         : DiscordMusic.Playing ? "music plays in Discord"
-        : DiscordMusic is { KeepAwake: true, IsOn: true } ? "the Discord bot is on" : null);
+        : DiscordMusic is { KeepAwake: true, IsOn: true } ? "the Discord bot is on"
+        : Converter.Busy ? "files are being converted" : null);
 
     public void Quit()
     {
@@ -376,6 +384,15 @@ public sealed partial class MainWindow : Window
         InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
         var files = await picker.PickMultipleFilesAsync();
         if (files.Count > 0) Session.Send(files.Select(f => f.Path).ToList());
+    }
+
+    /// Files of any kind chosen by the user.
+    public async Task<List<string>> PickAnyFilesAsync()
+    {
+        var picker = new FileOpenPicker();
+        picker.FileTypeFilter.Add("*");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return [.. (await picker.PickMultipleFilesAsync()).Select(f => f.Path)];
     }
 
     public async Task PickFolderAsync()
