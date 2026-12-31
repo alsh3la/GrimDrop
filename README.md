@@ -417,6 +417,12 @@ One page for everything that plays, each place with its own song, queue and play
 
 A song on this PC goes on while you use other pages: a small player stays at the bottom, or Home's Music card shows it.
 
+**Lyrics** follow the song below the player. Grim reads the ones inside the song's own file first (MP3, M4A, FLAC, OGG, Opus, WAV) and asks
+[LRCLIB](https://lrclib.net), which is free and needs no key, only when there are none. It gets the title, artist, album and length, nothing else; the
+answer stays in `%LOCALAPPDATA%\Grim\Lyrics`. Songs in the party and in Discord have no file here, so theirs always come from LRCLIB. Click a line to jump
+to it, move the times half a second when they are off, search when the words are wrong, or open the large view. The options are behind the
+button beside *Lyrics*: online or not, text size, where lines start, and the current line in the small player.
+
 ### The Discord bot
 The bot (`DiscordBot`) runs inside Grim, hidden. *Music › Discord › Choose folder…* takes the token and playlists from
 the folder it ran in before, or paste the token. The first time, Grim downloads what it needs (about 150 MB: its own Python, FFmpeg,

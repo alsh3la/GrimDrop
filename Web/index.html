@@ -1057,6 +1057,38 @@
             </div>
           </div>
 
+          <!-- The words of the song that plays (js/lyrics.js) -->
+          <section class="ly hidden" id="ly" aria-label="Lyrics">
+          <div class="section-row"><div class="section-label">Lyrics</div><div class="ly-song" id="ly-song" dir="auto"></div>
+            <div class="btn-row">
+              <span class="hidden" id="ly-off"><button class="link" id="ly-show">Show lyrics</button></span>
+              <button class="icon-btn" id="ly-search" data-ly-on title="Search for other lyrics" aria-label="Search for other lyrics"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
+              <button class="icon-btn" id="ly-large" data-ly-on title="Large view" aria-label="Large view" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
+              <button class="icon-btn" id="ly-more" data-ly-on title="Lyrics options" aria-label="Lyrics options" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+            </div>
+          </div>
+          <div class="card hidden" id="ly-opts">
+            <label class="row switch-row"><div><div class="row-title">Show lyrics</div></div><input type="checkbox" class="switch" data-ly="on"></label>
+            <label class="row switch-row"><div><div class="row-title">Look online when the song has none</div><div class="row-sub">Asks LRCLIB, a free service. It gets the song’s title, artist, album and length, nothing else.</div></div><input type="checkbox" class="switch" data-ly="online"></label>
+            <label class="row switch-row"><div><div class="row-title">Look online for times too</div><div class="row-sub">When the song’s own lyrics can’t follow the music, use timed ones if LRCLIB has them.</div></div><input type="checkbox" class="switch" data-ly="timed"></label>
+            <label class="row switch-row"><div><div class="row-title">Show the line on other pages</div><div class="row-sub">In the player at the bottom, for songs on this PC.</div></div><input type="checkbox" class="switch" data-ly="bar"></label>
+            <div class="row"><div class="row-title">Text size</div><select class="select" data-ly="size" aria-label="Text size"><option value="s">Small</option><option value="m">Normal</option><option value="l">Large</option><option value="xl">Very large</option></select></div>
+            <div class="row"><div><div class="row-title">Where lines start</div><div class="row-sub">Arabic lines start at the right.</div></div><select class="select" data-ly="side" aria-label="Where lines start"><option value="auto">By language</option><option value="center">In the middle</option></select></div>
+          </div>
+          <div class="card list hidden" id="ly-find">
+            <div class="row"><input class="search grow" id="ly-q" spellcheck="false" autocomplete="off" dir="auto" aria-label="Song and artist" placeholder="Song and artist"><button class="btn small primary" id="ly-go">Search</button><button class="btn small hidden" id="ly-auto">Back to automatic</button></div>
+            <div id="ly-found"></div>
+          </div>
+          <div class="card" id="ly-card">
+            <div class="ly-lines" id="ly-lines" tabindex="0" role="region" aria-label="Words"></div>
+            <div class="ly-foot hidden" id="ly-foot"><span id="ly-from" dir="auto"></span>
+              <div id="ly-plain" class="hidden"><button class="link" id="ly-timed">Find lyrics that follow the song</button></div>
+              <div class="ly-times" id="ly-times"><button class="btn small" id="ly-sooner" title="The words come half a second sooner">Sooner</button><b id="ly-shift">On time</b><button class="btn small" id="ly-later" title="The words come half a second later">Later</button></div>
+            </div>
+          </div>
+          <div class="transport" id="ly-ctl"></div>
+          </section>
+
           <div class="section-row"><div class="section-label" id="mu-queue-label">Up next</div><select class="select hidden" id="mu-room" aria-label="Voice channel"></select></div>
           <div class="add-song">
             <input class="search grow" id="mu-q" spellcheck="false" autocomplete="off">
@@ -2690,6 +2722,7 @@
   <script src="js/internet.js"></script>
   <script src="js/convert.js"></script>
   <script src="js/capture.js"></script>
+  <script src="js/lyrics.js"></script>
   <script src="js/music.js"></script>
   <script src="js/remote.js"></script>
   <script src="js/cards.js"></script>

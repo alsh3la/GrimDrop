@@ -67,6 +67,8 @@ jobs:
         run: dotnet run --project tests/shortcuts
       - name: App categories
         run: dotnet run --project tests/categories
+      - name: Lyrics (in the song, and LRCLIB)
+        run: dotnet run --project tests/lyrics
 
   # Two PCs and the account service (Account/cloud) as it runs on Cloudflare: making the account, signing in, syncing.
   account:

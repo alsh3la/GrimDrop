@@ -110,6 +110,8 @@ function onMessage(msg) {
     if (!msg.on) dragDepth = 0;
   }
   else if (msg.type === "songs") songsCame(msg);
+  else if (msg.type === "lyrics") lyricsCame(msg);
+  else if (msg.type === "lyricsFound") lyricsFound(msg);
   else if (msg.type === "internetWeek" || msg.type === "drives") homeCardCame(msg);
   else if (msg.type === "profile") { profile = msg; if (state) renderAccount(state); }
   drawHomeCards(msg.type);
