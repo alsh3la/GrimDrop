@@ -41,6 +41,7 @@ function stopRecording() {
   if (mic) renderMic(mic);
   if (grab) renderGrab(grab);
   if (spot) renderSpot(spot);
+  if (cp) renderCapture(cp);
 }
 
 const shortcutOwners = ["mic", "grab", "spot"];

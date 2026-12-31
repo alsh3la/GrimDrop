@@ -308,7 +308,7 @@ try:
         assert "Grim test new" in (data / "apps.json").read_text(encoding="utf-8")
         # the converter: a picture chosen in Files, turned into a JPG beside it
         page.evaluate("(p) => { goTo('files'); flGo(p); }", str(kinds))
-        wait("the picture to convert", "() => [...flList.rows.values()].some((f) => f.name === 'صورة.png')")
+        wait("the picture to convert", "() => flList.folder.endsWith('Grim test folder') && !flList.fresh && [...flList.rows.values()].some((f) => f.name === 'صورة.png')")
         page.evaluate("() => { const f = [...flList.rows.values()].find((x) => x.name === 'صورة.png'); flList.chosen = new Set([f.id]); flItems().find((x) => x?.text === 'Convert…').run(); }")
         wait("it is on the Converter page", "() => cv.items.length === 1 && cv.items[0].kind === 'picture' && !document.getElementById('page-convert').classList.contains('hidden')")
         page.click('[data-kind="picture"] [data-format="jpg"]'); page.click("#cv-start")
@@ -329,6 +329,32 @@ try:
         if shots:
             page.screenshot(path=str(shots / "internet.png"))
         page.click("#in-stop"); wait("the meter stopped", "() => !net.live && !net.liveProblem")
+        # Capture: Grim hides itself, takes the picture and comes back; then a short recording, which is a real video
+        page.click('[data-page="capture"]')
+        wait("the newest screenshots", "() => cpItems?.some((f) => f.name === 'Grim test shot.png')")
+        page.click("#cp-shoot-all")
+        wait("a screenshot", "() => /^Screenshot [\\d. -]+\\.png$/.test(cpItems[0].name) && $('toast').textContent.startsWith('Screenshot saved')")
+        wait("its small picture", "() => document.querySelector('.cp-item img')?.naturalWidth > 100 || !document.querySelector('.cp-item .cp-pic').offsetParent")
+        assert page.evaluate("() => cp.supported"), "this Windows can't record"
+        if shots:
+            page.screenshot(path=str(shots / "capture.png"))
+        page.click('label:has([data-cp="countdown"])')
+        wait("no countdown", "() => cp.settings.countdown === false")
+        page.click("#cp-record-all")
+        for _ in range(60):                    # not wait(): Grim's window is hidden now, and a hidden page never draws
+            if page.evaluate("() => cp.phase === 'on'"):
+                break
+            time.sleep(0.25)
+        else:
+            raise SystemExit("FAILED  recording: " + page.evaluate("() => JSON.stringify(cp)"))
+        print("ok      recording")
+        time.sleep(3)
+        page.evaluate("() => send('cpStop')")
+        wait("a recording", "() => cp.phase === 'off' && cpItems[0].video && cpItems[0].size > 20000")
+        name = page.evaluate("() => cpItems[0].name")
+        video = home / "Videos" / "Screen Recordings" / name
+        assert b"ftyp" in video.read_bytes()[:16], "not an .mp4"
+        print("        ", name, video.stat().st_size, page.evaluate("() => cp.status"))
         assert not errors, errors
 finally:
     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, POLICY, 0, winreg.KEY_SET_VALUE) as key:

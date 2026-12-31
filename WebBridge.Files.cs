@@ -337,12 +337,15 @@ public sealed partial class WebBridge
 
     private async Task<Served?> ThumbAsync(Uri uri)
     {
-        if (!long.TryParse(uri.AbsolutePath.Trim('/'), out var id)) return null;
+        var name = uri.AbsolutePath.Trim('/');
+        // thumbs.grim.invalid/capture/<id>: the Capture page, whose files may not be in the list of files (yet)
+        var captured = name.StartsWith("capture/", StringComparison.Ordinal) ? _window.Capture.PathOf(name["capture/".Length..]) : null;
+        if (!long.TryParse(name, out var id) && captured is null) return null;
         var size = uri.Query.Contains("s=256") ? 256u : 96u;
         await _thumbTurns.WaitAsync();
         try
         {
-            if (_window.Files.PathOf(id) is not { } path) return null;
+            if ((captured ?? _window.Files.PathOf(id)) is not { } path) return null;
             if (FileKinds.CloudOnly(File.GetAttributes(path))) return null;       // a thumbnail would download it
             return await Thumbnails.BytesAsync(path, size) is var (bytes, type) ? new Served(await InMemoryAsync(bytes), type, Extra: Keep) : null;
         }

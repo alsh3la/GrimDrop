@@ -104,6 +104,11 @@ var byGame = index.List(new FileQuery("shots") { Group = "game", Heads = true },
 Check("by game, the rest last", string.Join(",", byGame.Groups!.Select(g => $"{g.Name}:{g.Count}")) == "Celeste:1,Hollow Knight:1,Steam game 367520:1,:3", string.Join(",", byGame.Groups!.Select(g => $"{g.Name}:{g.Count}")));
 Check("the parts are in the order of the files", byGame.Files.Select(f => f.Game ?? "").Distinct().SequenceEqual(byGame.Groups!.Select(g => g.Name)));
 Check("a clip knows its game", All(new("video", "Hollow")) is [{ Game: "Hollow Knight" }]);
+string[] own = ["Hollow Knight Recording 2026-12-31 08.40.12.mp4", "Recording 2026-12-31 08.40.12.mp4", "Screen Recording 2026-12-31 084012.mp4", "Hollow Knight Screenshot 2026-12-31 08.40.12.png", "Screenshot 2026-12-31 08.40.12 (2).png"];
+var ownGames = string.Join("|", own.Select(n => FileKinds.GameOf(P("Videos", "Screen Recordings"), n)));
+Check("Grim's own screenshots and recordings know their game", ownGames == "Hollow Knight|||Hollow Knight|", ownGames);
+Check("a recording elsewhere isn't a game's", FileKinds.GameOf(P("Music"), "Piano Recording 2026-12-31 08.40.12.mp4") is null);
+Check("Grim's own screenshots are screenshots", FileKinds.IsScreenshot(P("Desktop"), own[3]) && FileKinds.IsScreenshot(P("Desktop"), own[4]));
 var byDay = index.List(new FileQuery("all") { Group = "day", Heads = true }, null);
 Check("by day adds up", byDay.Groups!.Sum(g => g.Count) == byDay.Count && byDay.Groups!.All(g => DateOnly.TryParse(g.Name, out _)));
 index.SetShots(new Dictionary<string, bool> { [P("Received", "IMG_0042.PNG")] = false, [P("Pictures", "cat.JPG")] = true });

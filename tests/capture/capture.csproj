@@ -1,0 +1,17 @@
+<!-- Records and photographs a real window (ScreenRecorder.cs, CaptureAudio.cs, RecordBar.cs), then looks into the video. On Windows, with a desktop: dotnet run in this folder. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Drop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\ScreenRecorder.cs;..\..\CaptureAudio.cs;..\..\RecordBar.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
+  </ItemGroup>
+</Project>

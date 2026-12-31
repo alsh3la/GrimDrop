@@ -204,6 +204,10 @@ if (!wv) {
       }
     };
   }
+  onMessage({ type: "capture", supported: true, phase: "off", elapsed: 0, status: null, keys: { Shot: { label: "Ctrl + Alt + S" }, Full: {}, Rec: { label: "Ctrl + Alt + R" } },
+    settings: { copy: true, sound: true, microphone: false, cursor: true, countdown: true, bar: true, small: false, fps: 60 } });
+  onMessage({ type: "captures", items: [["Hollow Knight Recording 2026-12-31 08.40.12.mp4", 214e6, 1], ["Screenshot 2026-12-31 08.12.44.png", 1.4e6, 2], ["Screenshot 2026-12-30 <b>.png", 88e3, 20], ["Hollow Knight Screenshot 2026-12-29 21.03.10.png", 3.9e6, 40], ["Recording 2026-12-28 17.20.00.mp4", 1.3e9, 60]]
+    .map(([name, size, h], i) => ({ id: "c" + i, name, size, video: name.endsWith("4"), date: Date.now() - h * 3600e3 })) });
   onMessage({ type: "shortcuts", on: true, items: [
     { keys: ";mail", text: "rs@example.com" }, { keys: ";شكرا", text: "شكراً لك، سأرد عليك قريباً." }, { keys: ";sig", text: "Best regards,\nRS" }, { keys: "/meet", text: "Can we meet on {date} at {cursor}? <b>" }] });
   {

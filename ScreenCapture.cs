@@ -40,7 +40,8 @@ public static class ScreenCapture
         return path;
     }
 
-    private static byte[] Grab(int x, int y, int w, int h)
+    /// BGRA, from the top.
+    internal static byte[] Grab(int x, int y, int w, int h)
     {
         var screen = GetDC(IntPtr.Zero);
         var dc = CreateCompatibleDC(screen);
@@ -61,6 +62,7 @@ public static class ScreenCapture
             var pixels = new byte[w * h * 4];
             if (GetDIBits(screen, bitmap, 0, (uint)h, pixels, ref info, 0) == 0)
                 throw new InvalidOperationException("Couldn't read the screen pixels.");
+            for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;     // GDI leaves alpha at 0
             return pixels;
         }
         finally

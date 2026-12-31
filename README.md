@@ -293,6 +293,18 @@ doesn't lock the index (`GIT_OPTIONAL_LOCKS=0`). Settings in `%LOCALAPPDATA%\Gri
   (copy, save to Pictures\Grim) in memory only.
 Shortcuts are recorded in the page (press the keys); one already used by another app is refused with a message.
 
+## Capture
+Sidebar › **Capture** takes screenshots and records the screen (`Capture.cs`). Default shortcuts: Ctrl+Alt+S for a screenshot, Ctrl+Alt+R to start and
+stop a recording; a third, for the whole screen at once, has no keys until you choose some. Both are also in the tray menu and Spotlight.
+- **Choosing** (`ScreenSelect.cs`, the same as text from the screen): drag over an area, click a window, or press Enter for the whole monitor.
+- **Screenshots** are saved as .png in Windows' own Screenshots folder and copied, so Files › Screenshots lists them, by game when one was open.
+- **Recordings** (`ScreenRecorder.cs`) are .mp4 files in `Videos\Screen Recordings`: Windows.Graphics.Capture gives the pictures, `CaptureAudio.cs` mixes
+  the PC's sound and the microphone, and Windows' encoder writes H.264 and AAC, on the graphics card when it can. 60 or 30 pictures a second.
+- **While recording** a small bar shows the time and Stop, with a red line around the area (`RecordBar.cs`). Windows leaves both out of the video.
+- **In games** nothing is drawn over the game: the shortcuts take the whole screen without asking and a short beep tells that it starts and ends.
+- Good to know: a recorded window is its place on the screen, so what is moved over it is recorded too. Screens wider than 4096 pixels are made smaller.
+  A recording ends by itself when less than 1 GB is free. Until it is complete the file is called `.part`; one cut off by a crash can't be played.
+
 ### What runs as administrator
 Only these, and only after Windows asks: **Create restore point** runs `Scripts\CreateRestorePoint.ps1`
 (a plain file next to Grim.exe, readable by anyone), blocking and allowing a program runs `Scripts\BlockInternet.ps1`, Internet › **Live** runs
@@ -312,7 +324,7 @@ iPhone/Mac: clip, info, alert). Grim on iPhone/Mac hides PC buttons the PC doesn
 
 ## Getting around
 - **Settings** has tabs: General, Devices & access, Microphone, Shortcuts.
-- **Shortcuts** tab: the two global shortcuts (microphone, text grab) and the keys inside Grim.
+- **Shortcuts** tab: the global shortcuts (microphone, text grab, screenshots, recording) and the keys inside Grim.
 - **Ctrl+K** (or Search in the sidebar): pages, actions, devices and repositories, by typing.
 - **Ctrl+B** (or Collapse at the bottom of the sidebar) shrinks the sidebar to icons; Grim remembers it.
 - **Edit the sidebar** (Settings › General › Appearance, right-click the sidebar, or Ctrl+K): make groups, give each a name and
@@ -400,7 +412,7 @@ The service runs on RS's Cloudflare and is made for more apps than Grim: [Accoun
 ## Backup
 **Settings › Backup** saves the setup in one `.grimbackup` file (plain JSON) and restores it, on this PC or another one (`SetupBackup.cs`).
 - In it: settings, theme, accent and sidebar, shortcuts, Spotlight pins, games and boost options, display presets, repository folders,
-  text shortcuts, app categories, the rules for Downloads, maintenance choices, countdowns and the account picture. A new settings file has to be added to the list in `SetupBackup.cs`.
+  text shortcuts, app categories, the rules for Downloads, maintenance choices, countdowns, screenshot and recording settings, and the account picture. A new settings file has to be added to the list in `SetupBackup.cs`.
 - Not in it: this PC's key and paired devices, the bots' tokens and links, blocked programs, Spotlight history and the Shelf's files.
   Restoring leaves the ones on the PC as they are.
 - Restoring restarts Grim: the backup is put in place at start, before anything reads its settings. The setup from before is kept
@@ -425,6 +437,7 @@ dotnet run --project tests/shortcuts   # text shortcuts: what is allowed, date, 
 dotnet run --project tests/categories  # your own app categories: what is allowed, moving, reading a damaged file
 dotnet run --project tests/shortcutkeys # typing them into a real text box (Windows)
 dotnet run --project tests/apps        # installed apps, uninstalling one, updates (Windows, a build machine: it updates an app)
+dotnet run --project tests/capture     # a screenshot and two recordings of a real window (Windows, with a desktop)
 dotnet run --project tests/internet    # measuring a download per app (Windows, as administrator)
 python tests/test_ui.py                # clicks through every page (pip install playwright)
 ```
