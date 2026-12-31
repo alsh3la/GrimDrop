@@ -363,13 +363,77 @@ class Grim(unittest.IsolatedAsyncioTestCase):
             bot.tell_grim()
             self.assertEqual(said, [])                       # not inside Grim
             with mock.patch.dict(os.environ, GRIM_STOP="x"):
-                bot.players[G] = types.SimpleNamespace(current=Track("أغنية", "u"), paused=False, queue=[1, 2])
+                bot.players[G] = types.SimpleNamespace(current=Track("أغنية", "u"), paused=False, queue=[Track("b", "u2", 9), Track("c", "u3")], voice=None, sounding=True, loop=False, volume=0.5, position=12.34)
                 bot.tell_grim(); bot.tell_grim()
                 bot.players.clear()
                 bot.tell_grim()
         self.assertEqual(len(said), 2)
         first, last = (json.loads(line.removeprefix("@grim ")) for line in said)
         self.assertEqual((first["playing"][0]["title"], first["playing"][0]["queue"], last["playing"]), ("أغنية", 2, []))
+        self.assertEqual((first["playing"][0]["position"], [t["title"] for t in first["playing"][0]["next"]]), (12.3, ["b", "c"]))
+
+    async def test_does_what_grims_page_asks(self):
+        store = Store(":memory:")
+        mine, hidden = store.create(G, ALI, "Mine", False), store.create(G, SARA, "Hers", False)
+        store.add(mine, ALI, [("one", "https://youtu.be/1", 60), ("two", "https://youtu.be/2", 60), ("three", "https://youtu.be/3", 60)])
+        bot, voice, said = app.MusicBot(store), FakeVoice(), []
+
+        async def connect(self_deaf):
+            return voice
+        room = types.SimpleNamespace(id=7, name="Lounge", members=[types.SimpleNamespace(bot=False), types.SimpleNamespace(bot=True)], connect=connect)
+        voice.channel = room
+        guild = types.SimpleNamespace(id=G, name="Friends", voice_channels=[room], get_channel=lambda c: room if c == 7 else None,
+                                      get_member=lambda u: types.SimpleNamespace(display_name="Ali") if u == ALI else None)
+
+        def source(track, volume):
+            return types.SimpleNamespace(name=track.title, cleanup=lambda: None, frames=100)
+        ask = lambda do, **more: bot._do_for_page({"do": do, "guild": str(G), **more})
+        state = lambda: json.loads([line for line in said if line.startswith("@grim ")][-1][6:])
+        replies = lambda: [json.loads(line[11:])["text"] for line in said if line.startswith("@grim-said ")]
+        play = app.GuildPlayer
+        with mock.patch("builtins.print", lambda text, **_: said.append(text)), mock.patch.dict(os.environ, GRIM_STOP="x"), \
+                mock.patch.object(app, "GuildPlayer", lambda **k: play(make_source=source, **k)), mock.patch.object(bot, "get_guild", lambda g: guild if g == G else None), \
+                mock.patch.object(app.MusicBot, "guilds", [guild]), mock.patch.object(app.MusicBot, "application", types.SimpleNamespace(owner=types.SimpleNamespace(id=ALI))):
+            await ask("look")
+            self.assertEqual(state()["rooms"], [{"guild": "1", "server": "Friends", "channels": [{"id": "7", "name": "Lounge", "people": 1}], "lists": [{"id": mine.id, "name": "Mine", "count": 3}]}])
+            await ask("list", id=mine.id, channel="9")
+            await ask("list", id=hidden.id, channel="7")             # someone else's private playlist
+            self.assertEqual((len(replies()), [r[0] for r in replies()], bot.players), (2, ["⚠", "⚠"], {}))
+            await ask("list", id=mine.id, channel="7")
+            await asyncio.sleep(0.05)
+            now = state()["playing"][0]
+            self.assertEqual((now["title"], now["by"], now["channel"], now["loading"], now["position"], len(now["next"])), ("one", "Ali", "7", False, 2.0, 2))
+            await ask("pause", on=True); await ask("pause", on=True)  # pressed twice before the page heard back
+            self.assertTrue(state()["playing"][0]["paused"])
+            await ask("volume", to=300); await ask("loop", on=True); await ask("loop", on=False)
+            self.assertEqual((state()["playing"][0]["volume"], state()["playing"][0]["loop"]), (100, False))
+            await ask("remove", n=1, title="three")                  # that song moved meanwhile
+            self.assertIn("changed", replies()[-1])
+            await ask("jump", n=2, title="three")
+            await asyncio.sleep(0.05)
+            self.assertEqual((state()["playing"][0]["title"], [t["title"] for t in state()["playing"][0]["next"]]), ("three", ["two"]))
+            await ask("remove", n=1, title="two")
+            await ask("stop")
+            self.assertEqual((state()["playing"], bot.players, voice.connected), ([], {}, False))
+            await ask("skip")
+            self.assertEqual(replies()[-1], "⚠ Nothing is playing.")
+
+    def test_reads_what_grim_writes(self):
+        # What it starts meanwhile must not wait for the same input (on Windows it would hang).
+        code = """import subprocess, sys, threading
+sys.path.insert(0, sys.argv[1])
+import bot
+got, two = [], threading.Event()
+bot.when_asked(lambda ask: (got.append(ask["do"]), len(got) == 2 and two.set()))
+subprocess.run([sys.executable, "-c", "import sys; assert sys.stdin.read() == ''"], check=True, timeout=20)
+print("ready", flush=True)
+two.wait(20)
+print(*got)"""
+        with subprocess.Popen([sys.executable, "-X", "utf8", "-c", code, os.path.dirname(app.__file__)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8") as p:
+            self.assertEqual(p.stdout.readline().strip(), "ready")
+            p.stdin.write('{"do": "أول"}\nnot json\n[1]\n{"do": "b"}\n')
+            p.stdin.flush()
+            self.assertEqual(p.stdout.readline().strip(), "أول b")
 
     async def test_plays_what_the_helper_sends(self):
         from aiohttp import web

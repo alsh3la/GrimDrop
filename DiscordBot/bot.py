@@ -12,6 +12,7 @@ import os
 import random
 import sys
 import threading
+import time
 import types
 
 import aiohttp
@@ -26,6 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 COLOR = 0x5277E0
 log = logging.getLogger("bot")
 esc = discord.utils.escape_markdown
+SHOWN = 100                 # songs of the queue that Grim shows
 REFUSED = 3                 # exit code: Discord doesn't accept the token, so starting again won't help
 PlaylistName = app_commands.Range[str, 1, MAX_NAME]
 
@@ -60,6 +62,25 @@ def when_told(name: str, stop) -> None:
         if kernel.WaitForSingleObject(ctypes.c_void_p(event), 0xFFFFFFFF) == 0:
             stop()
     threading.Thread(target=wait, daemon=True, name="stop").start()
+
+
+def when_asked(ask) -> None:
+    """Calls ask() with every line Grim writes: what someone pressed on its page (DiscordMusic.Tell)."""
+    # A program started while this waits would get stuck on the same input, so what the bot starts gets an empty one.
+    lines = os.fdopen(os.dup(0), encoding="utf-8", errors="replace")
+    empty = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(empty, 0)
+    os.close(empty)
+
+    def read() -> None:
+        for text in lines:
+            try:
+                asked = json.loads(text)
+            except ValueError:
+                continue
+            if isinstance(asked, dict):
+                ask(asked)
+    threading.Thread(target=read, daemon=True, name="grim").start()
 
 
 def is_moderator(i: discord.Interaction) -> bool:
@@ -137,12 +158,98 @@ class MusicBot(discord.Client):
         """What Grim shows on its page, as one line. Only when Grim runs the bot, and only when it changed."""
         if not os.environ.get("GRIM_STOP"):
             return
-        playing = [{"server": g.name if (g := self.get_guild(guild)) else "", "title": p.current.title, "paused": p.paused, "queue": len(p.queue)}
-                   for guild, p in self.players.items() if p.current]
-        text = json.dumps({"name": str(self.user or ""), "servers": len(self.guilds), "playing": playing, "helper": self.helper})
+        state = {"name": str(self.user or ""), "servers": len(self.guilds), "helper": self.helper,
+                 "playing": [self._playing(guild, p) for guild, p in self.players.items() if p.current], "rooms": [self._rooms(g) for g in self.guilds]}
+        text = json.dumps(state)
         if text != self._told:
             self._told = text
-            print("@grim " + text, flush=True)
+            # Where the song is, and when that was true: Grim counts on from there.
+            for song in state["playing"]:
+                song["position"] = round(self.players[int(song["guild"])].position, 1)
+            print("@grim " + json.dumps({**state, "at": int(time.time() * 1000)}), flush=True)
+
+    def _playing(self, guild_id: int, p: GuildPlayer) -> dict:
+        guild = self.get_guild(guild_id)
+        channel = p.voice.channel if p.voice else None
+
+        def song(t: Track) -> dict:
+            member = guild.get_member(t.requested_by) if guild and t.requested_by else None
+            return {"title": t.title, "duration": t.duration, "by": member.display_name if member else ""}
+        return {"guild": str(guild_id), "server": guild.name if guild else "", "channel": str(getattr(channel, "id", "")), **song(p.current),
+                "paused": p.paused, "loading": not p.sounding, "loop": p.loop, "volume": round(p.volume * 100), "queue": len(p.queue), "next": [song(t) for t in p.queue[:SHOWN]]}
+
+    def _owner(self) -> int:
+        """Whoever made the bot in Discord: Grim runs on their PC, so their own playlists show there."""
+        return getattr(getattr(self.application, "owner", None), "id", 0)
+
+    def _rooms(self, guild) -> dict:
+        lists = self.store.visible(guild.id, self._owner())
+        return {"guild": str(guild.id), "server": guild.name,
+                "channels": [{"id": str(c.id), "name": c.name, "people": sum(not m.bot for m in c.members)} for c in guild.voice_channels],
+                "lists": [{"id": p.id, "name": p.name, "count": p.count} for p in lists]}
+
+    # Grim's page
+
+    def _from_page(self, ask: dict) -> None:
+        asyncio.create_task(self._do_for_page(ask))
+
+    async def _do_for_page(self, ask: dict) -> None:
+        try:
+            text = await self._do(ask)
+        except UserError as e:
+            text = f"⚠ {e}"
+        except Exception:
+            log.exception("from Grim")
+            text = "⚠ That didn't work. The bot's log says why."
+        if text:
+            print("@grim-said " + json.dumps({"text": text.replace("**", "").replace("`", "").replace("\\", "")}), flush=True)
+
+    async def _do(self, ask: dict) -> str | None:
+        """One press on Grim's page. The person at the PC runs this bot, so they needn't be in the voice channel."""
+        if ask.get("do") == "look":                                      # the page was opened: playlists may have changed since
+            self.tell_grim()
+            return None
+        do, guild = ask.get("do"), self.get_guild(int(ask.get("guild") or 0))
+        if not guild:
+            raise UserError("The bot isn't in that server any more.")
+        player = self.players.get(guild.id)
+        if do in ("play", "list"):
+            channel = player.voice.channel if player and player.voice else guild.get_channel(int(ask.get("channel") or 0))
+            if channel not in guild.voice_channels and not (player and player.voice):
+                raise UserError("Choose a voice channel first.")
+            who = types.SimpleNamespace(user=types.SimpleNamespace(id=self._owner(), voice=types.SimpleNamespace(channel=channel), mention="Grim"), guild_id=guild.id, channel=None)
+            if do == "play":
+                await self.play_query(who, str(ask.get("text") or ""))
+                return "Added."
+            found = self.store.find(guild.id, who.user.id, f"#{int(ask.get('id') or 0)}")
+            await self.play_playlist(who, found, shuffle=bool(ask.get("shuffle")))
+            return f"Added “{found.name}”."
+        if not player or not player.current:
+            raise UserError("Nothing is playing.")
+        if do == "pause":
+            if player.paused != bool(ask.get("on")):
+                player.toggle_pause()
+        elif do == "skip":
+            player.skip()
+        elif do == "loop":
+            if player.loop != bool(ask.get("on")):
+                player.toggle_loop()
+        elif do == "shuffle":
+            player.shuffle()
+        elif do == "volume":
+            player.set_volume(max(0, min(100, int(ask.get("to") or 0))))
+        elif do == "stop":
+            await player.close()
+        elif do in ("jump", "remove"):
+            n = int(ask.get("n") or 0)
+            # The queue may have moved on since the page was drawn.
+            if not 1 <= n <= len(player.queue) or player.queue[n - 1].title != ask.get("title"):
+                raise UserError("The queue has changed. Try again.")
+            if do == "jump":
+                player.jump(player.queue[n - 1])
+            else:
+                player.remove(n)
+        return None
 
     async def setup_hook(self) -> None:
         if link := os.environ.get("HELPER_LINK"):
@@ -151,6 +258,7 @@ class MusicBot(discord.Client):
         if name := os.environ.get("GRIM_STOP"):
             loop = asyncio.get_running_loop()
             when_told(name, lambda: asyncio.run_coroutine_threadsafe(self.close(), loop))
+            when_asked(lambda ask: loop.call_soon_threadsafe(self._from_page, ask))
         self.add_view(PanelView(self, None))                             # buttons keep working after a restart
 
     async def on_ready(self) -> None:
@@ -174,6 +282,7 @@ class MusicBot(discord.Client):
         guild = member.guild
         if after.channel and not member.bot:
             asyncio.get_running_loop().run_in_executor(None, youtube)    # someone may ask for a song soon: be ready
+        self.tell_grim()                                                 # who is in which channel
         player = self.players.get(guild.id)
         if not player:
             return
@@ -234,6 +343,8 @@ class MusicBot(discord.Client):
             await self.talk_in[guild_id].send(f"⚠️ {text}", delete_after=60)
         except (KeyError, discord.HTTPException):
             log.warning(text)
+            if os.environ.get("GRIM_STOP"):                              # started from Grim's page: say it there
+                print("@grim-said " + json.dumps({"text": "⚠ " + text.replace("**", "")}), flush=True)
 
     async def play_playlist(self, i: discord.Interaction, p: Playlist, shuffle: bool = False) -> str:
         songs = self.store.tracks(p)

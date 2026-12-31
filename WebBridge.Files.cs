@@ -54,6 +54,14 @@ public sealed partial class WebBridge
                 Post(new { type = "fileList", token, revision, offset = query.Offset, count = l.Count, bytes = l.Bytes, rows = l.Files.Select(Row), groups = l.Groups, error = l.Error });
                 break;
             }
+            case "flSongs":                                              // the songs of a playlist (Web\js\music.js), as they are now
+                var songs = (msg?["paths"] as JsonArray ?? []).Select(p => p?.GetValue<string>()).OfType<string>().Take(500).ToList();
+                var known = await Task.Run(() => files.Index.Known(songs));
+                Post(new { type = "songs", token = Int(msg, "token"), rows = songs.Select(p => known.GetValueOrDefault(p)).OfType<IndexedFile>().Where(f => f.Kind == FileKind.Audio && !f.Cloud).Select(Row) });
+                break;
+            case "flDrives":                                             // Home's Storage card
+                Post(new { type = "drives", drives = (await Task.Run(FileLibrary.Drives)).Select(d => new { name = d.Name, label = d.Label, free = d.Free, total = d.Total }) });
+                break;
             case "flIds":
                 try { Post(new { type = "fileIds", token = Int(msg, "token"), ids = await files.IdsAsync(Query(msg), Yes(msg, "hidden"), Int(msg, "from"), Math.Clamp(Int(msg, "count"), 0, 20_000)) }); }
                 catch (OperationCanceledException) { }

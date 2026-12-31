@@ -87,6 +87,20 @@ public sealed class NetUsage(Action<Action> ui) : IDisposable
         ui(() => { Busy = false; Problem = problem; Network = network; Used = apps; Connected = connected; Changed?.Invoke(); });
     }
 
+    /// What the whole PC used on each of the last seven days, today last. Null: Windows doesn't say.
+    public static async Task<List<(DateTime Day, long Received, long Sent)>?> WeekAsync()
+    {
+        try
+        {
+            if (await Task.Run(NetworkInformation.GetInternetConnectionProfile) is not { } profile) return null;
+            var from = DateTime.Today.AddDays(-6);
+            var states = new NetworkUsageStates { Roaming = TriStates.DoNotCare, Shared = TriStates.DoNotCare };
+            var days = await profile.GetNetworkUsageAsync(new DateTimeOffset(from), DateTimeOffset.Now, DataUsageGranularity.PerDay, states).AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+            return [.. days.Take(7).Select((d, i) => (from.AddDays(i), (long)d.BytesReceived, (long)d.BytesSent))];
+        }
+        catch (Exception ex) { Log.Quiet(ex); return null; }
+    }
+
     /// Windows lists a program several times (per user, per service); one row each here. Its names look like
     /// "\Device\HarddiskVolume3\Program Files\x.exe" for a program and "Name_publisher" for a Store app.
     internal static List<App> Sum(IEnumerable<(string Id, string Name, long Received, long Sent)> record)

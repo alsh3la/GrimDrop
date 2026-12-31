@@ -69,6 +69,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         Theme = settings.Theme is "black" ? "black" : "dark";
         Accent = Accents.Known(settings.Accent);
         Sidebar = SidebarLayout.Known(settings.Sidebar);
+        Home = SidebarLayout.Known(settings.Home);
         ProfileName = settings.Name;
         AllowFiles = settings.AllowFiles;
         Onboarded = settings.Onboarded;
@@ -128,6 +129,12 @@ public sealed partial class DropSession : ObservableObject, IDisposable
     public partial string Sidebar { get; set; }
 
     partial void OnSidebarChanged(string value) => SaveSettings();
+
+    /// Home's cards, in their order and with their sizes (Web\js\board.js). "" is the Home that Grim starts with.
+    [ObservableProperty]
+    public partial string Home { get; set; }
+
+    partial void OnHomeChanged(string value) => SaveSettings();
 
     /// Paired devices may browse and download this PC's files (user folders, or every drive with FilesEverywhere).
     [ObservableProperty]
@@ -633,6 +640,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         public string? Theme { get; set; }
         public string? Accent { get; set; }
         public string? Sidebar { get; set; }
+        public string? Home { get; set; }
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public string? Name { get; set; }
         public bool AllowFiles { get; set; }
@@ -656,7 +664,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
             File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new Settings
             {
                 ClipboardSync = ClipboardSync, AllowPowerControl = AllowPowerControl,
-                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications, Theme = Theme, Accent = Accent, Sidebar = Sidebar, Name = ProfileName, AllowFiles = AllowFiles, FilesEverywhere = FilesEverywhere, Onboarded = Onboarded,
+                AllowScreenshots = AllowScreenshots, TempAlert = TempAlert, Notifications = Notifications, Theme = Theme, Accent = Accent, Sidebar = Sidebar, Home = Home, Name = ProfileName, AllowFiles = AllowFiles, FilesEverywhere = FilesEverywhere, Onboarded = Onboarded,
                 ReceiveDirectory = ReceiveDirectory == DefaultReceiveDirectory ? null : ReceiveDirectory,
             }));
         }

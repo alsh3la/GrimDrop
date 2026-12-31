@@ -44,10 +44,11 @@ var source = Path.Combine(AppContext.BaseDirectory, "DiscordBot", "bot.py");
 File.Move(source, source[..^6] + "real_bot.py");
 File.WriteAllText(source, """
     import json, os, subprocess, sys, threading
-    from real_bot import when_told
+    from real_bot import when_asked, when_told
     told = threading.Event()
     when_told(os.environ["GRIM_STOP"], told.set)
     if os.environ.get("CRASH"): sys.exit(9)
+    when_asked(lambda ask: print("@grim-said " + json.dumps({"text": "did " + ask["do"] + " " + ask["text"]}), flush=True))
     helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
     print("@grim " + json.dumps({"name": "أ", "servers": 1, "playing": [{"title": "أغنية"}]}), flush=True)
     told.wait()
@@ -57,8 +58,13 @@ bot.Start();
 await Until(() => bot.Phase == "on", 30, "starts again without a new setup");
 Check(bot.Playing && bot.State!["name"]!.GetValue<string>() == "أ", "Arabic arrives whole");
 Console.WriteLine($"     memory while waiting (without Discord): {bot.Memory / 1048576} MB");
+var answers = new List<string>();
+bot.Said += answers.Add;
+Check(bot.Tell(new System.Text.Json.Nodes.JsonObject { ["do"] = "play", ["text"] = "أغنية ثانية" }), "the page can ask the bot for something");
+await Until(() => answers.Contains("did play أغنية ثانية"), 10, "and the bot hears it whole and answers");
 Check(Children() == 2, "the bot and its helper are running");
 await bot.StopAsync();
+Check(!bot.Tell(new System.Text.Json.Nodes.JsonObject { ["do"] = "skip" }), "a bot that is off can't be asked");
 Check(bot.LogLines.Any(l => l == "left properly"), "it stops properly when told");
 await Until(() => Children() == 0, 5, "nothing is left behind");
 
