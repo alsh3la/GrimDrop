@@ -282,6 +282,16 @@ try:
         assert running("charmap.exe"), "the app from Start didn't open"
         print("ok      the app from Start opens")
         assert "Grim test new" in (data / "apps.json").read_text(encoding="utf-8")
+        # the converter: a picture chosen in Files, turned into a JPG beside it
+        page.evaluate("(p) => { goTo('files'); flGo(p); }", str(kinds))
+        wait("the picture to convert", "() => [...flList.rows.values()].some((f) => f.name === 'صورة.png')")
+        page.evaluate("() => { const f = [...flList.rows.values()].find((x) => x.name === 'صورة.png'); flList.chosen = new Set([f.id]); flItems().find((x) => x?.text === 'Convert…').run(); }")
+        wait("it is on the Converter page", "() => cv.items.length === 1 && cv.items[0].kind === 'picture' && !document.getElementById('page-convert').classList.contains('hidden')")
+        page.click('[data-kind="picture"] [data-format="jpg"]'); page.click("#cv-start")
+        wait("it is converted", "() => cv.items[0].state === 'done' && cv.items[0].result === 'صورة.jpg' && !cv.busy")
+        assert (kinds / "صورة.jpg").read_bytes()[:3] == b"\xff\xd8\xff" and (kinds / "صورة.png").exists()
+        if shots:
+            page.screenshot(path=str(shots / "convert.png"))
         page.click('[data-page="shortcuts"]'); page.click("#ts-add")
         page.fill("#ts-keys", ";grim"); page.fill("#ts-text", "typed by Grim"); page.click("#ts-yes")
         wait("a text shortcut", "() => ts.items.some((i) => i.keys === ';grim') && document.getElementById('ts-editor').classList.contains('hidden')")
@@ -307,7 +317,13 @@ try:
         page.click('label:has([data-cp="countdown"])')
         wait("no countdown", "() => cp.settings.countdown === false")
         page.click("#cp-record-all")
-        wait("recording", "() => cp.phase === 'on'")
+        for _ in range(60):                    # not wait(): Grim's window is hidden now, and a hidden page never draws
+            if page.evaluate("() => cp.phase === 'on'"):
+                break
+            time.sleep(0.25)
+        else:
+            raise SystemExit("FAILED  recording: " + page.evaluate("() => JSON.stringify(cp)"))
+        print("ok      recording")
         time.sleep(3)
         page.evaluate("() => send('cpStop')")
         wait("a recording", "() => cp.phase === 'off' && cpItems[0].video && cpItems[0].size > 20000")

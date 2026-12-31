@@ -29,6 +29,7 @@ public static partial class SetupBackup
         ["apps.json"] = [],
         ["artwork.json"] = ["Found", "Looked", "Software", "Fixed"],
         ["capture.json"] = [],
+        ["converter.json"] = ["Folder"],
         ["countdowns.json"] = ["peers", "checked"],
         ["displays.json"] = ["Software"],
         ["files.json"] = ["ReadIn"],
@@ -133,7 +134,7 @@ public static partial class SetupBackup
     {
         ["settings.json/Theme"] = "Look", ["settings.json/Accent"] = "Look", ["page/theme"] = "Look", ["page/accent"] = "Look",
         ["settings.json/Sidebar"] = "Sidebar", ["page/navLayout"] = "Sidebar", ["page/sidebar"] = "Sidebar",
-        ["shortcuts.json"] = "Text shortcuts", ["apps.json"] = "App categories", ["countdowns.json"] = "Countdowns",
+        ["shortcuts.json"] = "Text shortcuts", ["apps.json"] = "App categories", ["countdowns.json"] = "Countdowns", ["converter.json"] = "Converter",
         ["games.json"] = "Games", ["gamedetails.json"] = "Games", ["wishlist.json"] = "Game wishlist", ["page/gamesLook"] = "Games", ["page/wishSort"] = "Game wishlist", ["artwork.json"] = "Game artwork", ["artwork"] = "Game artwork", ["gameboost-settings.json"] = "Game Boost",
         ["files.json"] = "Files", ["git.json"] = "Git", ["maintenance.json"] = "Maintenance", ["spotlight.json"] = "Spotlight", ["shelf.json"] = "Shelf",
         ["displays.json"] = "Displays", ["capture.json"] = "Screenshots and recordings", ["mic.json"] = "Microphone", ["textgrab.json"] = "Copy text from the screen", ["phone-speaker.json"] = "iPhone audio",

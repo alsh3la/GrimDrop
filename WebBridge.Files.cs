@@ -72,6 +72,7 @@ public sealed partial class WebBridge
             case "flPreview": await PreviewAsync(msg?["id"]?.GetValue<long>() ?? 0); break;
 
             // Actions
+            case "flConvert": if (await Chosen() is { Count: > 0 } toConvert) AddToConverter(toConvert); else Say("This file isn't there any more."); break;
             case "flOpen": case "flShow": case "flSend": case "flShelf": case "flCopy": case "flPicture":
                 var paths = await Chosen();
                 if (paths.Count == 0) { Say("This file isn't there any more."); break; }

@@ -63,6 +63,7 @@ public sealed partial class WebBridge : IDisposable
         _window.Files.Folder.Changed += PushFolder;
         ListenToChanges(true);
         ListenToTools(true);
+        _window.Converter.Changed += PushConverter;
         ListenToCapture(true);
         _window.Updater.Changed += PushUpdate;
         _window.Spotlight.Changed += PushSpotlight;
@@ -169,6 +170,7 @@ public sealed partial class WebBridge : IDisposable
                     PushApps();
                     PushCategories();
                     PushInternet();
+                    PushConverter();
                     PushGit();
                     PushUpdate();
                     PushCountdowns();
@@ -399,6 +401,7 @@ public sealed partial class WebBridge : IDisposable
                 case { } tool when tool.StartsWith("ts") || tool.StartsWith("ap") || tool.StartsWith("in"): await OnToolsAsync(tool, msg); break;
                 case { } capture when capture.StartsWith("cp"): await OnCaptureAsync(capture, msg); break;
                 case { } info when info is "giOpen" or "giClose" or "giFind" or "giStop" or "giChoose" or "giSkip" or "giAuto" or "giShot" or "giLink": await OnGameInfoAsync(info, msg); break;
+                case { } convert when convert.StartsWith("cv"): await OnConvertAsync(convert, msg); break;
                 case { } wish when wish.StartsWith("wl"): await OnWishlistAsync(wish, msg); break;
                 case { } account when account.StartsWith("acc"): await OnAccountAsync(account, msg); break;
                 case "nbShow": PushNetBlock(); break;
@@ -1044,6 +1047,7 @@ public sealed partial class WebBridge : IDisposable
         _window.Files.Folder.Changed -= PushFolder;
         ListenToChanges(false);
         ListenToTools(false);
+        _window.Converter.Changed -= PushConverter;
         ListenToCapture(false);
         _window.Updater.Changed -= PushUpdate;
         _window.Spotlight.Changed -= PushSpotlight;
