@@ -101,3 +101,6 @@ public static partial class FileKinds
     public static bool CloudOnly(FileAttributes attributes) =>
         ((int)attributes & 0x0040_0000) != 0 || attributes.HasFlag(FileAttributes.Offline);     // FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
 }
+
+/// What Windows knows about a video or a song. Words: the text in a screenshot.
+public sealed record FileFacts(string? Title = null, string? Artist = null, string? Album = null, int Track = 0, double Seconds = 0, int Width = 0, int Height = 0, string? Words = null);

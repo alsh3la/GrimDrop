@@ -69,7 +69,7 @@ function onMessage(msg) {
   else if (msg.type === "musicbot") renderMusicBot(msg);
   else if (msg.type === "discordmusic") renderDiscordMusic(msg);
   else if (msg.type === "mbReply") { if (msg.text) mbToast(msg.text); }
-  else if (msg.type === "account") renderAccountSync(msg);
+  else if (msg.type === "account") { renderAccountSync(msg); drDraw(); }
   else if (msg.type === "accountIn") accountIn(msg);
   else if (msg.type === "accountBusy") requestRefused(msg.text);
   else if (msg.type === "backupPicked") confirmRestore(msg);
@@ -106,6 +106,8 @@ function onMessage(msg) {
   else if (msg.type === "grab") renderGrab(msg);
   else if (msg.type === "displays") renderDisplays(msg);
   else if (msg.type === "awake") renderAwake(msg);
+  else if (msg.type === "powerTimer") renderPowerTimer(msg);
+  else if (msg.type === "powerTimerOpen") ptOpen();
   else if (msg.type === "awakeApps") {
     const sel = $("awake-app");
     sel.innerHTML = '<option value="">While an app runs…</option>' + (msg.apps || []).map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("");
@@ -116,6 +118,9 @@ function onMessage(msg) {
     if (!msg.on) dragDepth = 0;
   }
   else if (msg.type === "songs") songsCame(msg);
+  else if (msg.type === "drive") renderDrive(msg);
+  else if (msg.type === "driveSongs") renderDriveSongs(msg);
+  else if (msg.type === "driveSong") renderDriveSong(msg);
   else if (msg.type === "internetWeek" || msg.type === "drives") homeCardCame(msg);
   else if (msg.type === "profile") { profile = msg; if (state) renderAccount(state); }
   drawHomeCards(msg.type);

@@ -351,6 +351,29 @@ try:
         page.click("#vt-lock"); wait("locked with its recovery code next", "() => vt.phase === 'locked'")
         page.click("#vt-forgot"); page.fill("#vt-code", code.lower()); page.click("#vt-code-yes"); wait("the code opens it", "() => vt.phase === 'open' && vt.wantsPin")
         assert "Grim vault.txt" not in "".join(f.read_text(encoding="utf-8-sig", errors="replace") for f in (data / "logs").glob("*")), "a private name is in the log"
+        # the shutdown timer: its warning is a real window over everything, and Cancel in it stops the timer. Set to lock, in case it doesn't.
+        page.evaluate("() => { send('ptSet', { key: 'action', text: 'lock' }); send('ptSet', { key: 'warn', number: 5 }); send('ptStart', { how: 'after', hours: 0, minutes: 4, at: '' }); }")
+        wait("the timer warns", "() => pt.on && pt.warning && pt.settings.action === 'lock'")
+        press = ("Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $a = [Windows.Automation.AutomationElement]; $by = [Windows.Automation.PropertyCondition]; "
+                 "$w = $a::RootElement.FindFirst('Children', (New-Object $by $a::NameProperty, 'Grim shutdown timer')); if (!$w) { 'no window'; exit }; "
+                 "$w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }; "
+                 "$b = $w.FindFirst('Descendants', (New-Object $by $a::NameProperty, 'NAME')); $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()")
+        if shots:
+            time.sleep(1)
+            subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.SystemInformation]::VirtualScreen; "
+                            "$i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); "
+                            f"$i.Save('{shots / 'timer-warning.png'}')"], capture_output=True)
+        def button(name):
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", press.replace("NAME", name)], capture_output=True, text=True, errors="replace")
+            print("        ", " | ".join(r.stdout.split("\n")), r.stderr[:600])
+            assert "Locking in" in r.stdout and not r.stderr, "the warning's window"
+        button("10 more minutes")
+        wait("10 more minutes", "() => pt.on && !pt.warning && pt.due - Date.now() > 12 * 60000")
+        page.evaluate("() => send('ptSet', { key: 'warn', number: 15 })")
+        wait("an earlier warning shows at once", "() => pt.warning")
+        button("Cancel")
+        wait("Cancel turns it off", "() => !pt.on")
+        assert '"Warn":15' in (data / "powertimer.json").read_text(encoding="utf-8")
         page.click('[data-page="shortcuts"]'); page.click("#ts-add")
         page.fill("#ts-keys", ";grim"); page.fill("#ts-text", "typed by Grim"); page.click("#ts-yes")
         wait("a text shortcut", "() => ts.items.some((i) => i.keys === ';grim') && document.getElementById('ts-editor').classList.contains('hidden')")

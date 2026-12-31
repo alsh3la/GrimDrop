@@ -48,14 +48,24 @@ public static class PowerControl
         }
     }
 
-    private static void Shutdown(string args)
+    /// The shutdown timer's end, after its own warning. Without `force` an app that asks to save can stop it, as from the Start menu
+    /// (Windows forces every shutdown with a wait, so there is none here). Sleep returns when the PC is awake again.
+    public static void Now(string action, bool force)
+    {
+        if (action is not ("shutdown" or "restart")) { Run(action); return; }
+        if (Shutdown($"{(action == "restart" ? "/r" : "/s")}{(force ? " /f" : "")} /t 0") is { } code and not 0)
+            throw new InvalidOperationException($"Windows refused (code {code}).");
+    }
+
+    /// Windows' answer, or null when it takes longer.
+    private static int? Shutdown(string args)
     {
         using var p = Process.Start(new ProcessStartInfo("shutdown.exe", args)
         {
             CreateNoWindow = true,
             UseShellExecute = false,
         });
-        p?.WaitForExit(5000);
+        return p?.WaitForExit(5000) == true ? p.ExitCode : null;
     }
 
     /// MAC addresses of wired/Wi-Fi adapters that are up (the one with a gateway first), and the subnet broadcast.

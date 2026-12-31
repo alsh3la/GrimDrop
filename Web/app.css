@@ -513,6 +513,28 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; heigh
 .awake-dot.on { background: var(--warn); }
 .awake-grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .awake-app .select { width: 100%; }
+/* The shutdown timer: its window and Home's card */
+#pt { z-index: 13; }                                       /* over the player's bar */
+.pt { max-height: calc(100vh - 40px); overflow-y: auto; }
+.pt .seg { margin: 16px 0 0; }
+.pt-pick { display: grid; justify-items: center; gap: 12px; padding: 16px 0; }
+.pt-time { display: flex; align-items: center; gap: 12px; color: var(--text-2); }
+.pt-time label { display: flex; align-items: center; gap: 8px; }
+.pt-time input { height: 48px; padding: 0 8px; font-size: 24px; font-weight: 600; text-align: center; }
+.pt-time input[type="number"] { width: 76px; }
+.pt-left { font: 600 44px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.pt-when { color: var(--text-2); text-align: center; }
+.pt-note { margin-top: 12px; }
+.pt-rows .row { min-height: 52px; padding-block: 9px; }
+.pt-col { display: grid; gap: 8px; }
+.hc-pt .pt-time input { height: 36px; font-size: 18px; }
+.hc-pt .pt-time input[type="number"] { width: 58px; }
+.hc-pt .pt-left { font-size: 36px; }
+.hc-pt .pt-when { text-align: left; }
+@container (max-width: 300px) and (max-height: 165px) { #hc-pt-chips { display: none; } }
+.pt-line { display: flex; gap: 8px; }
+.pt-line > .select { flex: 1; min-width: 0; }
+.pt-line > .btn { flex: none; }
 .speaker-card { display: grid; gap: 12px; padding: 14px var(--pad); }
 .speaker-row { display: flex; gap: 8px; }
 .speaker-row .select { flex: 1; min-width: 0; }
@@ -1110,7 +1132,7 @@ button.art-item { cursor: pointer; }
 .mu-player { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 0 24px; align-items: end; padding: 20px; }
 .mu-player > .cover { grid-row: 1 / 3; width: 200px; }
 #mu-cover > svg:not([preserveAspectRatio]) { width: 64px; height: 64px; }
-.mu-player .player-title { font-size: 34px; }
+.mu-player .player-title { font-size: 34px; padding-bottom: .15em; }
 .mu-player .volume input { min-width: 0; flex: 1; }
 .mu-ctl { align-self: start; }
 .player-time input { flex: 1; min-width: 0; }
@@ -1129,6 +1151,14 @@ button.art-item { cursor: pointer; }
 .album b, .album small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .album b { font-weight: 600; }
 .album small { color: var(--text-2); font-size: 13px; }
+.dr-folder { padding-left: 10px; }
+.dr-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 2px 0; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; }
+.dr-open .app-name, .dr-open .app-sub { display: block; }
+.dr-open .fold-chev { flex: none; width: 16px; height: 16px; color: var(--text-3); transition: transform .15s; }
+.dr-open[aria-expanded="true"] .fold-chev { transform: rotate(90deg); }
+#dr-list { max-height: 460px; overflow: auto; }
+#dr-wrong .row-sub { flex: 1; color: var(--warn); }
+#dr-note { border-top: 1px solid var(--line); padding: 12px var(--pad); font-size: 13px; }
 .fold { margin-top: 14px; }
 .fold summary { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 18px; font-weight: 600; list-style: none; cursor: pointer; }
 .fold summary::-webkit-details-marker { display: none; }

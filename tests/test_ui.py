@@ -367,7 +367,7 @@ with sync_playwright() as p:
     page.click("#hb-add"); assert page.is_disabled('[data-new="gpu"]') and page.is_visible('[data-new="mic"]')
     page.keyboard.press("Control+2"); assert page.is_visible("#page-home"), "shortcuts wait for the list"
     page.keyboard.press("Escape"); assert page.is_hidden("#adder") and page.evaluate("() => document.activeElement.id") == "hb-add"
-    for name in ("mic", "internet", "storage", "clip", "git", "wish", "capture", "awake", "remote"):
+    for name in ("mic", "internet", "storage", "clip", "git", "wish", "capture", "awake", "timer", "remote"):
         page.click("#hb-add"); page.click(f'[data-new="{name}"]'); assert cards()[-1] == name and page.is_hidden("#adder")
     page.click("#hb-done"); page.wait_for_timeout(300)
     assert page.evaluate(apart) and page.is_hidden("#hb-done") and page.locator(".hole").count() == 0
@@ -380,6 +380,15 @@ with sync_playwright() as p:
     assert "rs-iphone connected" in text("remote") and page.is_visible("#hc-remote .hc-qr"); page.click("[data-hrc]"); expect("rcTurn {on: false}", "remote control off")
     page.evaluate("() => { window.rcWas = rc; onMessage({ ...rc, on: false, links: [], guests: [] }); }"); page.click("[data-hrc]"); expect("rcTurn {on: true}", "and on")
     page.evaluate("() => onMessage({ ...rc, version: null })"); assert "Set it up" in text("remote"); page.evaluate("() => onMessage(rcWas)")
+    # the shutdown timer: its card
+    page.fill("#hc-pt-h", "2"); page.fill("#hc-pt-m", "15"); page.click("#hc-pt-start"); expect("ptStart {how: after, hours: 2, minutes: 15", "start the shutdown timer")
+    page.select_option("#hc-pt-action", "sleep"); expect("ptSet {key: action, text: sleep}", "what happens")
+    page.evaluate("() => { window.ptWas = pt; onMessage({ ...pt, on: true, due: Date.now() + 8100e3 }); }"); assert "2:1" in text("timer") and "Shuts down at" in text("timer") and page.is_hidden("#hc-pt-start") and page.evaluate("() => { const e = document.querySelector('.hc-pt'); return e.scrollHeight <= e.clientHeight; }"), text("timer")
+    if shots: page.locator('[data-card="timer"]').screenshot(path=os.path.join(shots, "timer-card-on.png"))
+    page.click('[data-card="timer"] [data-ptadd]'); expect("ptAdd {minutes: 15}", "more time"); page.click("#hc-pt-stop"); expect("ptStop", "cancel the timer")
+    page.evaluate("() => onMessage(ptWas)")
+    page.click("#hc-pt-more"); assert page.is_visible("#pt"); page.keyboard.press("Escape")
+    assert page.evaluate("() => { const e = document.querySelector('.hc-pt'); return e.scrollHeight <= e.clientHeight; }"), "the timer fits in its card"
     page.click("[data-hclip] >> nth=0"); expect("clipCopy {id: a}", "copy again")
     page.evaluate("() => onMessage({ ...library, games: library.games.map((g) => ({ ...g, playing: false })) })"); page.click("[data-hplay]"); expect("gamesPlay {key: ", "play the last game")
     page.click("[data-hwish] >> nth=0"); assert page.is_visible("#wl-list"); page.click('[data-page="home"]')
@@ -388,7 +397,7 @@ with sync_playwright() as p:
     # narrow windows have two columns and their own sizes; it is all there again after a restart
     page.set_viewport_size({"width": 800, "height": 1500}); page.wait_for_timeout(300); assert page.evaluate("() => hb.cols") == 2 and page.evaluate(apart)
     page.set_viewport_size({"width": 1240, "height": 1500}); kept = cards()
-    page.reload(); page.wait_for_timeout(300); assert cards() == kept and len(kept) == 18
+    page.reload(); page.wait_for_timeout(300); assert cards() == kept and len(kept) == 19
     # what Grim has saved wins; an old state on its way doesn't undo a change; bad data is repaired
     page.evaluate("""() => { const items = [{ id: "music", w: 9, h: 0, nw: "x", nh: 2 }, { id: "music" }, { id: "gone" }, null, 5, { id: "constructor" }, { id: "gpu", w: 2, h: 3, nw: 2, nh: 3 }];
         onMessage({ ...state, home: JSON.stringify({ v: 1, items }) }); }""")
@@ -429,6 +438,25 @@ with sync_playwright() as p:
     page.evaluate("() => hbRemove('music')"); assert page.is_visible("#fl-player") and page.is_hidden("#mu-mini")
     page.click('[data-page="music"]'); page.click('[data-mu="stop"]'); page.click("#ask-yes"); page.wait_for_timeout(50); assert page.inner_text("#mu-title") == "Nothing playing"
     page.click('[data-dellist="0"]'); page.click("#ask-yes"); page.wait_for_timeout(50); assert "No playlists yet" in page.inner_text("#mu-lists")
+    # Google Drive: folders, search next to the PC's songs, a playlist with both, options
+    page.route("https://files.grim.invalid/drive/*", lambda r: r.fulfill(status=200, content_type="audio/wav", body=quiet.getvalue()))
+    assert page.locator(".dr-folder").count() == 3 and page.is_hidden("#dr-off") and "2 songs in a format" in page.inner_text("#dr-note")
+    page.click('[data-dr-open="f1"]'); assert page.locator("#dr-list .cover").count() == 3 and "<b>" in page.inner_text("#dr-list")
+    page.click('[data-dr-now="d2"]'); page.wait_for_timeout(60); assert page.inner_text("#mu-title") == "Open Windows" and len(queue()) == 1 and any("id: d2, next: d3" in x for x in sent[-6:]), sent[-6:]
+    page.evaluate("() => onMessage({ type: 'driveSong', song: { ...dr.songs.get('d3'), artist: 'Someone', seconds: 100, here: true } })"); assert "Someone" in page.inner_text("#mu-queue"), "what the song itself says reaches the queue"
+    page.fill("#mu-q", "nora"); page.wait_for_timeout(300); page.click("[data-found] >> nth=0")
+    page.fill("#mu-q", "سالم"); page.wait_for_timeout(300); assert "Google Drive" in page.inner_text("#mu-found"); page.keyboard.press("Enter"); assert queue()[-1] == "ليل البحر"
+    both = ["Harbor Lights", page.inner_text("#mu-title")] + queue()
+    page.fill("#mu-lname", "Both"); page.keyboard.press("Enter"); page.click('[data-mu="stop"]'); page.click("#ask-yes"); page.click('[data-list="0"]'); page.wait_for_timeout(120)
+    assert [page.inner_text("#mu-title")] + queue() == both, (both, page.inner_text("#mu-title"), queue())
+    if shots: page.screenshot(path=os.path.join(shots, "music-drive.png"), full_page=True)
+    page.click('[data-dellist="0"]'); page.click("#ask-yes")
+    page.click('[data-dr-save="*"]'); assert "Save 5 songs" in page.inner_text("#ask-title") and "38.1 MB" in page.inner_text("#ask-text"), page.inner_text("#ask-text"); page.click("#ask-yes"); expect("drSave", "save a folder")
+    page.click("#dr-options summary"); page.select_option("#dr-folder", "f1"); expect("drFolder {id: f1}", "one folder"); page.select_option("#dr-space", "5000"); expect("drSpace {mb: 5000}", "space")
+    page.evaluate("() => onMessage({ ...dr.state, problem: 'The API is off.', help: 'api', saving: { done: 1, total: 5, failed: 0 } })"); assert "2 of 5" in page.inner_text("#dr-saving"); page.click("#dr-api"); expect("drApi", "help")
+    page.click('[data-mu="stop"]'); page.click("#ask-yes"); page.click("#dr-disconnect"); page.click("#ask-yes"); expect("drOff", "disconnect")
+    page.evaluate("() => onMessage({ ...dr.state, connected: false, problem: null, saving: null })"); page.click("#dr-connect"); expect("drConnect", "connect"); assert page.is_hidden("#dr-options")
+    page.evaluate("() => onMessage({ ...dr.state, asking: true })"); page.click("#dr-connect"); expect("drStop", "cancel")
     # a bot's song has a small player there
     page.click('[data-place-to="party"]'); page.click('[data-page="home"]'); assert page.is_visible("#mu-mini") and "Midnight Drive" in page.inner_text("#mu-mini")
     page.click('#mu-mini [data-mu="next"]'); expect("text: skip", "skip from the small player"); page.click("#mu-mini .mu-open"); assert page.is_visible("#page-music")
@@ -491,6 +519,25 @@ with sync_playwright() as p:
     page.keyboard.press("Control+1"); page.click("#sb-awake")
     assert page.is_visible("#mb-awake")
     page.click("#sb-mic"); expect("micToggle", "mic")
+
+    # the shutdown timer: from the quick buttons, with its choices, and in the status bar while it's on
+    page.click('[data-page="home"]'); page.click("#q-timer"); assert page.is_visible("#pt") and page.evaluate("() => document.activeElement.id") == "pt-h"
+    page.click('#pt-chips [data-h="3"]'); page.click("#pt-start"); expect("ptStart {how: after, hours: 3, minutes: 0", "after 3 hours")
+    page.fill("#pt-m", "20"); page.keyboard.press("Enter"); expect("hours: 3, minutes: 20", "Enter starts it")
+    if shots: page.screenshot(path=os.path.join(shots, "timer.png"))
+    page.click('[data-how="at"]'); page.fill("#pt-at", "22:45"); page.click("#pt-start"); expect("at: 22:45", "at a time"); assert "how: at" in sent[-1]
+    page.select_option("#pt-warn", "5"); expect("ptSet {key: warn, number: 5}", "warn earlier")
+    page.click('label:has([data-pt="waitForGame"])'); expect("ptSet {key: waitForGame, on: true}", "wait for a game")
+    page.click('label:has([data-pt="force"])'); expect("ptSet {key: force, on: true}", "close apps")
+    page.evaluate("() => { window.ptWas = pt; onMessage({ ...pt, on: true, due: Date.now() + 600e3, settings: { ...pt.settings, action: 'lock' } }); }")
+    assert page.is_hidden('[data-pt="force"]') and page.is_hidden('[data-pt="waitForGame"]') and "Locks at" in page.inner_text("#pt-when") and page.is_hidden("#pt-start")
+    if shots: page.screenshot(path=os.path.join(shots, "timer-on.png"))
+    page.keyboard.press("Control+2"); assert page.is_visible("#page-home"), "shortcuts wait for the window"
+    page.keyboard.press("Escape"); assert page.is_hidden("#pt") and "Locks in" in page.inner_text("#sb-timer") and re.match(r"(10:00|9:5\d)", page.inner_text("#q-timer-label"))
+    page.evaluate("() => onMessage({ ...pt, waiting: 'files are being sent or received' })"); page.click("#sb-timer"); assert "Files are being sent" in page.inner_text("#pt-when") and "Waiting" in page.inner_text("#sb-timer")
+    page.click("#pt-stop"); expect("ptStop", "cancel"); page.evaluate("() => onMessage(ptWas)"); assert page.is_hidden("#sb-timer") and page.is_visible("#pt-start"); page.click("#pt-close")
+    page.evaluate("() => onMessage({ type: 'awake', on: false, hold: true, mode: 'off', text: 'Awake while the shutdown timer is on', screen: false })"); assert page.is_hidden("#sb-awake")
+    page.keyboard.press("Control+k"); page.keyboard.type("shut down after"); page.keyboard.press("Enter"); assert page.is_visible("#pt"); page.keyboard.press("Escape")
 
     # Discord bot
     page.evaluate("() => goTo('discord')")                 # its own page until 4.0

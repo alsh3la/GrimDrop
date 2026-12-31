@@ -375,6 +375,11 @@ iPhone/Mac: clip, info, alert). Grim on iPhone/Mac hides PC buttons the PC doesn
 - **Home › Keep awake**: 30 min / 1 h / 3 h, until transfers finish (1 min after the last one), while an app runs
   (e.g. the VM), or until turned off; optional screen on. `SetThreadExecutionState`, released if Grim quits. Also in
   the tray menu and Ctrl+K.
+- **Shutdown timer** (`PowerTimer.cs`, `PowerWarning.cs`): shut down, restart, sleep or lock after hours and minutes, or at a time. From
+  Home's quick buttons and its own card, Ctrl+K, Spotlight and the tray menu. A window over everything warns 1 to 15 minutes before, with Cancel,
+  10 more minutes and now; *Cancel shutdown* on the iPhone stops it too. Options: wait for what Grim is doing (sending, recording, converting…),
+  wait while a game runs, close apps that ask to save (`shutdown /f`; without it such an app can stop the shutdown), sound. The PC stays awake
+  while it's on. It ends when Grim quits, and when the PC slept through its time. Test: `tests/powertimer`.
 - **Home › Displays**: brightness, contrast and input of external monitors over DDC/CI (dxva2), with Night / Day /
   Game presets. Turn on DDC/CI in the monitor's own menu if a monitor doesn't show up.
 
@@ -428,6 +433,10 @@ Ctrl+Z undoes. The layout is part of the setup backup and sync. Narrow windows s
 ## Music
 One page for everything that plays, each place with its own song, queue and playlists:
 - **This PC**: the songs Grim's Files page knows. Search, albums, a queue you can save as a playlist, and iPhone audio on this PC.
+- **Google Drive** (on This PC, `DriveMusic.cs`): the songs in your Drive by folder, in the same player, search and playlists. *Connect* asks Google in the browser;
+  Grim can only read, and the key stays on this PC, encrypted. A song plays while it comes in and stays in `%LOCALAPPDATA%\Grim\DriveMusic` up to the space you choose.
+  *Save to this PC* keeps songs for good, in the same folders. Options: which folder, songs shared with you, space, where to save. Needs the account with Google set up
+  ([Account/README.md](Account/README.md), *Google Drive*).
 - **PlayStation party**: the PS Music Bot (`MusicBot`), with friends, limits, checks and setup below it.
 - **Discord**: your Discord music bot. Add songs, skip, pause, loop, change the queue and play the playlists its owner can see.
 
@@ -457,7 +466,7 @@ The service runs on RS's Cloudflare and is made for more apps than Grim: [Accoun
 **Settings › Backup** saves the setup in one `.grimbackup` file (plain JSON) and restores it, on this PC or another one (`SetupBackup.cs`).
 - In it: settings, theme, accent and sidebar, shortcuts, Spotlight pins, games and boost options, display presets, repository folders,
   text shortcuts, app categories, the rules for Downloads, maintenance choices, countdowns, screenshot and recording settings, and the account picture. A new settings file has to be added to the list in `SetupBackup.cs`.
-- Not in it: this PC's key and paired devices, the bots' tokens and links, blocked programs, Spotlight history and the Shelf's files.
+- Not in it: this PC's key and paired devices, the bots' tokens and links, the Google Drive connection, blocked programs, Spotlight history and the Shelf's files.
   Restoring leaves the ones on the PC as they are.
 - Restoring restarts Grim: the backup is put in place at start, before anything reads its settings. The setup from before is kept
   in `%LOCALAPPDATA%\Grim\before-restore.grimbackup`. Paths in the old PC's user folder point to the new one's.
@@ -479,6 +488,7 @@ dotnet run --project tests/games       # finding installed games and their artwo
 dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)
 dotnet run --project tests/netblock    # blocking a program's internet (Windows, as administrator)
 dotnet run --project tests/shortcuts   # text shortcuts: what is allowed, date, time and cursor
+dotnet run --project tests/drive       # songs from Google Drive: the list, playing while they come in, space, saving
 dotnet run --project tests/categories  # your own app categories: what is allowed, moving, reading a damaged file
 dotnet run --project tests/shortcutkeys # typing them into a real text box (Windows)
 dotnet run --project tests/apps        # installed apps, uninstalling one, updates (Windows, a build machine: it updates an app)

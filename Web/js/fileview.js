@@ -3,7 +3,7 @@
 
 const FL_FILES = "https://files.grim.invalid";
 const flv = { on: flStore("fl-prev") !== false, id: null, data: null, at: -1 };
-const flUrl = (kind, f, more = "") => `${FL_FILES}/${kind}/${f.id}${more}?v=${f.date}-${f.size}`;
+const flUrl = (kind, f, more = "") => f.drive ? `${FL_FILES}/drive/${f.id}?v=${f.date}-${f.size}` : `${FL_FILES}/${kind}/${f.id}${more}?v=${f.date}-${f.size}`;
 
 // MARK: Panel
 
@@ -251,6 +251,7 @@ function flpStart(step) {
   flpAudio.volume = flpVolume();
   flpAudio.src = flUrl("raw", f);
   flpAudio.play().catch(() => {});
+  if (f.drive) drStarted(f);
   renderPlayer();
 }
 function flpStop() {
@@ -296,7 +297,7 @@ flpAudio.addEventListener("ended", () => { if (flp.at < flp.order.length - 1) fl
 flpAudio.addEventListener("error", () => {
   const f = flpNow();
   if (!f || !flpAudio.getAttribute("src")) return;
-  toast(`Grim can’t play “${f.name}”. Open it in your usual player.`);
+  toast(f.drive ? `“${f.title || f.name}” didn’t play from Google Drive.` : `Grim can’t play “${f.name}”. Open it in your usual player.`);
   if (flp.at < flp.order.length - 1 && (flp.fails = (flp.fails || 0) + 1) < 5) flpNext(); else { flp.fails = 0; flpStop(); }
 });
 flpAudio.addEventListener("playing", () => { flp.fails = 0; });

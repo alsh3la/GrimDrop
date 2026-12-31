@@ -9,8 +9,8 @@ namespace Drop;
 /// back to this PC. It's only good together with `Secret`, which never leaves Grim until then.
 public sealed record GoogleTicket(string Ticket, string Secret)
 {
-    /// `open` opens the browser. Waits until the person is done there, or 5 minutes.
-    public static async Task<GoogleTicket> AskAsync(string address, Action<string> open, CancellationToken ct)
+    /// `open` opens the browser. Waits until the person is done there, or 5 minutes. `drive` asks to read Google Drive instead of who it is.
+    public static async Task<GoogleTicket> AskAsync(string address, Action<string> open, CancellationToken ct, bool drive = false)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         stop.CancelAfter(TimeSpan.FromMinutes(5));
@@ -20,7 +20,7 @@ public sealed record GoogleTicket(string Ticket, string Secret)
         listener.Start();
         try
         {
-            open($"{address}/v1/google/start?port={((IPEndPoint)listener.LocalEndpoint).Port}&check={check}");
+            open($"{address}/v1/google/start?port={((IPEndPoint)listener.LocalEndpoint).Port}&check={check}{(drive ? "&for=drive" : "")}");
             while (true)
             {
                 using var browser = await listener.AcceptTcpClientAsync(stop.Token);

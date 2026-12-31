@@ -60,6 +60,8 @@ function commands() {
   ACCENTS.forEach(([id, name]) => add("Actions", `Accent color: ${name}`, () => setAccent(id)));
   if (!narrow.matches) add("Actions", sideCollapsed ? "Expand the sidebar" : "Collapse the sidebar", toggleSidebar, "Ctrl B");
   if (!narrow.matches) add("Actions", sideEditing ? "Done editing the sidebar" : "Edit the sidebar: groups, order and icons", () => setSideEditing(!sideEditing));
+  add("Actions", pt?.on ? "Shutdown timer: see or change it" : "Shut down after a while…", ptOpen);
+  if (pt?.on) add("Actions", "Cancel the shutdown timer", () => send("ptStop"));
   add("Actions", "Keep awake for 1 hour", () => send("awake", { mode: "timer", minutes: 60 }));
   add("Actions", "Keep awake until transfers finish", () => send("awake", { mode: "transfers" }));
   add("Actions", "Stop keeping awake", () => send("awake", { mode: "off" }));
@@ -74,7 +76,7 @@ function commands() {
     (mb.state?.lists || []).forEach((l) => add("Music Bot", `Queue the playlist “${l.name}”`, () => send("mbCmd", { text: "load " + l.name }), `${l.count} songs`));
   }
   Object.entries(MU_PLACES).forEach(([id, p]) => add("Pages", `Music › ${p.name}`, () => muOpen(id)));
-  mu.lists.forEach((l) => add("Music", `Play “${l.name}” on this PC`, () => send("flSongs", { token: 0, paths: l.songs.map((x) => x.path) }), `${l.songs.length} songs`));
+  mu.lists.forEach((l) => add("Music", `Play “${l.name}” on this PC`, () => muPlayList(l), `${l.songs.length} songs`));
   add("Actions", "Edit Home: add, move and resize cards", () => { goTo("home"); hbEdit(true); });
   if (dm?.token) add("Actions", dm.on ? "Turn the Discord bot off" : "Turn the Discord bot on", () => send("dmOn", { on: !dm.on }));
   if (account) add("Actions", account.signedIn ? "Sync my setup now" : "Sign in to your account…", () => { $("account").click(); if (account.signedIn) send("accSync"); else accountOpen(); });

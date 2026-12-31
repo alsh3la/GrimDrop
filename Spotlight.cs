@@ -661,6 +661,8 @@ public sealed class Spotlight : IDisposable
             new("grim.mic", "Mute or unmute the microphone", "Toggles every microphone", "mic microphone mute unmute", "mic", () => _main.Mic.Toggle()),
             new("grim.awake1", "Keep the PC awake for 1 hour", "Grim › Keep awake", "awake caffeine sleep stay on", "awake", () => _main.Awake.ForMinutes(60)),
             new("grim.awakeOff", "Stop keeping the PC awake", "Grim › Keep awake", "awake caffeine sleep off", "awake", () => _main.Awake.Stop()),
+            new("grim.timer", "Shut down after a while", "Grim › Shutdown timer", "shutdown timer shut down turn off power sleep restart later schedule hours minutes", "power", () => { _main.ShowWindow(); _main.Bridge.OpenPowerTimer(); }),
+            new("grim.timerOff", "Cancel the shutdown timer", "Grim › Shutdown timer", "shutdown timer cancel stop abort", "power", () => _main.PowerTimer.Stop()),
             new("grim.night", "Display preset: Night", "Dim screens for the evening", "brightness dim night monitor display", "display", () => _ = _main.Displays.ApplyPresetAsync("night")),
             new("grim.day", "Display preset: Day", "Bright screens", "brightness day monitor display", "display", () => _ = _main.Displays.ApplyPresetAsync("day")),
             new("grim.game", "Display preset: Game", "Screens for gaming", "brightness game monitor display", "display", () => _ = _main.Displays.ApplyPresetAsync("game")),

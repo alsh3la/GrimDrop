@@ -60,7 +60,7 @@ All need the token.
 
 ## Google
 Optional: a second way into the same account, without the password. In Google Cloud make an OAuth client of the type **Web application** with the redirect URI
-`ADDRESS/v1/google/back`, then run `deploy.bat -Google` and paste the client ID and secret. Google is only asked who it is (`openid email`); nothing goes to Google Drive.
+`ADDRESS/v1/google/back`, then run `deploy.bat -Google` and paste the client ID and secret. To sign in, Google is only asked who it is (`openid email`); nothing goes to Google Drive.
 
 Google can't open `vault`, so with Google connected the service keeps the account key itself (table `google`). Whoever gets into the Cloudflare account could then read the data.
 `DELETE google` forgets it.
@@ -78,3 +78,17 @@ How an app signs in:
 | `DELETE google` | token | |
 
 `open` is the account key in base64. The one signed up with Google has the Google address as its name, and a recovery code like any other.
+
+## Google Drive
+Optional: an app can read the person's Drive (`drive.readonly`), such as the songs on Grim's Music page. It uses the same OAuth client and redirect URI as signing in. In the same Google Cloud project:
+1. Turn on the **Google Drive API**: [console.cloud.google.com/apis/library/drive.googleapis.com](https://console.cloud.google.com/apis/library/drive.googleapis.com).
+2. **Google Auth Platform › Audience › Publish app**. In *Testing*, Google ends the connection after 7 days. For your own use the app needs no review; Google then
+   says that it hasn't verified the app: **Advanced › Go to …**.
+
+The service keeps nothing of it: the app gets the lasting key and stores it itself; the service only adds the client secret when the app needs a new key for an hour.
+
+| Request | Sends | Answer |
+|---|---|---|
+| `GET google` without a token | | `drive`: whether this works here |
+| `POST google/drive` | token, `ticket, secret` (from `google/start` with `&for=drive`) | `refresh, access, seconds` · `old-ticket` · `no-drive` (not allowed by the person) |
+| `POST google/drive/refresh` | token, `refresh` | `access, seconds` · 409 `drive-off` (ended by Google or the person) |

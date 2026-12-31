@@ -13,8 +13,6 @@ public sealed record IndexedFile(long Id, string Name, string Folder, long Size,
     public string Path => System.IO.Path.Combine(Folder, Name);
 }
 
-/// What Windows knows about a video or a song. Words: the text in a screenshot.
-public sealed record FileFacts(string? Title = null, string? Artist = null, string? Album = null, int Track = 0, double Seconds = 0, int Width = 0, int Height = 0, string? Words = null);
 
 /// A part of a list with a heading: a day, a game, an artist or an album.
 public sealed record FileGroup(string Name, long Count);

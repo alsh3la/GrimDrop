@@ -33,6 +33,7 @@ public static partial class SetupBackup
         ["countdowns.json"] = ["peers", "checked"],
         ["displays.json"] = ["Software"],
         ["downloads.json"] = ["On", "Since", "Sorted"],       // each PC is turned on by itself: it moves files
+        ["drive.json"] = ["SaveTo", "Space"],                 // where and how much depends on the PC's disk
         ["files.json"] = ["ReadIn"],
         ["gameboost-settings.json"] = ["SavedPowerPlan", "SavedCoresPlan", "SavedMinCores", "AfterMax"],
         ["gamedetails.json"] = [],
@@ -42,6 +43,7 @@ public static partial class SetupBackup
         ["mic.json"] = [],
         ["musicbot-settings.json"] = [],
         ["phone-speaker.json"] = ["LastDevice"],
+        ["powertimer.json"] = [],
         ["remote.json"] = ["WithGrim", "Wifi", "Port"],       // each PC is opened by itself
         ["shelf.json"] = ["Items"],
         ["shortcuts.json"] = [],
@@ -140,8 +142,8 @@ public static partial class SetupBackup
         ["settings.json/Home"] = "Home", ["page/homeLayout"] = "Home", ["page/mu-lists"] = "Music playlists", ["page/mu-place"] = "Music playlists",
         ["shortcuts.json"] = "Text shortcuts", ["apps.json"] = "App categories", ["countdowns.json"] = "Countdowns", ["converter.json"] = "Converter",
         ["games.json"] = "Games", ["gamedetails.json"] = "Games", ["wishlist.json"] = "Game wishlist", ["page/gamesLook"] = "Games", ["page/wishSort"] = "Game wishlist", ["artwork.json"] = "Game artwork", ["artwork"] = "Game artwork", ["gameboost-settings.json"] = "Game Boost",
-        ["files.json"] = "Files", ["downloads.json"] = "Sorting Downloads", ["git.json"] = "Git", ["maintenance.json"] = "Maintenance", ["spotlight.json"] = "Spotlight", ["shelf.json"] = "Shelf",
-        ["displays.json"] = "Displays", ["capture.json"] = "Screenshots and recordings", ["remote.json"] = "Remote control", ["vault.json"] = "Vault options", ["mic.json"] = "Microphone", ["textgrab.json"] = "Copy text from the screen", ["phone-speaker.json"] = "iPhone audio",
+        ["files.json"] = "Files", ["downloads.json"] = "Sorting Downloads", ["drive.json"] = "Google Drive songs", ["git.json"] = "Git", ["maintenance.json"] = "Maintenance", ["spotlight.json"] = "Spotlight", ["shelf.json"] = "Shelf",
+        ["displays.json"] = "Displays", ["capture.json"] = "Screenshots and recordings", ["remote.json"] = "Remote control", ["vault.json"] = "Vault options", ["powertimer.json"] = "Shutdown timer", ["mic.json"] = "Microphone", ["textgrab.json"] = "Copy text from the screen", ["phone-speaker.json"] = "iPhone audio",
         ["musicbot-settings.json"] = "Music Bot", ["DiscordMusic/settings.json"] = "Discord Bot", ["picture"] = "Account picture", ["settings.json/Name"] = "Your name",
     };
 
