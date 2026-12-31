@@ -46,6 +46,8 @@ public sealed partial class MainWindow : Window
     public TextGrab Grab { get; }
     public Capture Capture { get; }
     public Awake Awake { get; }
+    public PowerTimer PowerTimer { get; }
+    private readonly PowerWarning _powerWarning;
     public Displays Displays { get; } = new();
     public RemoteControl Remote { get; }
 
@@ -95,6 +97,16 @@ public sealed partial class MainWindow : Window
         Awake.Notice += (title, text) => Notify(title, text, ShowWindow);
         _tray.KeepAwakeRequested += () => { if (Awake.IsOn) Awake.Stop(); else Awake.ForMinutes(60); };
         _tray.IsAwake = () => Awake.IsOn;
+        PowerTimer = new PowerTimer(AppPaths.File("powertimer.json"), run => DispatcherQueue.TryEnqueue(() => run()))
+        {
+            Work = WhatWouldBeCut, Game = () => Session.Boost.ActiveGame, Go = (action, force) => _ = PowerNowAsync(action, force),
+        };
+        PowerTimer.Notice += (title, text) => { if (Session.Notifications) _tray.Notify(title, text, ShowWindow); };
+        PowerTimer.Changed += HoldAwake;
+        _powerWarning = new PowerWarning(PowerTimer, () => Session.Accent);
+        Session.ShutdownCancelled += PowerTimer.Stop;
+        _tray.PowerTimerRequested += () => { if (PowerTimer.On) PowerTimer.Stop(); else { ShowWindow(); _bridge?.OpenPowerTimer(); } };
+        _tray.PowerTimerState = () => PowerTimer.Due is not { } due ? null : PowerTimer.Waiting is { } why ? $"Shutdown timer waits: {why}" : $"{PowerTimer.Does(PowerTimer.Settings.Action)} at {due.LocalDateTime:t}";
         Session.Boost.DisplayPresetRequested += preset => _ = Displays.GamePresetAsync(preset);
         Session.Boost.CandidateFound += name =>
             Notify("Is this a game?", $"{name} is keeping the GPU busy. Open Grim › Game Boost to add it as a game.", ShowWindow);
@@ -195,6 +207,8 @@ public sealed partial class MainWindow : Window
             DiscordMusic.Dispose();
             _fileReader.Dispose();
             Files.Dispose();
+            _powerWarning.Dispose();
+            PowerTimer.Dispose();
             Awake.Dispose();
             Grab.Dispose();
             Capture.Dispose();
@@ -333,6 +347,7 @@ public sealed partial class MainWindow : Window
         if (Capture.Now != Capture.Phase.Off) return "the screen is being recorded";
         if (Remote.Guests.Count > 0 || Remote.Busy is not null) return "this PC is being controlled from another device";
         if (Awake.IsOn) return "Grim keeps the PC awake";
+        if (PowerTimer.On) return "the shutdown timer is on";
         if (Maintenance.Busy is not null || Git.Busy is not null) return "Grim is working";
         if (Files.Ops.Progress is not null) return "files are being moved or copied";
         if (Apps.Updates.Busy == "updating" || Apps.Busy is not null) return "apps are being updated or uninstalled";
@@ -342,6 +357,32 @@ public sealed partial class MainWindow : Window
         if (AppWindow.IsVisible && AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized } && IdleMinutes() < 10)
             return "the window is open";
         return null;
+    }
+
+    /// What a shutdown would cut off in Grim, or null. The timer waits for it.
+    private string? WhatWouldBeCut() =>
+        Session.Transfers.Any(t => t.IsActive) ? "files are being sent or received"
+        : Capture.Now != Capture.Phase.Off ? "the screen is being recorded"
+        : Files.Ops.Progress is not null ? "files are being moved or copied"
+        : Converter.Busy ? "files are being converted"
+        : Apps.Updates.Busy == "updating" || Apps.Busy is not null ? "apps are being updated or uninstalled"
+        : Maintenance.Busy is not null ? "Maintenance is working"
+        : Git.Busy is not null ? "Git is working"
+        : MusicBot.Fetching ? "the music bot's files are being fetched" : null;
+
+    /// The shutdown timer's time is up.
+    private async Task PowerNowAsync(string action, bool force)
+    {
+        try
+        {
+            if (action != "lock") await EndRecordingAsync();
+            await Task.Run(() => PowerControl.Now(action, force));          // sleep only returns when the PC wakes
+        }
+        catch (Exception ex)
+        {
+            Log.Error("power", $"The timer couldn't do it: {action}", ex);
+            _tray.Notify("The shutdown timer couldn't finish", ex.Message, ShowWindow);
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -363,7 +404,8 @@ public sealed partial class MainWindow : Window
         : DiscordMusic.Playing ? "music plays in Discord"
         : DiscordMusic is { KeepAwake: true, IsOn: true } ? "the Discord bot is on"
         : Converter.Busy ? "files are being converted"
-        : Remote is { On: true, Settings.Awake: true } ? "remote control is on" : null);
+        : Remote is { On: true, Settings.Awake: true } ? "remote control is on"
+        : PowerTimer.On ? "the shutdown timer is on" : null);
 
     public void Quit()
     {
@@ -385,10 +427,16 @@ public sealed partial class MainWindow : Window
 
     private async Task FinishRecordingAsync()
     {
-        _ = Capture.StopAsync();
-        for (var i = 0; i < 100 && Capture.Recording; i++) await Task.Delay(100);
+        await EndRecordingAsync();
         _finished = true;
         Quit();
+    }
+
+    private async Task EndRecordingAsync()
+    {
+        if (!Capture.Recording) return;
+        _ = Capture.StopAsync();
+        for (var i = 0; i < 100 && Capture.Recording; i++) await Task.Delay(100);
     }
 
     /// HKCU Run entry; starts hidden in the tray.

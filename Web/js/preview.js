@@ -255,6 +255,7 @@ if (!wv) {
       items: [f(1, "picture", "IMG_4821.HEIC", 2.1e6), f(2, "picture", "صورة العائلة.heic", 2.4e6), f(3, "video", "Hollow Knight 2026.12.29 - 20.15.09.mkv", 812e6), f(4, "video", "A very long name that has to be cut somewhere because it does not fit in the row at all <b>.mov", 96e6, "failed", { note: "The file is damaged, or isn't what its name says." }),
         f(5, "pdf", "Invoice December.pdf", 3.1e5), f(6, "picture", "IMG_4790.HEIC", 1.9e6, "done", { result: "IMG_4790.jpg", resultSize: 1.4e6 }), f(7, "office", "Report.docx", 8.8e5, "done", { result: "Report.pdf", resultSize: 4.1e5 })] });
   }
+  onMessage({ type: "powerTimer", on: false, due: null, warning: false, waiting: null, settings: { action: "shutdown", how: "after", hours: 1, minutes: 30, at: "23:30", warn: 2, sound: true, waitForWork: true, waitForGame: false, force: false } });
   onMessage({ type: "awake", on: true, mode: "app", text: "Awake while vmware-vmx is running", screen: false });
   onMessage({ type: "displays", status: null, inputs: [{ code: 15, name: "DisplayPort 1" }, { code: 17, name: "HDMI 1" }],
     presets: {}, list: [{ id: "\\\\.\\DISPLAY1#0", name: "AOC Q27G2 · Display 1", brightness: 45, contrast: 50, input: 15, primary: true }] });
