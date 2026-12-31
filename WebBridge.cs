@@ -77,6 +77,7 @@ public sealed partial class WebBridge : IDisposable
         _window.Mic.Changed += PushMic;
         _window.Grab.Changed += PushGrab;
         _window.Awake.Changed += PushAwake;
+        _window.PowerTimer.Changed += PushPowerTimer;
         _window.Displays.Changed += PushDisplays;
         _session.Countdowns.Changed += PushCountdowns;
         _session.PropertyChanged += OnChanged;
@@ -187,6 +188,7 @@ public sealed partial class WebBridge : IDisposable
                     PushRemote();
                     PushTranslate();
                     PushAwake();
+                    PushPowerTimer();
                     _ = _window.Displays.RefreshAsync();
                     await PushProfileAsync();
                     StartAccount();
@@ -265,6 +267,7 @@ public sealed partial class WebBridge : IDisposable
                         case "always": _window.Awake.Always(); break;
                     }
                     break;
+                case { } timer when timer.StartsWith("pt"): OnPowerTimer(timer, msg); break;
                 case "awakeScreen": _window.Awake.SetKeepScreenOn(msg?["on"]?.GetValue<bool>() ?? false); break;
                 case "awakeApps": Post(new { type = "awakeApps", apps = await Task.Run(Awake.RunningApps) }); break;
                 case "dispRefresh": await _window.Displays.RefreshAsync(); break;
@@ -1084,6 +1087,7 @@ public sealed partial class WebBridge : IDisposable
         _window.Mic.Changed -= PushMic;
         _window.Grab.Changed -= PushGrab;
         _window.Awake.Changed -= PushAwake;
+        _window.PowerTimer.Changed -= PushPowerTimer;
         _window.Displays.Changed -= PushDisplays;
         _session.Countdowns.Changed -= PushCountdowns;
         _session.PropertyChanged -= OnChanged;

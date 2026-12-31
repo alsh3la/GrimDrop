@@ -57,6 +57,8 @@ jobs:
         run: dotnet run --project tests/protocol
       - name: Countdowns (merge, repeating, alerts)
         run: dotnet run --project tests/countdowns
+      - name: Shutdown timer (warning, waiting, a missed time)
+        run: dotnet run --project tests/powertimer
       - name: Fetching the music bot's files
         run: dotnet run --project tests/botfiles
       - name: Backing up and restoring the setup

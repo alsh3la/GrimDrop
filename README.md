@@ -371,6 +371,11 @@ iPhone/Mac: clip, info, alert). Grim on iPhone/Mac hides PC buttons the PC doesn
 - **Home › Keep awake**: 30 min / 1 h / 3 h, until transfers finish (1 min after the last one), while an app runs
   (e.g. the VM), or until turned off; optional screen on. `SetThreadExecutionState`, released if Grim quits. Also in
   the tray menu and Ctrl+K.
+- **Shutdown timer** (`PowerTimer.cs`, `PowerWarning.cs`): shut down, restart, sleep or lock after hours and minutes, or at a time. From
+  Home's quick buttons and its own card, Ctrl+K, Spotlight and the tray menu. A window over everything warns 1 to 15 minutes before, with Cancel,
+  10 more minutes and now; *Cancel shutdown* on the iPhone stops it too. Options: wait for what Grim is doing (sending, recording, converting…),
+  wait while a game runs, close apps that ask to save (`shutdown /f`; without it such an app can stop the shutdown), sound. The PC stays awake
+  while it's on. It ends when Grim quits, and when the PC slept through its time. Test: `tests/powertimer`.
 - **Home › Displays**: brightness, contrast and input of external monitors over DDC/CI (dxva2), with Night / Day /
   Game presets. Turn on DDC/CI in the monitor's own menu if a monitor doesn't show up.
 

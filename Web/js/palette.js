@@ -61,6 +61,8 @@ function commands() {
   ACCENTS.forEach(([id, name]) => add("Actions", `Accent color: ${name}`, () => setAccent(id)));
   if (!narrow.matches) add("Actions", sideCollapsed ? "Expand the sidebar" : "Collapse the sidebar", toggleSidebar, "Ctrl B");
   if (!narrow.matches) add("Actions", sideEditing ? "Done editing the sidebar" : "Edit the sidebar: groups, order and icons", () => setSideEditing(!sideEditing));
+  add("Actions", pt?.on ? "Shutdown timer: see or change it" : "Shut down after a while…", ptOpen);
+  if (pt?.on) add("Actions", "Cancel the shutdown timer", () => send("ptStop"));
   add("Actions", "Keep awake for 1 hour", () => send("awake", { mode: "timer", minutes: 60 }));
   add("Actions", "Keep awake until transfers finish", () => send("awake", { mode: "transfers" }));
   add("Actions", "Stop keeping awake", () => send("awake", { mode: "off" }));

@@ -579,6 +579,7 @@ public sealed partial class DropSession : ObservableObject, IDisposable
         Log.Info("remote", $"{PowerControl.Describe(action)} requested by {peer}");
         // Give the reply time to leave before the PC goes down.
         await Task.Delay(1500);
+        if (action == "cancel") _ui.TryEnqueue(() => ShutdownCancelled?.Invoke());
         try { PowerControl.Run(action); }
         catch (Exception ex) { _ui.TryEnqueue(() => LastError = $"{PowerControl.Describe(action)} failed: {ex.Message}"); }
     }

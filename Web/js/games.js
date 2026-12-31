@@ -280,7 +280,7 @@ let max = null;                                              // { key, apps, goi
 function openMax(g) {
   max = { key: g.key, apps: null, going: false, back: document.activeElement };
   $("max-title").textContent = `Max performance: ${g.name}`;
-  $("max-note").textContent = "";
+  $("max-note").textContent = pt?.on ? "Your shutdown timer ends when Grim closes." : "";
   renderMax();
   $("max").classList.remove("hidden");
   $("max-cancel").focus({ focusVisible: false });
