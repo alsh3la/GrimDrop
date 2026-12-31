@@ -99,6 +99,25 @@ loginctl enable-linger "$USER" 2>/dev/null || sudo loginctl enable-linger "$USER
 systemctl --user daemon-reload
 systemctl --user enable -q --now grim-music-refresh.timer
 
+# The web panel's key: only links with it can control the bot
+if ! grep -qs '^PANEL_KEY=.' "$CONF/env"; then
+  (umask 077; printf 'PANEL_KEY=%s\nPANEL_PORT=8790\n' "$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')" >> "$CONF/env")
+fi
+chmod 600 "$CONF/env"
+
+# "Grim Music" in the app menu opens the panel
+mkdir -p "$HOME/.local/share/applications"
+cat > "$HOME/.local/share/applications/grim-music.desktop" <<DESKEOF
+[Desktop Entry]
+Type=Application
+Name=Grim Music
+Comment=Control the Discord music bot
+Exec=$BIN/grim-music panel
+Icon=multimedia-player
+Terminal=false
+Categories=AudioVideo;Audio;
+DESKEOF
+
 if ! grep -qs '^DISCORD_TOKEN=.' "$CONF/env"; then
   say "Paste the bot token (Discord Developer Portal → your app → Bot → Reset Token)"
   "$BIN/grim-music" token </dev/tty
@@ -108,5 +127,6 @@ else
 fi
 
 case ":$PATH:" in *":$BIN:"*) ;; *) echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc";; esac
-say "Done ($tag). Use: grim-music status | logs | stop | start | update"
+say "Done ($tag). Open \"Grim Music\" from the app menu, or: grim-music panel"
+echo "Also: grim-music status | logs | run | stop | start | update"
 echo "Only one copy of the bot can use the same token. Turn it off on FadeHost / Windows Grim while this one runs."
