@@ -71,6 +71,8 @@ jobs:
         run: dotnet run --project tests/categories
       - name: Translating and reading codes (rules, codes, a download)
         run: dotnet run --project tests/translate
+      - name: Songs from Google Drive
+        run: dotnet run --project tests/drive
 
   # Two PCs and the account service (Account/cloud) as it runs on Cloudflare: making the account, signing in, syncing.
   account:

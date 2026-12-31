@@ -11,6 +11,12 @@ namespace Drop;
 /// A message for the person, from signing in or making an account.
 public sealed class AccountException(string message) : Exception(message);
 
+/// Google no longer accepts the key to Drive: the person took it back, or it ran out.
+public sealed class DriveOffException() : Exception("Google ended the connection. Connect Google Drive again.");
+
+/// `Refresh` lasts and opens Drive for reading, `Access` works until `Until`.
+public sealed record DriveKeys(string Refresh, string Access, DateTimeOffset Until);
+
 /// RS's own account service (Account\cloud), one login for all of RS's apps. Grim keeps its setup there.
 /// The password never leaves this PC and the service can't read the setup: Account\README.md says how, for the other apps.
 public sealed class OwnAccount : ISetupStore
@@ -177,11 +183,31 @@ public sealed class OwnAccount : ISetupStore
     /// The service forgets the key as well.
     public async Task DisconnectGoogleAsync(CancellationToken ct) { using var answer = await SendAsync(HttpMethod.Delete, "google", null, null, ct); }
 
-    private async Task GoogleReadyAsync(string address, CancellationToken ct)
+    /// Asks Google in the browser to let Grim read Drive. The service only passes the key on; the caller keeps it.
+    public async Task<DriveKeys> ConnectDriveAsync(Action<string> open, CancellationToken ct)
+    {
+        var address = (_saved ?? throw SignedOut()).Address;
+        await GoogleReadyAsync(address, ct, drive: true);
+        var google = await GoogleTicket.AskAsync(address, open, ct, drive: true);
+        return await DriveAsync("google/drive", new JsonObject { ["ticket"] = google.Ticket, ["secret"] = google.Secret }, null, ct);
+    }
+
+    public Task<DriveKeys> RenewDriveAsync(string refresh, CancellationToken ct) => DriveAsync("google/drive/refresh", new JsonObject { ["refresh"] = refresh }, refresh, ct);
+
+    private async Task<DriveKeys> DriveAsync(string path, JsonObject ask, string? refresh, CancellationToken ct)
+    {
+        using var answer = await SendAsync(HttpMethod.Post, path, new StringContent(ask.ToJsonString(), Encoding.UTF8, "application/json"), null, ct);
+        var body = await JsonAsync(answer, ct);
+        var seconds = body["seconds"] is JsonValue v && v.TryGetValue<double>(out var s) ? s : 3000;
+        return new(refresh ?? SetupBackup.Text(body, "refresh") ?? throw NotOurs(), SetupBackup.Text(body, "access") ?? throw NotOurs(), DateTimeOffset.Now.AddSeconds(seconds));
+    }
+
+    private async Task GoogleReadyAsync(string address, CancellationToken ct, bool drive = false)
     {
         using var answer = await _http.GetAsync($"{address}/v1/google", ct);
         var body = await JsonAsync(answer, ct);
-        if (SetupBackup.Flag(body, "ready") == true) return;
+        if (SetupBackup.Flag(body, "ready") == true && (!drive || SetupBackup.Flag(body, "drive") == true)) return;
+        if (drive && SetupBackup.Flag(body, "ready") == true) throw new AccountException("Your account service needs an update first. Run .\\deploy.bat in Account\\cloud, then try again.");
         throw body.Count == 0 ? NotOurs() : new AccountException("Google sign-in isn't set up at your account service yet. Run deploy.bat -Google in Account\\cloud.");
     }
 
@@ -337,6 +363,10 @@ public sealed class OwnAccount : ISetupStore
             {
                 case "signed-out": if (ReferenceEquals(saved, _saved)) Forget();        // not a newer sign-in
                     throw SignedOut();
+                case "drive-off": throw new DriveOffException();
+                case "no-drive": throw new AccountException("Google didn't get your permission. Connect again and tick the box that lets Grim see your Drive files.");
+                case "old-ticket": throw new AccountException("The Google sign-in took too long. Try again.");
+                case "google": throw new AccountException("Google didn't accept this. Try again in a moment.");
                 case "changed": throw new ChangedOnlineException();
                 case "too-big": throw new AccountException("Your setup is too big to sync: 50 MB at most. A smaller account picture helps.");
                 case "full": throw new AccountException("The online storage is full. It stops at 5 GB so that it stays free.");

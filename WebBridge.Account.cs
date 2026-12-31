@@ -28,6 +28,7 @@ public sealed partial class WebBridge
                 data => ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser));
             _window.Games.DetailSources.HasService = () => _account.SignedIn;
             _window.Games.DetailSources.Service = _account.GamesAsync;
+            StartDrive(_account);
             _sync = new SetupSync(_account, AppPaths.File("sync.json"), MakeForSyncAsync);
             if (SetupBackup.Error is not null) _sync.Forget();        // it was noted as loaded, but couldn't be put in place
             _sync.Changed += PushAccount;
@@ -38,10 +39,13 @@ public sealed partial class WebBridge
             _syncTimer.Start();
         }
         PushAccount();
+        PushDrive();
+        PushDriveSongs();
     }
 
     private void StopAccount()
     {
+        StopDrive();
         _syncTimer?.Stop();
         if (_sync is not null) { _sync.Changed -= PushAccount; _sync.Changed -= TellOffer; }
     }

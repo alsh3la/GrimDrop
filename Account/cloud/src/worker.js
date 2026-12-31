@@ -6,12 +6,15 @@
 //
 // With Google connected it's different: Google can't open the lock, so the service keeps the account's key and gives it to whoever signs in with
 // that one Google account. Then someone who gets into this Cloudflare account could read the data.
+//
+// An app can also ask Google to let it read the person's Drive. The key to that stays in the app; the service only adds the client secret, and keeps nothing.
 import { games, GAMES_TABLE } from "./games.js";
 
 const MAX_BYTES = 50_000_000;
 const MAX_ALL = 5_000_000_000;                                // everything together: R2 is free up to 10 GB, and costs money above
 const MAX_KEYS = 20, MAX_TRIES = 10, MAX_TRIES_ALL = 100, TRIES_MS = 15 * 60_000;
 const GOOGLE_MS = 5 * 60_000;                                  // to finish at Google, and then to use the ticket
+const DRIVE = "https://www.googleapis.com/auth/drive.readonly";
 const APP = /^[a-z0-9-]{1,32}$/, KEY = /^[a-z0-9._-]{1,64}$/;
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -74,7 +77,7 @@ class Service {
     }
     const token = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get("Authorization") || "")?.[1];
     const session = token && (await this.sql("SELECT token, app FROM sessions WHERE token = ?", await sha(token)).first());
-    if (path === "google" && request.method === "GET" && !token) return json({ ready: this.googleReady });
+    if (path === "google" && request.method === "GET" && !token) return json({ ready: this.googleReady, drive: this.googleReady });
     if (!session) return no(401, "signed-out");
     if (request.method === "POST" && path === "logout") {
       await this.sql("DELETE FROM sessions WHERE token = ?", session.token).run();
@@ -82,6 +85,13 @@ class Service {
     }
     if (path === "google" && request.method === "GET") return json({ email: (await this.sql("SELECT email FROM google").first("email")) ?? null });
     if (path === "google" && request.method === "DELETE") { await this.sql("DELETE FROM google").run(); return json({}); }
+    if (path.startsWith("google/drive") && request.method === "POST") {
+      let ask;
+      try { ask = JSON.parse(await request.text()); } catch {}
+      if (!ask || typeof ask !== "object") return no(400, "bad-request");
+      if (path === "google/drive") return this.driveConnect(ask, new URL(request.url).origin);
+      if (path === "google/drive/refresh") return this.driveRefresh(ask);
+    }
     if (path.startsWith("games/") && request.method === "GET") return games(this.env, this.sql.bind(this), path.slice(6), new URL(request.url).searchParams);
     const [, key, content] = /^data\/([^/]+)(\/content)?$/.exec(path) || [];
     if (!key || !KEY.test(key)) return no(404, "not-found");
@@ -216,9 +226,11 @@ class Service {
     if (!Number.isInteger(port) || port < 1024 || port > 65535 || !/^[0-9a-f]{64}$/.test(check)) return no(400, "bad-request");
     if (!this.googleReady) return no(503, "no-google");
     const to = new URL(this.env.GOOGLE_AUTH ?? "https://accounts.google.com/o/oauth2/v2/auth");
-    const state = await this.signed("state", { port, check });
+    const drive = url.searchParams.get("for") === "drive";
+    const state = await this.signed("state", { port, check, drive });
     for (const [key, value] of Object.entries({ client_id: this.env.GOOGLE_ID, redirect_uri: `${url.origin}/v1/google/back`, response_type: "code",
-      scope: "openid email", prompt: "select_account", state, nonce: await sha(state) })) to.searchParams.set(key, value);
+      // Google gives a lasting key (offline) only with a new consent.
+      ...(drive ? { scope: DRIVE, access_type: "offline", prompt: "consent select_account" } : { scope: "openid email", prompt: "select_account", nonce: await sha(state) }), state })) to.searchParams.set(key, value);
     return Response.redirect(to.href, 302);
   }
 
@@ -228,8 +240,9 @@ class Service {
     const back = (key, value) => Response.redirect(`http://127.0.0.1:${state.port}/?${key}=${encodeURIComponent(value)}`, 302);
     const code = url.searchParams.get("code");
     if (!code) return back("error", "cancelled");
-    const answer = await fetch(this.env.GOOGLE_TOKEN ?? "https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams({
-      code, client_id: this.env.GOOGLE_ID, client_secret: this.env.GOOGLE_SECRET, redirect_uri: `${url.origin}/v1/google/back`, grant_type: "authorization_code" }) });
+    // For Drive the app brings the code back itself, so that Google's keys never pass through the browser. Without the client secret it's worth nothing.
+    if (state.drive) return back("ticket", await this.signed("drive", { code, check: state.check }));
+    const answer = await this.googleToken({ code, redirect_uri: `${url.origin}/v1/google/back`, grant_type: "authorization_code" });
     if (!answer.ok) { console.warn("Google refused", answer.status, await answer.text()); return back("error", "google"); }
     // Straight from Google over https, so its signature needs no check; who it's for and when does.
     let who;
@@ -240,10 +253,37 @@ class Service {
     return back("ticket", await this.signed("ticket", { sub: who.sub, email: String(who.email ?? "").slice(0, 200), check: state.check }));
   }
 
-  /** Who signed in at Google, when the ticket comes from the app that asked. */
-  async ticket(ask) {
+  googleToken(ask) {
+    return fetch(this.env.GOOGLE_TOKEN ?? "https://oauth2.googleapis.com/token", { method: "POST",
+      body: new URLSearchParams({ ...ask, client_id: this.env.GOOGLE_ID, client_secret: this.env.GOOGLE_SECRET }) });
+  }
+
+  /** Reading Drive: Google's lasting key goes to the app, which keeps it. */
+  async driveConnect(ask, origin) {
+    const ticket = await this.ticket(ask, "drive");
+    if (!ticket) return no(401, "old-ticket");
+    const answer = await this.googleToken({ code: ticket.code, redirect_uri: `${origin}/v1/google/back`, grant_type: "authorization_code" });
+    if (!answer.ok) { console.warn("Google refused Drive", answer.status, await answer.text()); return no(502, "google"); }
+    const keys = await answer.json();
+    if (!String(keys.scope).split(" ").includes(DRIVE)) return no(403, "no-drive");       // the person didn't tick it
+    return keys.refresh_token ? json({ refresh: keys.refresh_token, access: keys.access_token, seconds: keys.expires_in }) : no(502, "google");
+  }
+
+  /** A new key for an hour. */
+  async driveRefresh(ask) {
+    const refresh = text(ask.refresh, 2048);
+    if (!refresh || !this.googleReady) return no(400, "bad-request");
+    const answer = await this.googleToken({ refresh_token: refresh, grant_type: "refresh_token" });
+    const keys = await answer.json().catch(() => ({}));
+    if (answer.ok && keys.access_token) return json({ access: keys.access_token, seconds: keys.expires_in });
+    console.warn("Google refused a new Drive key", answer.status, keys.error);
+    return keys.error === "invalid_grant" ? no(409, "drive-off") : no(502, "google");
+  }
+
+  /** What Google said, when the ticket comes from the app that asked. */
+  async ticket(ask, what = "ticket") {
     if (!this.googleReady) return null;
-    const ticket = await this.verified("ticket", ask.ticket);
+    const ticket = await this.verified(what, ask.ticket);
     return ticket && (await same(await sha(String(ask.secret)), ticket.check)) ? ticket : null;
   }
 
