@@ -14,7 +14,7 @@ import wave
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "discord", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "settings"]
+PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "discord", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "remote", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -146,7 +146,7 @@ with sync_playwright() as p:
     # what Grim has saved wins; an old state still on its way does not undo a change; bad data is repaired
     page.evaluate("""() => { const s = JSON.stringify({ v: 1, items: ["settings", "home", "home", "gone", 5, null, { name: "", icon: "constructor", items: ["git", "git"] }] });
         onMessage({ ...state, sidebar: s }); }""")
-    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "discord", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "settings", "home", ["Group", "git"]], order()
+    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "discord", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "remote", "settings", "home", ["Group", "git"]], order()
     assert page.evaluate("() => navLayout.at(-1).icon") == "folder"
     page.click(".group-btn"); page.evaluate("() => onMessage(state)")
     assert page.is_hidden('[data-page="git"]'), "an old state must not reopen the group"
@@ -926,6 +926,38 @@ with sync_playwright() as p:
     page.click("#cpShot-change"); page.keyboard.press("Control+Shift+9"); assert any("cpShotHotkey" in s for s in sent[-8:]), sent[-8:]
     page.click("#cpRec-clear"); expect("cpRecClearHotkey", "no shortcut")
     page.click('[data-page="capture"]'); page.click("#cp-shots"); assert page.is_visible("#page-files")
+
+    # remote: installing, on and off, the ways in, who is connected, the options
+    page.click('[data-page="home"]'); page.click('[data-page="remote"]'); expect("rcShow {on: true}", "look at how it is")
+    page.evaluate("() => { window.rcWas = rc; onMessage({ ...rc, version: null, on: false, links: [], guests: [], trusted: [], service: null, code: null }); }")
+    assert page.is_visible("#rc-get") and page.is_hidden("#rc-main") and page.is_hidden("#rc-options") and page.is_hidden("#nav-remote")
+    if shots:
+        page.screenshot(path=os.path.join(shots, "remote-install.png"))
+    page.click("#rc-install"); expect("rcInstall", "install")
+    page.evaluate("() => onMessage({ ...rc, busy: 'fetching', progress: .4 })"); assert page.is_visible("#rc-bar") and page.is_hidden("#rc-get") and "Fetching" in page.inner_text("#rc-work")
+    page.evaluate("() => onMessage({ ...rcWas, on: false, links: [], guests: [], trusted: [], service: null, code: null })")
+    assert "is off" in page.inner_text("#rc-state") and page.is_visible("#rc-none") and page.is_hidden("#rc-open") and page.is_hidden("#rc-code-row")
+    page.click("#rc-on"); expect("rcTurn {on: true}", "turn on")
+    page.evaluate("() => onMessage({ ...rc, busy: 'on' })"); assert page.is_disabled("#rc-on") and page.is_disabled("#rc-wifi") and page.is_hidden("#rc-work")
+    page.evaluate("() => onMessage({ ...rcWas, links: rcWas.links.slice(1), guests: [], tailscale: { text: 'One step is left', help: 'dns' } })")
+    assert page.is_visible("#rc-tail") and "192.168" in page.inner_text("#rc-address") and page.is_hidden("#rc-ways"), "only the way that works"
+    page.click("#rc-tail-help"); expect("rcHelp {what: dns}", "Tailscale's settings")
+    page.evaluate("() => { rcWay = 'tailscale'; onMessage(rcWas); }")
+    assert page.is_visible("#nav-remote") and "rs-iphone" in page.inner_text("#rc-guests") and "ts.net" in page.inner_text("#rc-address") and page.is_hidden("#rc-code-line")
+    assert page.locator("#rc-trusted b").count() == 0 and "<b>" in page.inner_text("#rc-trusted")
+    page.click('#rc-ways [data-way="wifi"]'); assert page.inner_text("#rc-code") == "7KQ2MX" and "192.168" in page.inner_text("#rc-address")
+    page.click("#rc-copy"); expect("rcCopy {way: wifi}", "copy the address")
+    page.click('#rc-ways [data-way="tailscale"]')
+    page.click('label:has([data-rc="lockAfter"])'); expect("rcSet {key: lockAfter, on: true}", "lock afterwards")
+    page.select_option("#rc-off-after", "60"); expect("rcSet {key: offAfter, number: 60}", "off by itself")
+    page.fill("#rc-port", "7500"); page.press("#rc-port", "Tab"); expect("rcWifi {on: true, port: 7500}", "the port")
+    page.click("#rc-new-code"); expect("rcNewCode", "a new code")
+    page.click("#rc-trusted .btn"); expect("rcForget {id: aaaa", "forget a device")
+    page.click("label:has(#rc-service)"); page.click("#ask-no"); assert not page.is_checked("#rc-service") and "rcService" not in sent[-1]
+    page.click("label:has(#rc-service)"); page.click("#ask-yes"); expect("rcService {on: true}", "reach the locked PC")
+    page.evaluate("() => onMessage({ ...rcWas, service: true })"); assert page.is_disabled("#rc-off-after") and page.is_disabled('[data-rc="pauseInGames"]') and page.is_enabled('[data-rc="lockAfter"]')
+    page.evaluate("() => onMessage({ ...rcWas, update: '2.7.0' })"); page.click("#rc-update-now"); page.click("#ask-yes"); expect("rcInstall", "update")
+    page.evaluate("() => onMessage(rcWas)"); page.click('[data-page="home"]'); assert any("rcShow {on: false}" in s for s in sent[-4:]), sent[-4:]
 
     # search, menus, pairing
     page.keyboard.press("Control+k"); page.keyboard.type("maint"); page.keyboard.press("Enter")
