@@ -1,6 +1,6 @@
 """One-click start for the PS Music Bot (run.bat, or "Start music bot" in Grim).
 
-  0. emulator: "bluestacks" (default) or "mumu" (MuMu Player via MuMuManager.exe, instance mumu.index; its ADB port
+  0. emulator: "none" (Grim joins the party itself), "bluestacks" (default) or "mumu" (MuMu Player via MuMuManager.exe, instance mumu.index; its ADB port
      is read from MuMu, so chat.serial doesn't need changing).
   0. Picks the device (config.json › device): "auto" uses the iPhone (iphone.host) if it answers on the network,
      otherwise BlueStacks. On the iPhone, BlueStacks isn't started at all and the music goes to iphone.audio_output.
@@ -248,6 +248,17 @@ def use_iphone(cfg: dict) -> None:
         cfg["audio_output"] = ip["audio_output"]
     cfg["chat"]["enabled"] = False      # PlayStation-chat !commands need Android (ADB); Telegram/panel/Grim still work
     log(f"Using the iPhone ({ip.get('host') or 'no host set'}): open the PlayStation App on it and join the party.")
+
+
+def no_emulator(cfg: dict) -> None:
+    """Grim itself is in the party (Party\\PartyBot.cs) and sends it what comes out of the cable. This PC runs only the player."""
+    override(cfg, "chat.enabled")
+    cfg["chat"]["enabled"] = False      # PlayStation-chat !commands need Android (ADB); Telegram/panel/Grim still work
+    if FROM_GRIM:
+        log("No emulator: Grim joins the party itself.")
+        print(f"@party {cfg['audio_output']}", flush=True)
+    else:
+        log("No emulator: only Grim can join the party. Start the bot from Grim.")
 
 
 def open_ps_app(adb: Adb, opts: dict, hide, name: str, launched=False) -> None:
@@ -562,6 +573,8 @@ def main() -> int:
         use_iphone(cfg)
         health("psapp", "unknown", "On the iPhone: keep it open there")
         health("mic", "unknown", "On the iPhone: the cable is its microphone")
+    elif str(cfg.get("emulator", "")).lower() == "none":
+        no_emulator(cfg)
     else:
         check_mic(cfg)
         try:

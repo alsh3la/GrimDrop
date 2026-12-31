@@ -71,6 +71,24 @@ class DeviceTests(unittest.TestCase):
         with mock.patch.object(launcher, "reachable", return_value=False):
             self.assertEqual(launcher.pick_device(away), "bluestacks")
 
+    def test_no_emulator_hands_the_party_to_grim(self):
+        c = config(emulator="none")
+        with mock.patch.object(launcher, "FROM_GRIM", True), mock.patch("builtins.print") as said:
+            launcher.no_emulator(c)
+        self.assertIn(mock.call("@party CABLE Input", flush=True), said.mock_calls)
+        self.assertFalse(c["chat"]["enabled"])
+        self.assertTrue(c["_runtime_overrides"]["chat.enabled"])
+
+    def test_no_emulator_starts_none(self):
+        c = config(emulator="none")
+        c["cloud"]["url"] = ""
+        with mock.patch.object(launcher.bot, "load_config", return_value=c), mock.patch.object(launcher.bot, "write_grim_link"), \
+                mock.patch.object(launcher.bot, "main") as ran, mock.patch.object(launcher, "start_emulator") as emulator, mock.patch.object(launcher, "check_mic") as mic:
+            self.assertEqual(launcher.main(), 0)
+        ran.assert_called_once()
+        emulator.assert_not_called()
+        mic.assert_not_called()
+
     def test_mic_check(self):
         verdict = lambda t: launcher.mic_verdict(launcher.mic_names(t))[0]  # noqa: E731
         self.assertEqual(verdict('{"mic":"Line (3- Astro A50 Game)"}'), "bad")

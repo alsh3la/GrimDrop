@@ -64,6 +64,12 @@ relays the PS group chat. With a YouTube Data API key the bot can also search wh
 - On the iPhone the PlayStation-chat `!commands` are off (they need Android/ADB); Telegram, the panel and Grim work as usual.
 - `start.bat --devices` lists the exact output names for `audio_output`.
 
+## No emulator (lightest)
+
+`config.json`: `"emulator": "none"`, or in Grim: Music › PlayStation party › Setup › Emulator › *No emulator*. Grim joins the party itself and
+sends it what comes out of the bot's cable, so this PC runs only the player. Start the bot from Grim; `run.bat` alone can't join.
+Use a spare account: Sony can ban it. `!commands` in the PlayStation chat are off; Telegram, the panel and Grim work as usual.
+
 ## MuMu Player instead of BlueStacks
 
 `config.json`: `"emulator": "mumu"` and `"mumu": { "index": 1 }` (the bot's instance number in MuMu Multi-instance).

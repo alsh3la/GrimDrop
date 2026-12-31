@@ -42,6 +42,7 @@ public static partial class SetupBackup
         ["maintenance.json"] = ["LastRun", "LastRestorePoint", "FreedTotal"],
         ["mic.json"] = [],
         ["musicbot-settings.json"] = [],
+        ["party-options.json"] = [],
         ["phone-speaker.json"] = ["LastDevice"],
         ["powertimer.json"] = [],
         ["remote.json"] = ["WithGrim", "Wifi", "Port"],       // each PC is opened by itself

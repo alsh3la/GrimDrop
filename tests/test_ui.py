@@ -523,6 +523,22 @@ with sync_playwright() as p:
     assert "mbNewLink" not in sent[-1], "Cancel must not make a new link"
     page.click("#mb-new-link"); page.click("#ask-yes"); expect("mbNewLink", "new owner link")
 
+    # no emulator: Grim is in the party itself
+    assert page.is_hidden("#py-card") and page.is_hidden("#py-out")
+    page.select_option("#mb-emu", "none"); expect("emulator: none", "no emulator")
+    page.evaluate("""() => { window.asBefore = { dev: mb.dev, party: mb.party }; window.party = (p) => onMessage({ ...mb, dev: { ...mb.dev, emulator: 'none' }, party: { ...mb.party, ...p } }); party({}); }""")
+    page.click("#py-in"); assert "never use your main one" in page.inner_text("#ask-text"); page.click("#ask-yes"); expect("pySignIn", "sign in")
+    page.evaluate("() => party({ signedIn: true, name: 'GrimBot', state: 'waiting', text: 'Choose a party to join', rooms: [{ id: 'p1', title: \"RS's party\", members: 'RS, Omar' }] })")
+    assert page.is_hidden("#py-in") and page.is_hidden("#mb-mumu-row") and page.inner_text("#py-name") == "GrimBot"
+    page.evaluate("() => document.activeElement.blur()"); page.evaluate("() => party({})"); assert page.input_value("#mb-emu") == "none"
+    page.click("#py-rooms button"); expect("pyJoin {id: p1}", "join")
+    page.evaluate("() => party({ state: 'in', text: \"In RS's party. Everyone hears the music\", rooms: [] })")
+    if shots: page.screenshot(path=os.path.join(shots, "music-no-emulator.png"), full_page=True)
+    page.click("#py-leave"); expect("pyLeave", "leave")
+    page.click("label:has(#py-auto)"); expect("pyAuto {on: false}", "joining by itself")
+    page.click("#py-out"); page.click("#ask-yes"); expect("pySignOut", "sign out")
+    page.evaluate("() => onMessage({ ...mb, ...asBefore })"); assert page.is_hidden("#py-card")
+
     page.click("#mb-fetch"); expect("mbFetch", "fetch the files")
     page.evaluate("() => onMessage({ ...mb, fetching: true })")
     assert page.is_disabled("#mb-fetch") and page.inner_text("#mb-fetch") == "Fetching…"
@@ -1163,7 +1179,7 @@ with sync_playwright() as p:
 
     # the small window: a translation, a missing language, codes
     small = page.context.browser.new_context().new_page(); told = []
-    small.on("console", lambda m: (errors if m.type == "error" else told).append(m.text)); small.on("pageerror", lambda e: errors.append(str(e)))
+    small.on("console", lambda m: None if (m.location or {}).get("url", "").endswith("/favicon.ico") else (errors if m.type == "error" else told).append(m.text)); small.on("pageerror", lambda e: errors.append(str(e)))
     small.set_viewport_size({"width": 500, "height": 420}); small.goto(URL.replace("index.html", "translate.html"))
     small.evaluate("""() => { window.base = { type: 'view', theme: '', accent: 'blue', size: '', stay: false, note: '', codes: [], texts: ['Low <b>memory</b>.', 'Try again.'], done: ['ذاكرة منخفضة.', 'حاول مرة أخرى.'], from: 'en', into: 'ar', original: true, languages: [{ code: 'en', name: 'English' }, { code: 'ar', name: 'Arabic' }] };
       onMessage({ ...base, kind: 'text', title: 'English to Arabic' }); }""")

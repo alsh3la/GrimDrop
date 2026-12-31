@@ -1,0 +1,250 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading.Channels;
+
+namespace Drop;
+
+/// The music bot in a PlayStation party without the PlayStation App or an emulator: signs in as the bot's account, waits for an
+/// invitation, joins, and sends what the bot plays. MusicBotLink.cs turns it on and off with the bot. Knows nothing about WinUI, so tests\party runs it.
+public sealed class PartyBot : IDisposable
+{
+    public sealed record Room(string Id, string Title, string Members);
+    /// State: off, waiting (for an invitation), joining, in, bad.
+    public sealed record Look(string State, string Text, string RoomId, int Members, int Reached, IReadOnlyList<Room> Rooms);
+    private sealed class Options { public bool Auto { get; set; } = true; }
+
+    private readonly HttpClient _http;
+    private readonly PartyHosts _hosts;
+    private readonly PartySignIn _signIn;
+    private readonly PartyApi _api;
+    private readonly string _optionsFile;
+    private readonly Func<string, IPartyMusic> _listen;
+    private readonly TimeSpan _pace;
+    private readonly HashSet<string> _done = [];             // parties it left or was taken out of: only back when asked
+    private Options _options;
+    private CancellationTokenSource? _stop;
+    private Channel<JsonNode> _line = Channel.CreateUnbounded<JsonNode>();
+    private volatile string _wanted = "";                    // a party chosen on the page
+    private volatile bool _leave;
+
+    public event Action? Changed;
+    /// The checks on the page: name, ok/warn/bad/unknown, text.
+    public event Action<string, string, string>? Check;
+    public Look Now { get; private set; } = new("off", "", "", 0, 0, []);
+    public bool SignedIn => _signIn.SignedIn;
+    public string Name => _signIn.Name;
+    /// Joins by itself when invited.
+    public bool Auto { get => _options.Auto; set { _options.Auto = value; Save(); Nudge(); Changed?.Invoke(); } }
+
+    /// `listen`: the music from the cable the bot plays into. `pace`: how often it looks around when nothing happens.
+    public PartyBot(HttpClient http, PartyHosts hosts, PartySignIn signIn, string optionsFile, Func<string, IPartyMusic> listen, TimeSpan? pace = null)
+    {
+        (_http, _hosts, _signIn, _optionsFile, _listen, _pace) = (http, hosts, signIn, optionsFile, listen, pace ?? TimeSpan.FromSeconds(5));
+        _api = new PartyApi(http, hosts, signIn.KeyAsync);
+        try { _options = File.Exists(optionsFile) ? JsonSerializer.Deserialize<Options>(File.ReadAllText(optionsFile)) ?? new() : new(); }
+        catch (Exception ex) { Log.Quiet(ex); _options = new(); }
+    }
+
+    private void Save() { try { File.WriteAllText(_optionsFile, JsonSerializer.Serialize(_options)); } catch (Exception ex) { Log.Quiet(ex); } }
+
+    // ---- the account ------------------------------------------------------------------------------------------
+
+    /// Throws a PartyException while Sony isn't done (two-step verification comes after the cookie).
+    public async Task SignInAsync(string npsso, CancellationToken ct = default)
+    {
+        await _signIn.SignInAsync(npsso, ct);
+        try { _signIn.SetName(await _api.NameAsync(_signIn.AccountId, ct)); } catch (Exception ex) when (ex is PartyException or HttpRequestException) { Log.Quiet(ex); }
+        Log.Info("party", "signed in");
+        Changed?.Invoke();
+    }
+
+    public async Task SignOutAsync()
+    {
+        var on = _stop is { IsCancellationRequested: false };
+        await StopAsync();
+        _signIn.SignOut();
+        if (on) Start(_output);                              // waits for someone to sign in
+        Changed?.Invoke();
+    }
+
+    // ---- on, off, and what the page asks ----------------------------------------------------------------------
+
+    private Task _running = Task.CompletedTask;
+    private string _output = "";
+
+    public void Start(string output)
+    {
+        if (_stop is { IsCancellationRequested: false }) return;
+        (_stop, _output) = (new CancellationTokenSource(), output);
+        _line = Channel.CreateUnbounded<JsonNode>();
+        lock (_done) _done.Clear();
+        (_wanted, _leave) = ("", false);
+        var (ct, before) = (_stop.Token, _running);
+        _running = Task.Run(async () => { await before; await RunAsync(output, ct); });
+    }
+
+    /// Leaves the party.
+    public async Task StopAsync()
+    {
+        if (_stop is not { } stop) return;
+        stop.Cancel();
+        await _running;
+    }
+
+    public void Join(string id) { _wanted = id; Nudge(); }
+    public void Leave() { _leave = true; Nudge(); }
+    private void Nudge() => _line.Writer.TryWrite(new JsonObject());
+
+    private void Show(string state, string text, PartyRoom? room = null, int reached = 0, IReadOnlyList<Room>? rooms = null)
+    {
+        var now = new Look(state, text, room?.Id ?? "", room?.Members.Count ?? 0, reached, rooms ?? []);
+        if (now with { Rooms = [] } == Now with { Rooms = [] } && now.Rooms.SequenceEqual(Now.Rooms)) return;
+        Now = now;
+        Check?.Invoke("psapp", state switch { "in" => reached > 0 ? "ok" : "warn", "bad" => "bad", "off" => "unknown", _ => "warn" }, text);
+        Changed?.Invoke();
+    }
+
+    // ---- the loop ---------------------------------------------------------------------------------------------
+
+    private async Task RunAsync(string output, CancellationToken ct)
+    {
+        IPartyMusic? music = null;
+        PartyPush? push = null;
+        PartyVoice? voice = null;
+        PartyRoom? room = null;
+        var dropped = false;                                 // PlayStation's line broke: being out of the party isn't someone's wish then
+        var tries = 0;
+        DateTime looked = default;
+        var lost = false;
+
+        async Task OutAsync(bool tell)
+        {
+            var (v, r) = (voice, room);
+            (voice, room) = (null, null);
+            if (v is not null) await v.DisposeAsync();
+            if (!tell || r is null) return;
+            using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try { await _api.LeaveAsync(r.Id, soon.Token); } catch (Exception ex) { Log.Quiet(ex); }
+        }
+
+        Show("waiting", "Connecting to PlayStation…");
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                if (music is null)
+                {
+                    try { music = _listen(output); }
+                    catch (PartyException ex) { Check?.Invoke("mic", "bad", ex.Message); throw; }
+                    lost = false;
+                    if (music is PartyCable cable) cable.Lost += () => { lost = true; Nudge(); };
+                    Check?.Invoke("mic", "ok", PartyCable.EndOf(output));
+                }
+                var key = await _signIn.KeyAsync(ct);
+                if (push is { Open: false }) { await push.DisposeAsync(); push = null; dropped = true; }
+                if (push is null) { push = await PartyPush.OpenAsync(_http, _hosts, key, _line.Writer, ct); looked = default; }
+                await push.RenewAsync(key, _signIn.AccountId, ct);
+
+                if (_leave || lost)
+                {
+                    if (_leave && room is not null) lock (_done) _done.Add(room.Id);
+                    await OutAsync(true);
+                    _leave = false;
+                    looked = default;
+                    if (lost) { music.Dispose(); music = null; continue; }
+                }
+
+                var changed = false;
+                while (_line.Reader.TryRead(out var said))
+                    if (voice is null) changed |= said["dataType"] is not null || said.AsObject().Count == 0;
+                    else if (said.AsObject().Count == 0) changed = true;
+                    else changed |= await voice.HearAsync(said, ct);
+
+                if (room is null || _wanted.Length > 0 && _wanted != room.Id)
+                {
+                    if (changed || DateTime.UtcNow - looked >= _pace * 2 || _wanted.Length > 0)
+                    {
+                        looked = DateTime.UtcNow;
+                        var wanted = Interlocked.Exchange(ref _wanted!, "");
+                        var open = await _api.OpenAsync(_signIn.AccountId, _signIn.Device, ct);
+                        HashSet<string> done;
+                        lock (_done) done = [.. _done];
+                        var next = wanted.Length > 0 ? open.FirstOrDefault(r => r.Id == wanted)
+                            : Auto ? open.FirstOrDefault(r => !done.Contains(r.Id)) : null;
+                        if (next is not null)
+                        {
+                            await OutAsync(true);
+                            Show("joining", $"Joining {next.Title}…", next);
+                            // still in it from before Grim was closed: a fresh start, so the others' apps connect again
+                            if (next.Members.Any(m => m.Account == _signIn.AccountId)) await _api.LeaveAsync(next.Id, ct);
+                            try { await _api.JoinAsync(next.Id, ct); }
+                            catch (PartyException) { lock (_done) _done.Add(next.Id); throw; }
+                            Log.Info("party", "joined a party");
+                            dropped = false;
+                            room = next;
+                            voice = new PartyVoice(_api, _hosts, next.Id, _signIn.AccountId, music);
+                            lock (_done) _done.Remove(next.Id);
+                            changed = true;
+                        }
+                        else if (room is null)
+                            Show("waiting", open.Count > 0 ? "Choose a party to join" : $"Invite {(Name.Length > 0 ? Name : "the bot's account")} to your party",
+                                rooms: [.. open.Select(r => new Room(r.Id, r.Title, string.Join(", ", r.Members.Select(m => m.Name))))]);
+                    }
+                }
+                if (room is not null && voice is not null)
+                {
+                    if (changed || DateTime.UtcNow - looked >= _pace)
+                    {
+                        looked = DateTime.UtcNow;
+                        var now = await _api.RoomAsync(room.Id, ct);
+                        if (now is null || now.Members.All(m => m.Account != _signIn.AccountId))
+                        {
+                            await Task.Delay(TimeSpan.FromSeconds(1), ct);                          // a broken line shows a moment later
+                            dropped |= !push.Open;
+                            if (now is not null && !dropped) lock (_done) _done.Add(room.Id);        // someone removed the bot
+                            Log.Info("party", now is null ? "the party ended" : "no longer in the party");
+                            await OutAsync(false);
+                            looked = default;
+                            dropped = false;
+                            continue;
+                        }
+                        room = now;
+                    }
+                    await voice.UpdateAsync(room.Members, ct);
+                    var (others, reached) = (room.Members.Count - 1, voice.Reached);
+                    Show("in", others == 0 ? $"In {room.Title}, alone" : reached == 0 ? $"In {room.Title}, connecting the sound…"
+                        : $"In {room.Title}. {(reached >= others ? "Everyone hears" : $"{reached} of {others} hear")} the music{(voice.OnRelay ? " (through Sony's relay)" : "")}", room, reached);
+                }
+                tries = 0;
+                using var pause = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                pause.CancelAfter(room is not null && voice!.Reached < room.Members.Count - 1 ? TimeSpan.FromSeconds(1) : _pace);
+                try { await _line.Reader.WaitToReadAsync(pause.Token); } catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            catch (Exception ex)
+            {
+                Log.Quiet(ex);
+                var signedOut = !_signIn.SignedIn;
+                if (signedOut)
+                {
+                    await OutAsync(false);
+                    if (push is not null) await push.DisposeAsync();
+                    push = null;
+                }
+                Show("bad", ex is PartyException ? ex.Message : "PlayStation can't be reached. Trying again…", room);
+                // the music goes on where it's connected; only the asking waits
+                try { await Task.Delay(signedOut ? TimeSpan.FromSeconds(3) : _pace * Math.Min(12, ++tries), ct); } catch (OperationCanceledException) { break; }
+            }
+        }
+        await OutAsync(true);
+        if (push is not null) await push.DisposeAsync();
+        music?.Dispose();
+        Show("off", "");
+    }
+
+    public void Dispose()
+    {
+        // Grim is closing: say goodbye to the party, but don't wait long for it.
+        try { Task.Run(StopAsync).Wait(TimeSpan.FromSeconds(6)); } catch (Exception ex) { Log.Quiet(ex); }
+    }
+}
