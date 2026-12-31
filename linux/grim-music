@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Grim Music for Linux: control the Discord music bot service.
+set -euo pipefail
+APP="$HOME/.local/share/grim-music"
+CONF="$HOME/.config/grim-music"
+svc() { systemctl --user "$@" grim-music; }
+
+set_key() {   # set_key NAME VALUE: writes the env file readable only by this user
+  local file="$CONF/env"; mkdir -p "$CONF"; touch "$file"; chmod 600 "$file"
+  grep -v "^$1=" "$file" > "$file.tmp" || true
+  [ -z "$2" ] || printf '%s=%s\n' "$1" "$2" >> "$file.tmp"
+  mv "$file.tmp" "$file"; chmod 600 "$file"
+}
+
+case "${1:-status}" in
+  start)   svc enable -q; svc start; echo "Started." ;;
+  stop)    svc stop; svc disable -q; echo "Stopped. It won't start with the laptop until: grim-music start" ;;
+  restart) svc restart; echo "Restarted." ;;
+  logs)    journalctl --user -u grim-music -f -o cat | grep --line-buffered -v '^@grim' ;;
+  status)
+    state=$(systemctl --user is-active grim-music || true)
+    echo "Grim Music: $state ($(cat "$APP/version" 2>/dev/null || echo '?'))"
+    journalctl --user -u grim-music -n 300 -o cat 2>/dev/null | grep '^@grim ' | tail -1 | cut -c7- | python3 -c '
+import json, sys
+raw = sys.stdin.read().strip()
+if raw:
+    s = json.loads(raw)
+    print("Bot: %s in %s server(s)" % (s.get("name", "?"), s.get("servers", 0)))
+    for p in s.get("playing") or []:
+        print("Playing in %s: %s%s" % (p.get("server"), p.get("title"), " (paused)" if p.get("paused") else ""))
+' || true
+    [ "$state" = active ] || journalctl --user -u grim-music -n 5 -o cat --no-pager | grep -v '^@grim' || true ;;
+  token)
+    read -rsp "Bot token: " t; echo
+    [ -n "$t" ] || { echo "Nothing pasted."; exit 1; }
+    set_key DISCORD_TOKEN "$t"
+    svc enable -q; svc restart; echo "Saved. Starting…"; sleep 6; "$0" status ;;
+  helper)  # grim-music helper <playlist-helper link>, or nothing to remove it
+    set_key HELPER_LINK "${2:-}"; svc restart; echo "Saved." ;;
+  update)
+    curl -fsSL https://raw.githubusercontent.com/alsh3la/GrimDrop/main/linux/install.sh | bash ;;
+  refresh)  # newer yt-dlp; restarts only if it changed
+    before=$("$APP/venv/bin/python" -m yt_dlp --version)
+    nice "$APP/venv/bin/pip" install -q --disable-pip-version-check -U "yt-dlp[default,deno]"
+    after=$("$APP/venv/bin/python" -m yt_dlp --version)
+    if [ "$before" != "$after" ]; then svc restart; echo "yt-dlp $before → $after, restarted."; else echo "yt-dlp $after is the newest."; fi ;;
+  lid-awake)  # keep running with the lid closed (asks for your password)
+    sudo mkdir -p /etc/systemd/logind.conf.d
+    printf '[Login]\nHandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore\n' \
+      | sudo tee /etc/systemd/logind.conf.d/grim-music.conf >/dev/null
+    echo "Done. Closing the lid won't sleep the laptop after the next restart." ;;
+  uninstall)
+    svc stop 2>/dev/null || true; svc disable -q 2>/dev/null || true
+    systemctl --user disable -q --now grim-music-refresh.timer 2>/dev/null || true
+    rm -f "$HOME"/.config/systemd/user/grim-music{.service,-refresh.service,-refresh.timer}; systemctl --user daemon-reload
+    read -rp "Delete the playlists and the token too? [y/N] " a
+    if [ "$a" = y ]; then rm -rf "$APP" "$CONF"; else rm -rf "$APP/app" "$APP/venv"; fi
+    rm -f "$HOME/.local/bin/grim-music"; echo "Removed." ;;
+  *) echo "grim-music status | start | stop | restart | logs | token | helper <link> | update | refresh | lid-awake | uninstall" ;;
+esac
