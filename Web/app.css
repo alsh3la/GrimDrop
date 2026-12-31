@@ -513,6 +513,28 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; heigh
 .awake-dot.on { background: var(--warn); }
 .awake-grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .awake-app .select { width: 100%; }
+/* The shutdown timer: its window and Home's card */
+#pt { z-index: 13; }                                       /* over the player's bar */
+.pt { max-height: calc(100vh - 40px); overflow-y: auto; }
+.pt .seg { margin: 16px 0 0; }
+.pt-pick { display: grid; justify-items: center; gap: 12px; padding: 16px 0; }
+.pt-time { display: flex; align-items: center; gap: 12px; color: var(--text-2); }
+.pt-time label { display: flex; align-items: center; gap: 8px; }
+.pt-time input { height: 48px; padding: 0 8px; font-size: 24px; font-weight: 600; text-align: center; }
+.pt-time input[type="number"] { width: 76px; }
+.pt-left { font: 600 44px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.pt-when { color: var(--text-2); text-align: center; }
+.pt-note { margin-top: 12px; }
+.pt-rows .row { min-height: 52px; padding-block: 9px; }
+.pt-col { display: grid; gap: 8px; }
+.hc-pt .pt-time input { height: 36px; font-size: 18px; }
+.hc-pt .pt-time input[type="number"] { width: 58px; }
+.hc-pt .pt-left { font-size: 36px; }
+.hc-pt .pt-when { text-align: left; }
+@container (max-width: 300px) and (max-height: 165px) { #hc-pt-chips { display: none; } }
+.pt-line { display: flex; gap: 8px; }
+.pt-line > .select { flex: 1; min-width: 0; }
+.pt-line > .btn { flex: none; }
 .speaker-card { display: grid; gap: 12px; padding: 14px var(--pad); }
 .speaker-row { display: flex; gap: 8px; }
 .speaker-row .select { flex: 1; min-width: 0; }
