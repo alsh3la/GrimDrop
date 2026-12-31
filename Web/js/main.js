@@ -63,7 +63,7 @@ function onMessage(msg) {
   else if (msg.type === "musicbot") renderMusicBot(msg);
   else if (msg.type === "discordmusic") renderDiscordMusic(msg);
   else if (msg.type === "mbReply") { if (msg.text) mbToast(msg.text); }
-  else if (msg.type === "account") renderAccountSync(msg);
+  else if (msg.type === "account") { renderAccountSync(msg); drDraw(); }
   else if (msg.type === "accountIn") accountIn(msg);
   else if (msg.type === "accountBusy") requestRefused(msg.text);
   else if (msg.type === "backupPicked") confirmRestore(msg);
@@ -114,6 +114,9 @@ function onMessage(msg) {
   else if (msg.type === "songs") songsCame(msg);
   else if (msg.type === "lyrics") lyricsCame(msg);
   else if (msg.type === "lyricsFound") lyricsFound(msg);
+  else if (msg.type === "drive") renderDrive(msg);
+  else if (msg.type === "driveSongs") renderDriveSongs(msg);
+  else if (msg.type === "driveSong") renderDriveSong(msg);
   else if (msg.type === "internetWeek" || msg.type === "drives") homeCardCame(msg);
   else if (msg.type === "profile") { profile = msg; if (state) renderAccount(state); }
   drawHomeCards(msg.type);

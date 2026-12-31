@@ -293,6 +293,27 @@ using (var stop = new CancellationTokenSource())
     try { await pc4.Account.SignInWithGoogleAsync(address, "PC4", _ => stop.CancelAfter(100), stop.Token); } catch (OperationCanceledException) { stopped = true; }
     Check("cancelled in Grim", stopped && !pc4.Account.SignedIn);
 }
+// Reading Google Drive: the key goes to the PC that asked, and nowhere else
+var drive = await old.Account.ConnectDriveAsync(Browser, default);
+Check("Drive connected", drive is { Refresh: "lasting", Access: "for-an-hour" } && drive.Until > DateTimeOffset.Now.AddMinutes(50) && page.Contains("Go back to Grim"), drive);
+Check("a new key for an hour", (await old.Account.RenewDriveAsync("lasting", default)) is { Refresh: "lasting", Access: "for-an-hour" });
+var off = false;
+try { await old.Account.RenewDriveAsync("taken-back", default); } catch (DriveOffException) { off = true; }
+Check("Google ended it", off && old.Account.SignedIn);
+Check("not without the account", (await Refused(() => pc4.Account.ConnectDriveAsync(Browser, default))).Contains("signed out") && (await Ask("google/drive/refresh", new { refresh = "lasting" }))!.Contains("signed-out"));
+var forLogin = await GoogleTicket.AskAsync(address, Browser, default);
+var token = (string)JsonNode.Parse(Flip(File.ReadAllBytes(Path.Combine(old.Data, "account.bin"))))!["Token"]!;
+using (var ask = new HttpRequestMessage(HttpMethod.Post, $"{address}/v1/google/drive") { Content = JsonContent.Create(new { ticket = forLogin.Ticket, secret = forLogin.Secret }) })
+{
+    ask.Headers.Authorization = new("Bearer", token);
+    Check("a sign-in ticket opens no Drive", (await (await http.SendAsync(ask)).Content.ReadAsStringAsync()).Contains("old-ticket"));
+}
+google.Scope = "openid";
+Check("the box wasn't ticked", (await Refused(() => old.Account.ConnectDriveAsync(Browser, default))).Contains("tick the box"));
+google.Cancels = true;
+Check("Drive cancelled at Google", (await Refused(() => old.Account.ConnectDriveAsync(Browser, default))).Contains("cancelled"));
+google.Cancels = false;
+
 // Leaving
 await pc2.Sync.DeleteOnlineAsync();
 Check("deleted online", pc2.Sync.Problem is null && await pc2.Account.LatestAsync(default) is null, pc2.Sync.Problem);
@@ -318,6 +339,7 @@ class FakeGoogle : IDisposable
     public string Sub = "rs-1";
     public string? Audience, Nonce;
     public bool Cancels;
+    public string Scope = "https://www.googleapis.com/auth/drive.readonly";
     private readonly System.Net.HttpListener _web = new();
     private string _nonce = "", _back = "";
 
@@ -334,8 +356,9 @@ class FakeGoogle : IDisposable
                 var q = c.Request.QueryString;
                 if (c.Request.Url!.AbsolutePath == "/auth")
                 {
-                    (_nonce, _back) = (q["nonce"]!, q["redirect_uri"]!);
-                    var good = q["client_id"] == "test-id" && q["scope"] == "openid email" && q["response_type"] == "code";
+                    (_nonce, _back) = (q["nonce"] ?? "", q["redirect_uri"]!);
+                    var good = q["client_id"] == "test-id" && q["response_type"] == "code"
+                        && (q["scope"] == "openid email" || q["scope"] == "https://www.googleapis.com/auth/drive.readonly" && q["access_type"] == "offline" && q["prompt"]!.Contains("consent"));
                     c.Response.Redirect($"{_back}?state={Uri.EscapeDataString(q["state"]!)}&{(Cancels || !good ? "error=access_denied" : "code=the-code")}");
                 }
                 else if (c.Request.Url.AbsolutePath == "/twitch") c.Response.OutputStream.Write("""{"access_token":"igdb-token","expires_in":5000000}"""u8);
@@ -348,11 +371,18 @@ class FakeGoogle : IDisposable
                 else
                 {
                     var form = System.Web.HttpUtility.ParseQueryString(await new StreamReader(c.Request.InputStream).ReadToEndAsync());
+                    if (form["grant_type"] == "refresh_token")
+                    {
+                        if (form["refresh_token"] != "lasting") { c.Response.StatusCode = 400; c.Response.OutputStream.Write("""{"error":"invalid_grant"}"""u8); }
+                        else c.Response.OutputStream.Write("""{"access_token":"for-an-hour","expires_in":3599}"""u8);
+                        c.Response.Close();
+                        continue;
+                    }
                     if (form["code"] != "the-code" || form["client_id"] != "test-id" || form["client_secret"] != "test-secret" || form["redirect_uri"] != _back) c.Response.StatusCode = 400;
                     var claims = new JsonObject { ["iss"] = "https://accounts.google.com", ["aud"] = Audience ?? "test-id", ["sub"] = Sub, ["email"] = "RS@gmail.com",
                         ["nonce"] = Nonce ?? _nonce, ["exp"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds() };
                     var token = "x." + Convert.ToBase64String(Encoding.UTF8.GetBytes(claims.ToJsonString())).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".x";
-                    c.Response.OutputStream.Write(Encoding.UTF8.GetBytes(new JsonObject { ["id_token"] = token }.ToJsonString()));
+                    c.Response.OutputStream.Write(Encoding.UTF8.GetBytes(new JsonObject { ["id_token"] = token, ["scope"] = Scope, ["refresh_token"] = "lasting", ["access_token"] = "for-an-hour", ["expires_in"] = 3599 }.ToJsonString()));
                 }
                 c.Response.Close();
             }

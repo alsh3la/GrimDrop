@@ -75,7 +75,7 @@ function commands() {
     (mb.state?.lists || []).forEach((l) => add("Music Bot", `Queue the playlist “${l.name}”`, () => send("mbCmd", { text: "load " + l.name }), `${l.count} songs`));
   }
   Object.entries(MU_PLACES).forEach(([id, p]) => add("Pages", `Music › ${p.name}`, () => muOpen(id)));
-  mu.lists.forEach((l) => add("Music", `Play “${l.name}” on this PC`, () => send("flSongs", { token: 0, paths: l.songs.map((x) => x.path) }), `${l.songs.length} songs`));
+  mu.lists.forEach((l) => add("Music", `Play “${l.name}” on this PC`, () => muPlayList(l), `${l.songs.length} songs`));
   add("Actions", "Edit Home: add, move and resize cards", () => { goTo("home"); hbEdit(true); });
   if (dm?.token) add("Actions", dm.on ? "Turn the Discord bot off" : "Turn the Discord bot on", () => send("dmOn", { on: !dm.on }));
   if (account) add("Actions", account.signedIn ? "Sync my setup now" : "Sign in to your account…", () => { $("account").click(); if (account.signedIn) send("accSync"); else accountOpen(); });

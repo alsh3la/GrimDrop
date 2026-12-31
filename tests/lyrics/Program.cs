@@ -95,6 +95,7 @@ Fits("another song", Pick(new("Desert Lights", "Nora Vale", "", 201), H("Paper P
 Fits("guests and extras", Pick(new("Desert Lights (Official Video) [feat. Omar]", "Nora Vale & Omar", "", 201), H("Desert Lights", "Nora Vale", 201)), "Desert Lights/Nora Vale/timed");
 Fits("Arabic letters people mix up", Pick(new("أنا القمة", "نُورَة", "", 201), H("انا القمه", "نوره", 201)), "انا القمه/نوره/timed");
 Fits("the singer in English letters", Pick(new("أنا القمة", "Noura", "", 201), H("انا القمه", "نوره", 202)), "انا القمه/نوره/timed");
+Fits("the name in English letters", Pick(new("تملي معاك", "عمرو دياب", "", 270), H("Saaban alaya", "عمرو دياب", 270), H("Tamally maak", "Amr Diab", 269)), "Tamally maak/Amr Diab/timed");
 Fits("a video's title", Pick(new("Nora Vale - Desert Lights (Official Video)", Seconds: 201), H("Lights", "Vale", 100), H("Desert Lights", "Nora Vale", 201)), "Desert Lights/Nora Vale/timed");
 Fits("only a name", Pick(new("Desert Lights", Seconds: 201), H("Desert Lights", "Someone", 230)), "none");
 Check("titles", LyricsOnline.Clean("Desert Lights - 2011 Remaster") == "Desert Lights" && LyricsOnline.Clean("Video Games") == "Video Games" && LyricsOnline.Clean("أغنية (فيديو كليب)") == "أغنية", LyricsOnline.Clean("أغنية (فيديو كليب)"));

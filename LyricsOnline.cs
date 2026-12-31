@@ -175,8 +175,10 @@ public sealed partial class LyricsOnline(HttpClient http, string folder, string 
             if (artist != "" && Has(wanted, artist) && Has(wanted.Replace(artist, " "), title)) return 3;
             return wanted == title && off <= 2 ? 1 : 0;
         }
-        if (title != wanted && !(Has(title, wanted) || Has(wanted, title))) return 0;
         var by = Plain(song.Artist);
+        // The name in Arabic here and in English letters there ("تملي معاك", "Tamally Maak"): the same sounds, singer and length.
+        if (IsArabic(title) != IsArabic(wanted)) return off <= Close && Sounds(title) is { Length: > 2 } sound && sound == Sounds(wanted) && (by == artist || Sounds(by) == Sounds(artist)) ? 2 : 0;
+        if (title != wanted && !(Has(title, wanted) || Has(wanted, title))) return 0;
         if (by == artist || Has(by, artist) || Has(artist, by) || by.Split(' ').Intersect(artist.Split(' ')).Count(w => w.Length > 2) >= Math.Min(2, Math.Min(by.Split(' ').Length, artist.Split(' ').Length)))
             return title == wanted ? 3 : 2;
         // The same singer in Arabic here and in English letters there: the title and the length decide.
@@ -185,6 +187,23 @@ public sealed partial class LyricsOnline(HttpClient http, string folder, string 
 
     private static bool Has(string text, string words) => words != "" && $" {Spaces().Replace(text, " ").Trim()} ".Contains($" {words} ", StringComparison.Ordinal);
     private static bool IsArabic(string text) => text.Any(c => c is >= '\u0600' and <= '\u06FF');
+
+    /// Only the consonants, the same for Arabic and English letters. The ones people write in several ways, or not at all, are left out.
+    public static string Sounds(string plain)
+    {
+        var sounds = new StringBuilder();
+        foreach (var c in plain.Replace("gh", "").Replace("dh", "d"))
+        {
+            var one = c switch
+            {
+                'ب' or 'p' => 'b', 'ت' or 'ط' or 'ث' => 't', 'ج' or 'j' => 'g', 'خ' or 'ك' or 'ق' or 'q' or 'c' => 'k', 'د' or 'ض' or 'ذ' or 'ظ' => 'd', 'ر' => 'r', 'ز' => 'z',
+                'س' or 'ص' or 'ش' => 's', 'ف' or 'v' => 'f', 'ل' => 'l', 'م' => 'm', 'ن' => 'n', >= 'a' and <= 'z' when !"aeiouhwy".Contains(c) => c, _ => ' ',
+            };
+            if (one != ' ' && (sounds.Length == 0 || sounds[^1] != one)) sounds.Append(one);
+        }
+        return sounds.ToString();
+    }
+
     private static string? Untimed(string? lrc) => Lyrics.Parse(lrc) is { } words ? string.Join('\n', words.Lines.Select(l => l.Text)) : null;
 
     /// Without what only the file or the video says: "(Official Video)", "[Lyrics]", "feat. …", ".mp3".

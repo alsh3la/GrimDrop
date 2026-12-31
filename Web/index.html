@@ -1131,6 +1131,39 @@
           <div class="section-row"><div class="section-label">Your albums</div><button class="link" id="mu-all">All your songs</button></div>
           <div class="albums" id="mu-albums"></div>
           <div class="card clip-empty hidden" id="mu-albums-none"></div>
+          <div class="section-row"><div class="section-label">Google Drive</div><button class="link hidden" id="dr-look"></button></div>
+          <div class="card" id="dr">
+            <div class="row" id="dr-off">
+              <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.75 4.75 0 0 0 7 18.5z"/></svg>
+              <div><div class="row-title">Play the songs in your Google Drive</div><div class="row-sub" id="dr-about"></div></div>
+              <button class="btn small primary" id="dr-connect"></button>
+            </div>
+            <div class="row hidden" id="dr-wrong" role="alert"><div class="row-sub" id="dr-wrong-text"></div><button class="btn small" id="dr-api">Turn it on</button></div>
+            <div class="row hidden" id="dr-saving" role="status"><div class="row-title" id="dr-saving-text"></div><button class="btn small" id="dr-saving-stop">Stop</button></div>
+            <div class="hidden" id="dr-on"><div class="list" id="dr-list"></div><div class="clip-empty hidden" id="dr-note"></div></div>
+          </div>
+          <details class="card fold hidden" id="dr-options"><summary>Google Drive options<span id="dr-used"></span><svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+            <div class="row">
+              <div><div class="row-title">Songs from</div><div class="row-sub">With the folders inside it.</div></div>
+              <select class="select" id="dr-folder" aria-label="Songs from"></select>
+            </div>
+            <label class="row switch-row">
+              <div><div class="row-title">Songs others shared with me</div></div>
+              <input type="checkbox" class="switch" id="dr-shared">
+            </label>
+            <div class="row">
+              <div><div class="row-title">Space for played songs</div><div class="row-sub">They play again without the internet. When it's full, the ones not played for the longest go.</div></div>
+              <select class="select" id="dr-space" aria-label="Space for played songs"></select>
+            </div>
+            <div class="row">
+              <div><div class="row-title">Save songs in</div><div class="row-sub mono" id="dr-saveto"></div></div>
+              <button class="btn small" id="dr-saveto-pick">Change…</button>
+            </div>
+            <div class="row">
+              <div><div class="row-title">Connected on this PC</div><div class="row-sub">Grim can only read your Drive. The key to it stays on this PC, encrypted.</div></div>
+              <button class="btn small danger" id="dr-disconnect">Disconnect</button>
+            </div>
+          </details>
           <details class="card fold" id="mu-iphone"><summary>iPhone audio on this PC <em class="exp-tag">Experimental</em><span id="mu-iphone-note"></span><svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
             <div class="speaker-card" id="speaker-card">
               <div class="row-sub">Your phone's music, videos and Discord play through this PC (your headset), mixed with the game. Calls don't come through.</div>
@@ -1877,7 +1910,7 @@
             <button class="btn small" id="bk-pick">Restore…</button>
           </div>
         </div>
-        <div class="row-sub tab-note">Left out for safety: paired devices, the music bots' tokens and links, and programs blocked from the internet. Set those up again on a new PC. Files on the Shelf aren't copied either.</div>
+        <div class="row-sub tab-note">Left out for safety: paired devices, the music bots' tokens and links, the Google Drive connection, and programs blocked from the internet. Set those up again on a new PC. Files on the Shelf aren't copied either.</div>
 
         <div class="section-label">Diagnostics</div>
         <div class="card">
@@ -2527,7 +2560,7 @@
           <button class="btn small" id="acc-delete">Delete…</button>
         </div>
       </div>
-      <div class="row-sub tab-note">Synced: the same things a backup has. Not synced: paired devices, the music bots' tokens and links, and programs blocked from the internet.</div>
+      <div class="row-sub tab-note">Synced: the same things a backup has. Not synced: paired devices, the music bots' tokens and links, the Google Drive connection, and programs blocked from the internet.</div>
     </div>
   </div>
 
@@ -2807,6 +2840,7 @@
   <script src="js/convert.js"></script>
   <script src="js/capture.js"></script>
   <script src="js/lyrics.js"></script>
+  <script src="js/drive.js"></script>
   <script src="js/music.js"></script>
   <script src="js/remote.js"></script>
   <script src="js/powertimer.js"></script>

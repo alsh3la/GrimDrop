@@ -94,7 +94,7 @@ function muCover(name, file) {
     () => [36, 26, 16, 7].map((r, i) => `<circle cx="50" cy="50" r="${r}" fill="hsl(${i % 2 ? a : b} 65% ${i % 2 ? 18 : 66}%)"/>`).join(""),
     () => [0, 1, 2, 3, 4].map((i) => `<path d="M-5 ${22 + i * 17}Q25 ${8 + i * 17 + y / 5} 50 ${22 + i * 17}T105 ${22 + i * 17}" fill="none" stroke="hsl(${b} 75% ${74 - i * 9}%)" stroke-width="7"/>`).join(""),
   ];
-  const own = file && wv && !file.cloud ? `<img src="https://thumbs.grim.invalid/${file.id}?s=256&v=${file.date}-${file.size}" alt="" loading="lazy" draggable="false">` : "";
+  const own = file && wv && (!file.cloud || file.here) ? `<img src="https://thumbs.grim.invalid/${file.drive ? "drive/" : ""}${file.id}?s=256&v=${file.date}-${file.size}" alt="" loading="lazy" draggable="false">` : "";
   return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0 0h100v100H0z" fill="hsl(${a} 55% 34%)"/>${shapes[(h >>> 4) % 4]()}</svg>${own}`;
 }
 document.addEventListener("load", (e) => { if (e.target.matches?.(".cover img")) e.target.classList.add("has"); }, true);
@@ -179,7 +179,7 @@ function muDraw() {
     if (rooms.length) sel.value = dmRoom().key;
   }
   muDrawLists(s);
-  if (!bot) muDrawAlbums();
+  if (!bot) { muDrawAlbums(); drDraw(); }
   muDrawFound();
   $("mu-dlog-note").textContent = place === "discord" && dm?.memory ? `${Math.round(dm.memory / 2 ** 20)} MB of memory` : "";
   muTick();
@@ -212,7 +212,7 @@ function muDrawFound() {
   if (!show) { mu.found = null; return; }
   const link = /^https?:\/\//i.test(text), l = mu.found || [];
   muHtml(box, link ? '<div class="clip-empty">This PC plays the songs in your folders. Links work in the party and in Discord.</div>'
-    : l.map((f, i) => muRow({ title: f.title || f.name, by: [f.artist, f.album].filter(Boolean).join(" · "), duration: f.seconds, file: f }, i, `<button class="btn small" data-found="${i}">Add</button><button class="icon-btn" data-found-now="${i}" title="Play it now" aria-label="Play ${esc(f.title || f.name)} now">${playIcon}</button>`)).join("")
+    : l.map((f, i) => muRow({ title: f.title || f.name, by: [f.artist, f.album, f.drive && "Google Drive"].filter(Boolean).join(" · "), duration: f.seconds, file: f }, i, `<button class="btn small" data-found="${i}">Add</button><button class="icon-btn" data-found-now="${i}" title="Play it now" aria-label="Play ${esc(f.title || f.name)} now">${playIcon}</button>`)).join("")
       || `<div class="clip-empty">${mu.found ? "No song of yours matches." : "Looking…"}</div>`);
 }
 
@@ -279,7 +279,7 @@ function muGo(place) {
 function muLook() {
   if ($("page-music").classList.contains("hidden")) return;
   if (mu.place === "discord") send("dmShow");
-  if (mu.place === "pc") muQuestion(MU_ALBUMS, "", "album");
+  if (mu.place === "pc") { muQuestion(MU_ALBUMS, "", "album"); send("drShow"); }
 }
 function muOpen(place, fold) {
   goTo("music");
@@ -294,7 +294,7 @@ function muQuestion(token, text, group = "") {
 }
 function musicList(m) {
   const songs = m.rows.filter((f) => !f.cloud && !f.dir);
-  if (m.token === MU_SEARCH) { if (mu.searched === $("mu-q").value.trim()) { mu.found = songs.slice(0, 6); muDrawFound(); } return; }
+  if (m.token === MU_SEARCH) { if (mu.searched === $("mu-q").value.trim()) { mu.found = [...songs.slice(0, 6), ...drFind(mu.searched).slice(0, 6)]; muDrawFound(); } return; }
   const byAlbum = new Map();
   for (const f of songs) if (f.album) byAlbum.set(f.album, [...(byAlbum.get(f.album) || []), f]);
   if (m.token === MU_ALBUM) { const own = byAlbum.get(mu.wantAlbum) || songs; if (own.length) flpQueue(own); return; }
@@ -376,7 +376,7 @@ function muSaveList() {
   if (!name) { box.focus(); return; }
   if (mu.place === "party") mbDo(`save ${name}`);
   else {
-    const songs = flp.order.map((i) => flp.queue[i]).slice(0, 500).map((f) => ({ title: f.title || f.name, path: flJoin(f) }));
+    const songs = flp.order.map((i) => flp.queue[i]).slice(0, 500).map((f) => ({ title: f.title || f.name, ...(f.drive ? { drive: f.id } : { path: flJoin(f) }) }));
     mu.lists = [...mu.lists.filter((l) => l.name.toLowerCase() !== name.toLowerCase()), { name, songs }].sort((a, b) => a.name.localeCompare(b.name));
     flStore("mu-lists", mu.lists);
     toast(`“${name}” is saved.`);
@@ -396,12 +396,22 @@ $("mu-lists").addEventListener("click", async (e) => {
     mu.lists = mu.lists.filter((x) => x.name !== l.name);
     flStore("mu-lists", mu.lists);
     musicShown();
-  } else if (place === "pc") send("flSongs", { token: mu.asked, paths: mu.lists.find((x) => x.name === l.name).songs.map((s) => s.path) });
+  } else if (place === "pc") muPlayList(mu.lists.find((x) => x.name === l.name));
   else if (!muState(place).on) toast("Turn the bot on first.");
   else if (place === "party") mbDo(`load ${l.name}`);
   else muAsk("list", { channel: dmRoom()?.channel || "0", id: l.id });
 });
-/** A playlist's songs, as they are on this PC now. */
-function songsCame(m) { if (m.rows.length) flpQueue(m.rows); else toast("None of these songs are in your folders any more."); }
+/** A playlist's songs, as they are on this PC and in Google Drive now. */
+function muPlayList(l) {
+  mu.wanted = l.songs;
+  const paths = l.songs.filter((s) => s.path).map((s) => s.path);
+  if (paths.length) send("flSongs", { token: mu.asked, paths }); else songsCame({ rows: [] });
+}
+function songsCame(m) {
+  const here = new Map(m.rows.map((f) => [flJoin(f).toLowerCase(), f]));
+  const songs = (mu.wanted || []).map((s) => (s.drive ? dr.songs.get(s.drive) : here.get(s.path.toLowerCase()))).filter(Boolean);
+  if (songs.length) flpQueue(songs);
+  else toast(mu.wanted?.some((s) => s.drive) ? "None of these songs are here any more. Is Google Drive connected?" : "None of these songs are in your folders any more.");
+}
 
 musicShown();

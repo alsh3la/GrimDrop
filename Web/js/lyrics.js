@@ -13,9 +13,12 @@ function lyWanted() {
   const s = muState(place);
   if (!s.on || !s.song) return null;
   const f = s.song.file, seconds = (f ? f.seconds || flpAudio.duration : s.song.duration) || 0;
+  // A song from Google Drive comes to this PC as it plays: its own words can be read a moment later, and they go first.
+  if (ly.file !== f?.id) { ly.file = f?.id; ly.began = Date.now(); }
+  const coming = !!f?.drive && !f.here;
   // A file without tags: its name, without the track number.
   const title = f ? f.title || f.name.replace(/\.[^.]+$/, "").replace(/^\d{1,2}\s*[.-]\s+/, "") : s.song.title;
-  return { key: f ? `pc:${f.id}:${f.date}-${f.size}` : `${place}:${title}:${Math.round(seconds)}`, place, id: f?.id || 0, title, artist: f?.artist || "", album: f?.album || "", seconds, wait: !!f && !seconds };
+  return { key: f ? `pc:${f.id}:${f.date}-${f.size}${coming ? ":coming" : ""}` : `${place}:${title}:${Math.round(seconds)}`, place, id: f?.id || 0, title, artist: f?.artist || "", album: f?.album || "", seconds, wait: !!f && (!seconds || (coming && Date.now() - ly.began < 20000)) };
 }
 const lySend = (cmd, more = {}) => { const { wait, place, ...song } = ly.song; send(cmd, { song, online: ly.is.online, timed: ly.is.timed, ...more }); };
 

@@ -12,8 +12,10 @@ public sealed partial class WebBridge
     private CancellationTokenSource? _lyricsAsk, _lyricsSearch;
 
     /// Where the song in this PC's player is on this PC; null when it isn't, or when reading it would download it.
-    private string? SongPath(long id) =>
-        id != 0 && _window.Files.PathOf(id) is { } path && File.Exists(path) && !FileKinds.CloudOnly(File.GetAttributes(path)) ? path : null;
+    /// Songs from Google Drive have their Drive id, a text, and a copy here once they came in.
+    private string? SongPath(JsonNode? of) =>
+        of is not JsonValue v ? null : v.TryGetValue<string>(out var drive) ? _drive?.FileOf(drive) :
+        v.TryGetValue<long>(out var id) && id != 0 && _window.Files.PathOf(id) is { } path && File.Exists(path) && !FileKinds.CloudOnly(File.GetAttributes(path)) ? path : null;
 
     private async Task OnLyricsAsync(string cmd, JsonNode? msg)
     {
@@ -48,7 +50,7 @@ public sealed partial class WebBridge
         {
             _lyricsAsk?.Cancel();                                             // the song before isn't playing any more
             var ask = _lyricsAsk = new CancellationTokenSource();
-            var id = about?["id"]?.GetValue<long>() ?? 0;
+            var id = about?["id"];
             bool online = Yes(msg, "online"), timedOnline = Yes(msg, "timed");
             SongWords? words = null;
             var from = "none";

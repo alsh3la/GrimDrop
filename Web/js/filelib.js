@@ -56,8 +56,8 @@ function flWhere(folder) {
 
 /** What stands for a file: its picture when there is one, otherwise the icon of its kind. */
 function flPicture(f, big = false) {
-  const thumb = (fl ? fl.thumbs : wv) && !f.cloud && ["picture", "video", "audio"].includes(f.kind);
-  return `<span class="fl-pic">${f.dir ? groupIcon("folder") : flSvg(f.kind)}${thumb ? `<img src="https://thumbs.grim.invalid/${f.id}?s=${big ? 256 : 96}&v=${f.date}-${f.size}" alt="" loading="lazy" draggable="false">` : ""}</span>`;
+  const thumb = (fl ? fl.thumbs : wv) && (!f.cloud || (f.drive && f.here)) && ["picture", "video", "audio"].includes(f.kind);
+  return `<span class="fl-pic">${f.dir ? groupIcon("folder") : flSvg(f.kind)}${thumb ? `<img src="https://thumbs.grim.invalid/${f.drive ? "drive/" : ""}${f.id}?s=${big ? 256 : 96}&v=${f.date}-${f.size}" alt="" loading="lazy" draggable="false">` : ""}</span>`;
 }
 // "load" and "error" don't bubble, so they are caught on the way down.
 document.addEventListener("load", (e) => { if (e.target.matches?.(".fl-pic img")) e.target.parentElement.classList.add("has"); }, true);
