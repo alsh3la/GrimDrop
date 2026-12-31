@@ -340,7 +340,9 @@ with sync_playwright() as p:
         return r.every((a, i) => r.every((b, j) => i >= j || a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1)); }"""
     assert page.evaluate(apart), "cards never lie on each other"
     # moving with the mouse, only while editing
+    still = lambda: page.wait_for_function("() => !$('board').getAnimations({ subtree: true }).length")      # the mouse aims at boxes, so they must have stopped sliding
     def grab(name, to, where=None):
+        still()
         a, b = page.locator(f'[data-card="{name}"] {where or ".hc-h h2"}').bounding_box(), page.locator(f'[data-card="{to}"]').bounding_box()
         page.mouse.move(a["x"] + 12, a["y"] + 10); page.mouse.down(); page.mouse.move(a["x"] + 20, a["y"] + 20); page.mouse.move(b["x"] + 30, b["y"] + 24, steps=4)
     grab("music", "gpu"); page.mouse.up(); page.click('[data-page="home"]'); assert cards() == everyday, "nothing moves until Edit Home"
@@ -351,12 +353,13 @@ with sync_playwright() as p:
     assert cards()[:3] == ["quick", "music", "gpu"] and page.evaluate(apart), cards()
     grab("gpu", "quick"); page.keyboard.press("Escape"); page.mouse.up(); assert cards()[1:3] == ["music", "gpu"], "Esc cancels a drag"
     # resizing, and undo
-    corner = page.locator('[data-card="music"] .size').bounding_box(); page.mouse.move(corner["x"] + 30, corner["y"] + 30); page.mouse.down()
+    still(); corner = page.locator('[data-card="music"] .size').bounding_box(); page.mouse.move(corner["x"] + 30, corner["y"] + 30); page.mouse.down()
     page.mouse.move(corner["x"] - 200, corner["y"] + 130, steps=4); page.mouse.up(); page.wait_for_timeout(250); assert size("music") == [1, 4] and page.evaluate(apart), size("music")
     page.mouse.move(corner["x"], corner["y"]); page.keyboard.press("Control+z"); assert size("music") == [2, 3]
     page.click("#hb-undo"); assert cards() == everyday; expect("key: home, value: }", "the first Home again")
     # by keyboard
-    page.focus('[data-card="gpu"]'); page.keyboard.press("ArrowRight"); assert cards()[1:3] == ["music", "gpu"]
+    page.focus('[data-card="gpu"]'); still(); page.keyboard.press("ArrowRight"); assert cards()[1:3] == ["music", "gpu"]
+    assert page.evaluate("() => $('board').getAnimations({ subtree: true }).length"), "cards slide to their new place"
     page.keyboard.press("Shift+ArrowLeft"); page.keyboard.press("Shift+ArrowDown"); assert size("gpu") == [1, 4], size("gpu")
     page.keyboard.press("Shift+ArrowLeft"); assert size("gpu") == [1, 4], "not smaller than it can show"
     page.keyboard.press("Delete"); assert "gpu" not in cards() and "removed" in page.inner_text("#toast"); page.keyboard.press("Control+z"); assert "gpu" in cards()
@@ -391,6 +394,9 @@ with sync_playwright() as p:
     page.click('[data-rm="music"]'); assert page.is_visible(".empty-home"); page.click(".empty-home button"); page.click('[data-ready="Gaming"]'); assert cards()[0] == "game" and size("game") == [2, 4]
     page.click("#hb-add"); page.click('[data-ready="Everyday"]'); expect("key: home, value: }", "ready Home"); page.click('[data-page="music"]'); page.click('[data-page="home"]'); assert page.is_hidden("#hb-done"), "leaving ends editing"
     page.evaluate("() => onMessage({ ...state, home: '{broken' })"); assert cards() == everyday
+    page.click('[data-page="git"]'); page.evaluate("""() => onMessage({ ...state, home: '{"v":1,"items":[{"id":"pc","w":4,"h":2,"nw":2,"nh":2}]}' })"""); page.click('[data-page="home"]'); page.wait_for_timeout(300)
+    assert page.locator("#board > .hc:visible").count() == 1 and page.locator('[data-card="pc"]').bounding_box()["width"] > 900, "a layout that came while another page was open"
+    page.evaluate("() => onMessage({ ...state, home: '' })"); assert cards() == everyday
     # the graphics card and the PC are only measured for a card you can see
     page.click('[data-page="git"]'); assert any("watchStats {on: false}" in x for x in sent[-6:]), sent[-6:]
     page.set_viewport_size({"width": 1240, "height": 800})

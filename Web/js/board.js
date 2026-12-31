@@ -154,7 +154,8 @@ function hbOrder() {
   const want = hb.cards.map((c) => hbEls[c.id]), now = [...board.children].filter((e) => want.includes(e));
   if (want.every((e, i) => e === now[i])) return;
   const focused = board.contains(document.activeElement) ? document.activeElement : null;
-  board.append(...want);
+  // moveBefore keeps a card sliding; put in again, it would jump.
+  for (const e of want) if (board.moveBefore) board.moveBefore(e, null); else board.append(e);
   focused?.focus({ preventScroll: true });
 }
 /** While editing: the free space as buttons, joined into boxes, and always one row at the end. */
@@ -194,7 +195,9 @@ function hbFitAll() { hb.cards.forEach((c) => hbFit(c.id)); }
 
 function hbMeasure() {
   const width = board.clientWidth;
-  if (!width || hb.held) return;
+  if (!width) hb.width = 0;                                // another page is open: laid out again when Home is back
+  if (!width || hb.held || width === hb.width) return;     // the board's own height changes too, while its cards slide
+  hb.width = width;
   hb.gap = width < 560 ? 12 : 16;
   hb.cols = width >= 820 ? 4 : 2;
   hb.cw = (width - hb.gap * (hb.cols - 1)) / hb.cols;
