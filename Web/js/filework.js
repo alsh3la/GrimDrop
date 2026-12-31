@@ -2,9 +2,10 @@
 // what is running, and the list of changes with Undo. Grim does the work (FileOps.cs); nothing is overwritten or deleted for good.
 "use strict";
 
-const FL_DID = { move: ["Moving", "Moved"], copy: ["Copying", "Copied"], bin: ["Deleting", "Moved to the Recycle Bin:"], rename: ["Renaming", "Renamed"], make: ["Making", "Made"], zip: ["Packing", "Packed"], unzip: ["Unpacking", "Unpacked"], undo: ["Undoing", "Undone:"] };
+const FL_DID = { move: ["Moving", "Moved"], copy: ["Copying", "Copied"], bin: ["Deleting", "Moved to the Recycle Bin:"], rename: ["Renaming", "Renamed"], make: ["Making", "Made"], zip: ["Packing", "Packed"], unzip: ["Unpacking", "Unpacked"], sort: ["Sorting", "Sorted"], undo: ["Undoing", "Undone:"] };
 const flTo = (where) => (where ? ` to ${flWhere(where)}` : "");
-const flSaid = (j) => `${(FL_DID[j.do] || FL_DID.move)[1]} ${j.what}${["move", "copy"].includes(j.do) ? flTo(j.where) : j.do === "zip" || j.do === "unzip" ? ` in ${flWhere(j.where)}` : ""}`;
+const flSorted = (where) => (fl?.places?.some((p) => p.id === "downloads" && p.path.toLowerCase() === where.toLowerCase()) ? " in Downloads" : flTo(where));      // to more than one folder
+const flSaid = (j) => `${(FL_DID[j.do] || FL_DID.move)[1]} ${j.what}${["move", "copy"].includes(j.do) ? flTo(j.where) : j.do === "sort" ? flSorted(j.where) : j.do === "zip" || j.do === "unzip" ? ` in ${flWhere(j.where)}` : ""}`;
 const flJob = (what, ids, more = {}) => { if (ids.length || what === "make") send("flJob", { do: what, ids, ...more }); };
 
 // MARK: What is running

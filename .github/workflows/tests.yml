@@ -142,6 +142,8 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet run --project tests/changes
+      - name: Downloads that sort themselves
+        run: dotnet run --project tests/sorter
 
   # Maintenance › Internet access against the real Windows Firewall: a program goes offline and comes back.
   netblock:

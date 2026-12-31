@@ -37,6 +37,8 @@ public sealed class FileLibrary : IDisposable
     public FileMarks Marks { get; }
     /// Moves, copies and deletes, with undo.
     public FileOps Ops { get; }
+    /// Downloads that sort themselves.
+    public FileSorter Sorter { get; }
 
     /// Never scanned, and never changed from Files.
     public static readonly IReadOnlyList<string> SystemFolders = new[]
@@ -56,6 +58,8 @@ public sealed class FileLibrary : IDisposable
         Beside = new FolderView(Ids);
         Ops = new FileOps(AppPaths.Data, RecycleBin.Windows, SystemFolders, () => Places().Where(p => p.Id is not null).Select(p => p.Path).Append(Special(Environment.SpecialFolder.UserProfile)));
         Ops.Finished += (_, _) => { if (Duplicates is not null) Duplicates = Duplicates.Left(); StorageChanged?.Invoke(); };
+        Sorter = new FileSorter(AppPaths.File("downloads.json"), () => AppPaths.UserDownloads, Ops.Do, () => GameGuard.GameRunning, SystemFolders);
+        Ops.Finished += (job, _) => { if (job.Do == "sort") Sorter.Finished(job, Ops.Steps(job.Id)); };
         _index = new FileIndex(AppPaths.Data, () => GameGuard.GameRunning, SystemFolders) { SteamName = SteamShots.Name };
         _index.Changed += () => Changed?.Invoke();
         Marks = new FileMarks(FileKeys.Of, FileKeys.Find, (name, size) => _index.Same(name, size));
@@ -85,6 +89,7 @@ public sealed class FileLibrary : IDisposable
             _drivesHere = Ready();
             Apply();
             _index.Start();
+            Sorter.Start();
             _timer.Change(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30));
         });
     }
@@ -96,6 +101,7 @@ public sealed class FileLibrary : IDisposable
         _findSoon.Dispose();
         Write();
         StopLooking();
+        Sorter.Dispose();
         Ops.Dispose();
         Folder.Dispose();
         Beside.Dispose();
