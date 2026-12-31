@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<title>Grim Music</title>
+<style>
+  :root {
+    --bg: #0e1116; --card: #161b22; --line: #232a34; --text: #e6e9ee; --dim: #8b95a3;
+    --accent: #4f8cff; --accent-soft: rgba(79,140,255,.14); --warn: #f0b429;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         padding: max(16px, env(safe-area-inset-top)) 16px 40px; }
+  main { max-width: 620px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+  header h1 { font-size: 20px; margin: 0; font-weight: 650; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); }
+  .dot.on { background: #3fb950; }
+  header .sub { color: var(--dim); font-size: 13px; margin-left: auto; }
+  select, input, button { font: inherit; color: inherit; }
+  .servers { width: 100%; margin-bottom: 14px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  section h2 { font-size: 13px; color: var(--dim); font-weight: 600; margin: 0 0 10px; }
+  .title { font-size: 18px; font-weight: 600; word-break: break-word; }
+  .meta { color: var(--dim); font-size: 13px; margin-top: 2px; }
+  .bar { height: 4px; background: var(--line); border-radius: 2px; margin: 14px 0 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+  .times { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .controls { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  button { background: var(--line); border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; }
+  button:hover { filter: brightness(1.2); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.main { background: var(--accent); color: #fff; font-weight: 600; }
+  button.on { background: var(--accent-soft); color: var(--accent); }
+  button.small { padding: 6px 10px; font-size: 13px; }
+  .volume { display: flex; align-items: center; gap: 10px; margin-top: 14px; color: var(--dim); font-size: 13px; }
+  .volume input { flex: 1; accent-color: var(--accent); }
+  .row { display: flex; gap: 8px; }
+  .row + .row { margin-top: 8px; }
+  input[type=text], select { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); }
+  li:first-child { border-top: 0; }
+  li .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li .count { color: var(--dim); font-size: 13px; }
+  .empty { color: var(--dim); }
+  .toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: #1f2630;
+           border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .warn { color: var(--warn); }
+  @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="dot" id="dot"></span>
+    <h1 id="name">Grim Music</h1>
+    <span class="sub" id="sub">Connecting…</span>
+  </header>
+
+  <select class="servers" id="servers" aria-label="Server" hidden></select>
+
+  <section id="now">
+    <h2>Now playing</h2>
+    <div id="nothing" class="empty">Nothing is playing.</div>
+    <div id="song" hidden>
+      <div class="title" id="title"></div>
+      <div class="meta" id="meta"></div>
+      <div class="bar"><i id="progress"></i></div>
+      <div class="times"><span id="pos">0:00</span><span id="dur"></span></div>
+      <div class="controls">
+        <button class="main" id="pause">Pause</button>
+        <button id="skip">Skip</button>
+        <button id="loop">Loop</button>
+        <button id="shuffle">Shuffle</button>
+        <button id="stop">Stop</button>
+      </div>
+      <label class="volume">Volume <input type="range" id="volume" min="0" max="100"><span id="volval"></span></label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Play</h2>
+    <div class="row">
+      <select id="channel" aria-label="Voice channel"></select>
+    </div>
+    <form class="row" id="playform">
+      <input type="text" id="query" placeholder="Song name or link" aria-label="Song name or link" autocomplete="off">
+      <button class="main" type="submit">Play</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Playlists</h2>
+    <ul id="lists"></ul>
+  </section>
+
+  <section>
+    <h2>Up next</h2>
+    <ul id="queue"></ul>
+  </section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const key = new URLSearchParams(location.search).get("k") || "";
+const $ = id => document.getElementById(id);
+let state = null, guild = localStorage.getItem("guild") || "", toastTimer = 0, dragging = false;
+
+const clock = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+
+function toast(text) {
+  if (!text) return;
+  const t = $("toast"); t.textContent = text; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 3500);
+}
+
+async function send(ask) {
+  try {
+    const r = await fetch("do?k=" + encodeURIComponent(key), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ guild, ...ask }) });
+    const j = await r.json(); toast(j.text);
+  } catch { toast("⚠ The bot isn't answering."); }
+  load();
+}
+
+async function load() {
+  try {
+    const r = await fetch("state?k=" + encodeURIComponent(key), { cache: "no-store" });
+    if (r.status === 403) { $("sub").textContent = "Wrong link. Open it from: grim-music panel"; return; }
+    state = await r.json(); state.got = Date.now(); draw();
+  } catch { $("dot").className = "dot"; $("sub").textContent = "The bot is off"; }
+}
+
+function li(name, count, buttons) {
+  const el = document.createElement("li");
+  const n = document.createElement("span"); n.className = "name"; n.textContent = name; el.append(n);
+  if (count) { const c = document.createElement("span"); c.className = "count"; c.textContent = count; el.append(c); }
+  for (const [label, fn] of buttons) { const b = document.createElement("button"); b.className = "small"; b.textContent = label; b.onclick = fn; el.append(b); }
+  return el;
+}
+
+function draw() {
+  $("dot").className = "dot" + (state.ready ? " on" : "");
+  $("name").textContent = state.name ? state.name.replace(/#0$/, "") : "Grim Music";
+  $("sub").textContent = state.ready ? `${state.servers} server${state.servers === 1 ? "" : "s"}` : "Starting…";
+
+  const rooms = state.rooms || [];
+  if (!rooms.some(r => r.guild === guild)) guild = (state.playing[0] || rooms[0] || {}).guild || "";
+  const sel = $("servers"); sel.hidden = rooms.length < 2;
+  sel.replaceChildren(...rooms.map(r => new Option(r.server, r.guild, false, r.guild === guild)));
+
+  const room = rooms.find(r => r.guild === guild) || { channels: [], lists: [] };
+  const p = (state.playing || []).find(x => x.guild === guild);
+
+  $("nothing").hidden = !!p; $("song").hidden = !p;
+  if (p) {
+    $("title").textContent = p.title;
+    $("meta").textContent = [p.by && `Added by ${p.by}`, p.loading && "Loading…", p.paused && "Paused"].filter(Boolean).join(" · ");
+    $("pause").textContent = p.paused ? "Resume" : "Pause";
+    $("loop").classList.toggle("on", !!p.loop);
+    if (!dragging) { $("volume").value = p.volume; $("volval").textContent = p.volume + "%"; }
+  }
+
+  const chan = $("channel"), was = chan.value || (p && p.channel) || "";
+  chan.replaceChildren(...room.channels.map(c => new Option(c.name + (c.people ? ` (${c.people})` : ""), c.id, false, c.id === was)));
+  chan.disabled = !!(p && p.channel);
+  if (p && p.channel) chan.value = p.channel;
+
+  $("lists").replaceChildren(...(room.lists.length ? room.lists.map(l => li(l.name, `${l.count}`, [
+      ["▶", () => send({ do: "list", id: l.id, channel: chan.value })],
+      ["Shuffle", () => send({ do: "list", id: l.id, channel: chan.value, shuffle: true })]]))
+    : [Object.assign(document.createElement("li"), { className: "empty", textContent: "No playlists yet. Make one in Discord with /playlist." })]));
+
+  const next = p ? p.next : [];
+  $("queue").replaceChildren(...(next.length ? next.map((t, i) => li(`${i + 1}. ${t.title}`, t.duration ? clock(t.duration) : "", [
+      ["Play now", () => send({ do: "jump", n: i + 1, title: t.title })],
+      ["Remove", () => send({ do: "remove", n: i + 1, title: t.title })]]))
+    : [Object.assign(document.createElement("li"), { className: "empty", textContent: "The queue is empty." })]));
+  tick();
+}
+
+function tick() {
+  const p = state && (state.playing || []).find(x => x.guild === guild);
+  if (!p) return;
+  const pos = p.paused || p.loading ? p.position : p.position + (Date.now() - state.got) / 1000;
+  $("pos").textContent = clock(Math.min(pos, p.duration || pos));
+  $("dur").textContent = p.duration ? clock(p.duration) : "Live";
+  $("progress").style.width = p.duration ? Math.min(100, pos / p.duration * 100) + "%" : "0";
+}
+
+$("servers").onchange = e => { guild = e.target.value; localStorage.setItem("guild", guild); draw(); };
+$("pause").onclick = () => { const p = state.playing.find(x => x.guild === guild); send({ do: "pause", on: !p.paused }); };
+$("skip").onclick = () => send({ do: "skip" });
+$("loop").onclick = () => send({ do: "loop", on: !$("loop").classList.contains("on") });
+$("shuffle").onclick = () => send({ do: "shuffle" });
+$("stop").onclick = () => send({ do: "stop" });
+$("volume").oninput = e => { dragging = true; $("volval").textContent = e.target.value + "%"; };
+$("volume").onchange = e => { dragging = false; send({ do: "volume", to: +e.target.value }); };
+$("playform").onsubmit = e => {
+  e.preventDefault();
+  const text = $("query").value.trim(); if (!text) return;
+  send({ do: "play", text, channel: $("channel").value }); $("query").value = "";
+};
+
+load();
+setInterval(load, 3000);
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

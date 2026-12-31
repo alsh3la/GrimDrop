@@ -16,7 +16,7 @@ case "${1:-status}" in
   start)   svc enable -q; svc start; echo "Started." ;;
   stop)    svc stop; svc disable -q; echo "Stopped. It won't start with the laptop until: grim-music start" ;;
   restart) svc restart; echo "Restarted." ;;
-  logs)    journalctl --user -u grim-music -f -o cat | grep --line-buffered -v '^@grim' ;;
+  logs)    journalctl --user -u grim-music -f -o cat 2>/dev/null | grep --line-buffered -v '^@grim' || echo "No logs here. Use: grim-music run" ;;
   status)
     state=$(systemctl --user is-active grim-music || true)
     echo "Grim Music: $state ($(cat "$APP/version" 2>/dev/null || echo '?'))"
@@ -29,7 +29,24 @@ if raw:
     for p in s.get("playing") or []:
         print("Playing in %s: %s%s" % (p.get("server"), p.get("title"), " (paused)" if p.get("paused") else ""))
 ' || true
-    [ "$state" = active ] || journalctl --user -u grim-music -n 5 -o cat --no-pager | grep -v '^@grim' || true ;;
+    if [ "$state" != active ]; then
+      systemctl --user status grim-music --no-pager -n 0 2>/dev/null | grep -E 'Active:|code=' || true
+      echo "To see the error: grim-music run"
+    fi ;;
+  panel)  # the control page: opens it here and shows the link for the phone (same Wi-Fi)
+    k=$(grep -s '^PANEL_KEY=' "$CONF/env" | cut -d= -f2-); port=$(grep -s '^PANEL_PORT=' "$CONF/env" | cut -d= -f2-)
+    [ -n "$k" ] || { echo "No panel key yet. Run: grim-music update"; exit 1; }
+    port=${port:-8790}
+    echo "On this laptop: http://localhost:$port/?k=$k"
+    for ip in $(hostname -I 2>/dev/null); do case "$ip" in *:*) ;; *) echo "On your phone:  http://$ip:$port/?k=$k";; esac; done
+    echo "Keep the link private: anyone with it can control the bot."
+    [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || xdg-open "http://localhost:$port/?k=$k" >/dev/null 2>&1 & ;;
+  run)  # the bot in this window, with its messages (Ctrl+C to stop)
+    svc stop 2>/dev/null || true
+    cd "$APP/app"
+    set -a; [ -f "$CONF/env" ] && . "$CONF/env"; set +a
+    DATA_DIR="$APP/data" PYTHONUNBUFFERED=1 "$APP/venv/bin/python" bot.py | grep --line-buffered -v '^@grim' || true
+    echo "Stopped. Start it in the background again with: grim-music start" ;;
   token)
     read -rsp "Bot token: " t; echo
     [ -n "$t" ] || { echo "Nothing pasted."; exit 1; }
@@ -55,6 +72,6 @@ if raw:
     rm -f "$HOME"/.config/systemd/user/grim-music{.service,-refresh.service,-refresh.timer}; systemctl --user daemon-reload
     read -rp "Delete the playlists and the token too? [y/N] " a
     if [ "$a" = y ]; then rm -rf "$APP" "$CONF"; else rm -rf "$APP/app" "$APP/venv"; fi
-    rm -f "$HOME/.local/bin/grim-music"; echo "Removed." ;;
-  *) echo "grim-music status | start | stop | restart | logs | token | helper <link> | update | refresh | lid-awake | uninstall" ;;
+    rm -f "$HOME/.local/bin/grim-music" "$HOME/.local/share/applications/grim-music.desktop"; echo "Removed." ;;
+  *) echo "grim-music panel | status | start | stop | restart | logs | run | token | helper <link> | update | refresh | lid-awake | uninstall" ;;
 esac

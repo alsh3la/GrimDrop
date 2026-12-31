@@ -154,12 +154,16 @@ class MusicBot(discord.Client):
         self.tree.error(report)
         add_commands(self.tree, self)
 
+    def page_state(self) -> dict:
+        """What Grim's page (or the web panel, panel.py) shows."""
+        return {"name": str(self.user or ""), "servers": len(self.guilds), "helper": self.helper,
+                "playing": [self._playing(guild, p) for guild, p in self.players.items() if p.current], "rooms": [self._rooms(g) for g in self.guilds]}
+
     def tell_grim(self) -> None:
         """What Grim shows on its page, as one line. Only when Grim runs the bot, and only when it changed."""
         if not os.environ.get("GRIM_STOP"):
             return
-        state = {"name": str(self.user or ""), "servers": len(self.guilds), "helper": self.helper,
-                 "playing": [self._playing(guild, p) for guild, p in self.players.items() if p.current], "rooms": [self._rooms(g) for g in self.guilds]}
+        state = self.page_state()
         text = json.dumps(state)
         if text != self._told:
             self._told = text
@@ -259,6 +263,9 @@ class MusicBot(discord.Client):
             loop = asyncio.get_running_loop()
             when_told(name, lambda: asyncio.run_coroutine_threadsafe(self.close(), loop))
             when_asked(lambda ask: loop.call_soon_threadsafe(self._from_page, ask))
+        if os.environ.get("PANEL_KEY"):                                  # the web panel (Linux: grim-music panel)
+            import panel
+            await panel.start(self, int(os.environ.get("PANEL_PORT") or 8790), os.environ["PANEL_KEY"])
         self.add_view(PanelView(self, None))                             # buttons keep working after a restart
 
     async def on_ready(self) -> None:
