@@ -320,8 +320,9 @@ try:
         if shots:
             page.screenshot(path=str(shots / "convert.png"))
         # the vault: made, a picture and a text go in, shown without being written to the drive, locked, opened again, taken out
-        for name in ("Grim vault صورة.png", "Grim vault.txt"):
-            shutil.copy(kinds / ("e.png" if name.endswith("png") else "b.txt"), kinds / name)
+        png(kinds / "Grim vault صورة.png", 200, 120, 40, 640, 400)
+        (kinds / "Grim vault.txt").write_text("first\n<b>second</b> سطر\n", encoding="utf-8")
+        private = {f.name: f.read_bytes() for f in kinds.glob("Grim vault*")}
         page.click('[data-page="vault"]'); wait("no vault yet", "() => vt?.phase === 'none' && vt.place")
         page.fill("#vt-pin1", "grim 246"); page.fill("#vt-pin2", "grim 246")
         if shots:
@@ -347,7 +348,7 @@ try:
         page.fill("#vt-pin", "grim 246"); page.click("#vt-open-yes"); wait("open again", "() => vt.phase === 'open' && vtItems.length === 2")
         page.evaluate("() => vtTakeOut(vtItems.map((f) => f.id), { back: true })")
         wait("they are back", "() => !vtItems.length && !vt.work")
-        assert (kinds / "Grim vault.txt").read_bytes() == (kinds / "b.txt").read_bytes() and (kinds / "Grim vault صورة.png").read_bytes() == (kinds / "e.png").read_bytes()
+        assert len(private) == 2 and {f.name: f.read_bytes() for f in kinds.glob("Grim vault*")} == private, "not what went in"
         page.click("#vt-lock"); wait("locked with its recovery code next", "() => vt.phase === 'locked'")
         page.click("#vt-forgot"); page.fill("#vt-code", code.lower()); page.click("#vt-code-yes"); wait("the code opens it", "() => vt.phase === 'open' && vt.wantsPin")
         assert "Grim vault.txt" not in "".join(f.read_text(encoding="utf-8-sig", errors="replace") for f in (data / "logs").glob("*")), "a private name is in the log"
