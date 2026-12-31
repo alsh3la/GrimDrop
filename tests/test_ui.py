@@ -14,7 +14,7 @@ import wave
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "remote", "settings"]
+PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "remote", "vault", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -146,7 +146,7 @@ with sync_playwright() as p:
     # what Grim has saved wins; an old state still on its way does not undo a change; bad data is repaired
     page.evaluate("""() => { const s = JSON.stringify({ v: 1, items: ["settings", "home", "home", "gone", 5, null, { name: "", icon: "constructor", items: ["git", "git"] }] });
         onMessage({ ...state, sidebar: s }); }""")
-    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "remote", "settings", "home", ["Group", "git"]], order()
+    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "remote", "vault", "settings", "home", ["Group", "git"]], order()
     assert page.evaluate("() => navLayout.at(-1).icon") == "folder"
     page.click(".group-btn"); page.evaluate("() => onMessage(state)")
     assert page.is_hidden('[data-page="git"]'), "an old state must not reopen the group"
@@ -1037,7 +1037,7 @@ with sync_playwright() as p:
     page.click('label:has([data-cp="microphone"])'); expect("cpSet {key: microphone, on: true}", "the microphone")
     page.select_option("#cp-fps", "30"); expect("cpSet {key: fps, number: 30}", "smoothness")
     page.select_option("#cp-size", "small"); expect("cpSet {key: small, on: true}", "smaller files")
-    assert page.locator(".cp-item").count() == 5 and page.locator(".cp-item .app-tag").count() == 2 and "<b>" in page.inner_text("#cp-list")
+    assert page.locator("#cp-list .cp-item").count() == 5 and page.locator("#cp-list .app-tag").count() == 2 and "<b>" in page.inner_text("#cp-list")
     page.click(".cp-item >> nth=1"); expect("cpOpen {id: c1}", "open")
     page.click(".cp-item >> nth=0", button="right"); assert "Copy picture" not in page.inner_text("#device-menu"), "a video can't be copied as a picture"
     page.keyboard.press("Escape"); page.click(".cp-item >> nth=1", button="right"); page.click('#device-menu >> text="Copy picture"'); expect("cpCopy {id: c1}", "copy")
@@ -1079,6 +1079,52 @@ with sync_playwright() as p:
     page.evaluate("() => onMessage({ ...rcWas, service: true })"); assert page.is_disabled("#rc-off-after") and page.is_disabled('[data-rc="pauseInGames"]') and page.is_enabled('[data-rc="lockAfter"]')
     page.evaluate("() => onMessage({ ...rcWas, update: '2.7.0' })"); page.click("#rc-update-now"); page.click("#ask-yes"); expect("rcInstall", "update")
     page.evaluate("() => onMessage(rcWas)"); page.click('[data-page="home"]'); assert any("rcShow {on: false}" in s for s in sent[-4:]), sent[-4:]
+
+    # vault: making one, the recovery code, locked, open; nothing private stays in the page once it's locked
+    page.click('[data-page="vault"]'); expect("vtShow {on: true}", "look at how it is")
+    V = lambda more: page.evaluate("(m) => sampleVault(m)", more)
+    V({"phase": "none", "pin": False, "folder": None}); assert page.is_visible("#vt-setup") and page.is_hidden("#vt-main") and page.is_hidden("#nav-vault") and "forget the PIN" in page.inner_text("#vt-setup")
+    page.fill("#vt-pin1", "123456"); page.fill("#vt-pin2", "123457"); page.click("#vt-make-yes"); assert "aren't the same" in page.inner_text("#vt-make-problem") and "vtMake" not in sent[-1]
+    page.click("#vt-place-change"); expect("vtPlace", "another folder"); page.evaluate("() => onMessage({ type: 'vaultPlace', path: 'D:\\\\Safe' })"); assert page.inner_text("#vt-place") == "D:\\Safe"
+    page.fill("#vt-pin2", "123456"); page.click("#vt-make-yes"); expect("vtMake {folder: D:", "make it")
+    page.evaluate("() => onMessage({ type: 'vaultSaid', about: 'make', problem: null })")
+    V({"code": "ABCDE-FGHJK-MNPQR-STVWX-YZ234", "codeSaved": False}); assert "YZ234" in page.inner_text("#vt-newcode") and page.input_value("#vt-pin1") == ""
+    page.click("#vt-code-copy"); expect("vtCodeCopy", "copy the code"); page.fill("#vt-last", "yz234"); page.click("#vt-seen-form .btn"); expect("vtCodeSeen {last: yz234}", "the code is saved")
+    V({"codeSaved": False}); assert page.is_visible("#vt-nocode") and page.is_hidden("#vt-newcode") and page.inner_text("#vt-newcode-text") == ""
+    V({}); names = lambda: page.locator("#vt-list .cp-name").all_inner_texts()
+    assert names() == ["Family", "Papers", "Passport scan.jpg", "Rental contract 2026.pdf", "ملاحظات خاصة.txt", "Backup codes <b>.txt", "Birthday video.mp4"], names()
+    page.click('[data-key="/Papers"] .vt-open'); assert names() == ["2026", "Insurance.pdf"], names()
+    page.click('[data-key="/Papers/2026"] .vt-tick', force=True); assert page.inner_text("#vt-count") == "2 selected"
+    page.click("#vt-do-back"); page.wait_for_timeout(80); assert "vtOut" in sent[-1] and "back: true" in sent[-1] and "from: Papers" in sent[-1], sent[-1]
+    page.click('[data-key="v8"] .vt-open', button="right"); page.click('#fl-menu >> text="Move to…"'); page.fill("#fln-input", "Papers/Home"); page.click("#fln-yes"); expect("to: Papers/Home", "move it")
+    page.click("#vt-crumbs >> text=Vault"); page.fill("#vt-search", "salary"); assert len(names()) == 2; page.fill("#vt-search", "")
+    page.click("#vt-crumbs [data-bin]"); assert names() == ["Old budget.xlsx", "Notes.docx"] and "27 days left" in page.inner_text("#vt-list") and "Older version" in page.inner_text("#vt-list")
+    page.click("#vt-do-erase"); page.click("#ask-no"); assert "vtErase" not in sent[-1]; page.click('[data-key="v10"] .vt-tick', force=True); page.click("#vt-do-restore"); expect("vtRestore", "restore")
+    page.click("#vt-crumbs >> text=Vault"); page.click('[data-key="v4"] .vt-open'); expect("vtLook {id: v4}", "look at it")
+    page.evaluate("() => onMessage({ type: 'vaultFile', id: 'v4', how: 'text', text: '<b>secret</b> 1', more: false, pages: 0 })"); assert "<b>secret</b> 1" in page.inner_text("#vv-stage")
+    page.keyboard.press("ArrowRight"); expect("vtLook {id: v5}", "the next one"); page.keyboard.press("Escape"); assert page.is_hidden("#vt-view")
+    page.click('[data-key="v3"] .vt-open'); page.evaluate("() => onMessage({ type: 'vaultFile', id: 'v3', how: 'text', text: 'my secret', more: false, pages: 0 })"); page.evaluate("() => { $('vt-pin').value = 'typed'; }")
+    V({"phase": "locked"}); assert page.is_visible("#vt-locked") and page.is_hidden("#vt-main") and page.is_hidden("#vt-view")
+    left = page.evaluate("() => { const all = document.documentElement.outerHTML + [...document.querySelectorAll('input')].map((i) => i.value).join(); return ['Passport', 'my secret', 'Papers', 'YZ234', 'typed'].filter((w) => all.includes(w)); }"); assert not left, f"still in the page: {left}"
+    page.fill("#vt-pin", "000000"); page.keyboard.press("Enter"); expect("vtOpen {pin: 000000}", "open it")
+    page.evaluate("() => onMessage({ type: 'vaultSaid', about: 'open', problem: \"That isn't your PIN.\" })"); assert "isn't your PIN" in page.inner_text("#vt-open-problem") and page.input_value("#vt-pin") == ""
+    page.evaluate("() => sampleVault({ phase: 'locked', wait: Date.now() + 90e3 })"); assert page.is_disabled("#vt-pin") and "Try again in 1:" in page.inner_text("#vt-open-problem")
+    page.click("#vt-forgot"); page.fill("#vt-code", "ABCDE"); page.click("#vt-code-yes"); expect("vtCode {code: ABCDE}", "the recovery code")
+    V({"wantsPin": True, "codeSaved": True}); page.click("#vt-wants-pin"); page.fill("#vta-new", "654321"); page.fill("#vta-again", "654321"); page.keyboard.press("Enter"); page.wait_for_timeout(80); assert "vtPin" in sent[-1] and "654321" in sent[-1]
+    page.evaluate("() => onMessage({ type: 'vaultSaid', about: 'pin', problem: null })"); assert page.is_hidden("#vt-ask")
+    V({"phase": "away", "pin": False}); page.click("#vt-away-find"); expect("vtExisting", "find its folder")
+    V({"phase": "locked", "waiting": 2}); assert "2 files will go in" in page.inner_text("#vt-waiting"); page.click("#vt-not-now"); expect("vtNotNow", "not now")
+    V({"work": {"what": "add", "name": "<b>.mp4", "done": 5, "total": 10}}); assert "<b>.mp4" in page.inner_text("#vt-work"); page.click("#vt-stop"); expect("vtStop", "stop")
+    V({}); page.evaluate("() => onMessage({ type: 'vaultDone', what: 'add', done: 2, stopped: false, binned: 2, kept: 0, problems: ['a <b> is open in another program.'], more: 0 })")
+    assert "2 files are in the vault" in page.inner_text("#vt-done") and "Recycle Bin" in page.inner_text("#vt-done") and "a <b> is" in page.inner_text("#vt-problems"); page.click("#vt-done-close")
+    page.select_option("#vt-autolock", "15"); expect("vtSet {key: autoLock, number: 15}", "lock later"); page.select_option("#vt-originals", "keep"); expect("vtSet {key: originals, value: keep}", "originals")
+    page.click('label:has([data-vt="onLeave"])'); expect("vtSet {key: onLeave, on: true}", "lock on leaving")
+    page.click("#vt-check"); expect("vtCheck", "check it"); page.click("#vt-forget"); page.fill("#vta-now", "123456"); page.click("#vta-yes"); expect("vtDetach {pin: 123456}", "forget it")
+    page.evaluate("() => onMessage({ type: 'vaultSaid', about: 'forget', problem: \"That isn't your PIN.\" })"); assert page.is_visible("#vta-problem"); page.click("#vta-no")
+    V({"settings": {"helloFirst": True}}); page.click('[data-page="home"]'); expect("vtShow {on: false}", "left"); V({"phase": "locked", "settings": {"helloFirst": True}})
+    page.click('[data-page="vault"]'); V({"phase": "locked", "settings": {"helloFirst": True}}); expect("vtHello", "Windows Hello asks by itself"); n = len(sent)
+    V({"phase": "locked", "settings": {"helloFirst": True}}); assert len(sent) == n, "only once"
+    V({}); page.click('[data-page="home"]')
 
     # search, menus, pairing
     page.keyboard.press("Control+k"); page.keyboard.type("maint"); page.keyboard.press("Enter")

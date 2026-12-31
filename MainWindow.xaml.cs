@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -48,6 +49,7 @@ public sealed partial class MainWindow : Window
     public Awake Awake { get; }
     public Displays Displays { get; } = new();
     public RemoteControl Remote { get; }
+    public Vault Vault { get; }
 
     public MainWindow()
     {
@@ -117,6 +119,7 @@ public sealed partial class MainWindow : Window
             if (_quitting) return;
             args.Cancel = true;
             sender.Hide();
+            _bridge?.VaultHidden();
         };
 
         Activated += (_, e) => _active = e.WindowActivationState != WindowActivationState.Deactivated;
@@ -152,6 +155,10 @@ public sealed partial class MainWindow : Window
         Files.Sorter.Moved += TellSorted;
         Files.Start();
         _fileReader = new FileReader(Files);
+        Vault = new Vault(AppPaths.File("vault.json"), AppPaths.File("vault-pc.json"), AppPaths.File("VaultOpen"), RecycleBin.Windows,
+            b => ProtectedData.Protect(b, null, DataProtectionScope.CurrentUser), b => ProtectedData.Unprotect(b, null, DataProtectionScope.CurrentUser))
+        { Guarded = Files.Ops.Guarded, ScreenLocked = ScreenCapture.IsLocked };
+        Vault.Changed += () => ui(HoldAwake);
         Games = new GameLibrary(Session.Boost);
         Git = new GitDashboard(DispatcherQueue);
         Git.Notice += (title, text) => Notify(title, text, ShowWindow);
@@ -185,6 +192,7 @@ public sealed partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            Vault.Dispose();
             _shortcutKeys.Dispose();
             NetUsage.Dispose();
             Converter.Dispose();
@@ -242,7 +250,7 @@ public sealed partial class MainWindow : Window
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = _bridge.ConverterShown ? "Convert with Grim" : Session.IsReady ? "Send with Grim" : "Connect a device first";
+        e.DragUIOverride.Caption = _bridge.VaultShown ? "Put in the vault" : _bridge.ConverterShown ? "Convert with Grim" : Session.IsReady ? "Send with Grim" : "Connect a device first";
         e.DragUIOverride.IsGlyphVisible = true;
         _bridge.ShowDrag(true);
     }
@@ -264,7 +272,7 @@ public sealed partial class MainWindow : Window
     private string _lastDrop = "";
     private long _lastDropTicks;
 
-    /// Sends dropped files, or converts them on the Converter page; the same set arriving twice within 2 s (page and window both saw the drop) goes once.
+    /// Sends dropped files, converts them on the Converter page, or locks them away on the Vault page; the same set arriving twice within 2 s (page and window both saw the drop) goes once.
     public void SendDropped(List<string> paths)
     {
         if (paths.Count == 0) return;
@@ -273,7 +281,8 @@ public sealed partial class MainWindow : Window
         if (key == _lastDrop && now - _lastDropTicks < 2000) return;
         _lastDrop = key;
         _lastDropTicks = now;
-        if (_bridge.ConverterShown) _bridge.AddToConverter(paths);
+        if (_bridge.VaultShown) _bridge.AddToVault(paths);
+        else if (_bridge.ConverterShown) _bridge.AddToConverter(paths);
         else Session.Send(paths);
     }
 
@@ -334,6 +343,7 @@ public sealed partial class MainWindow : Window
         if (Remote.Guests.Count > 0 || Remote.Busy is not null) return "this PC is being controlled from another device";
         if (Awake.IsOn) return "Grim keeps the PC awake";
         if (Maintenance.Busy is not null || Git.Busy is not null) return "Grim is working";
+        if (Vault.Now == Vault.Phase.Open) return "the vault is open";
         if (Files.Ops.Progress is not null) return "files are being moved or copied";
         if (Apps.Updates.Busy == "updating" || Apps.Busy is not null) return "apps are being updated or uninstalled";
         if (Converter.Busy) return "files are being converted";
@@ -363,6 +373,7 @@ public sealed partial class MainWindow : Window
         : DiscordMusic.Playing ? "music plays in Discord"
         : DiscordMusic is { KeepAwake: true, IsOn: true } ? "the Discord bot is on"
         : Converter.Busy ? "files are being converted"
+        : Vault.Work is { What: not "open" } ? "the vault is working"
         : Remote is { On: true, Settings.Awake: true } ? "remote control is on" : null);
 
     public void Quit()
@@ -514,6 +525,15 @@ public sealed partial class MainWindow : Window
     {
         var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = $"Grim setup {DateTime.Now:yyyy-MM-dd}" };
         picker.FileTypeChoices.Add("Grim backup", [SetupBackup.Extension]);
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return (await picker.PickSaveFileAsync())?.Path;
+    }
+
+    /// Where to save a text file, or null.
+    public async Task<string?> PickTextTargetAsync(string name)
+    {
+        var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = name };
+        picker.FileTypeChoices.Add("Text", [".txt"]);
         InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
         return (await picker.PickSaveFileAsync())?.Path;
     }

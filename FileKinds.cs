@@ -59,9 +59,9 @@ public static partial class FileKinds
 
     // MARK: Left out
 
-    /// Unfinished downloads, temporary files and shortcuts.
+    /// Unfinished downloads, temporary files, shortcuts and what is locked in the vault.
     private static readonly HashSet<string> SkippedFiles = new(StringComparer.OrdinalIgnoreCase)
-        { ".tmp", ".temp", ".crdownload", ".part", ".partial", ".download", ".opdownload", ".lnk", ".url" };
+        { ".tmp", ".temp", ".crdownload", ".part", ".partial", ".download", ".opdownload", ".lnk", ".url", ".grimlock" };
 
     /// Developer folders and game libraries: thousands of files nobody looks for one by one.
     private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase)

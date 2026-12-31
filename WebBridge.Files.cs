@@ -272,6 +272,7 @@ public sealed partial class WebBridge
     ///   thumbs.grim.invalid/<id>?s=96        Explorer's small picture
     ///   files.grim.invalid/raw/<id>          the file itself, in parts when the page asks for parts
     ///   files.grim.invalid/picture/<id>      a picture as JPEG or in its own format, whichever the page can draw
+    ///   files.grim.invalid/vault/<id>        a file in the vault, while it's open (WebBridge.Vault.cs)
     ///   files.grim.invalid/pdf/<id>/<page>   a page of a PDF
     private const string ThumbHost = "https://thumbs.grim.invalid/", FileHost = "https://files.grim.invalid/";
     private const long PartBytes = 4 << 20;
@@ -315,6 +316,7 @@ public sealed partial class WebBridge
     private async Task<Served?> ServeAsync(Uri uri, string? range)
     {
         var parts = uri.AbsolutePath.Trim('/').Split('/');
+        if (parts.Length > 1 && parts[0] == "vault") return await ServeVaultAsync(parts, range);
         if (parts.Length < 2 || !long.TryParse(parts[1], out var id) || _window.Files.PathOf(id) is not { } path || !File.Exists(path)) return null;
         if (FileKinds.CloudOnly(File.GetAttributes(path))) return null;          // reading it would download it
         var ext = Path.GetExtension(path);

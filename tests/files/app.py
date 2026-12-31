@@ -319,6 +319,38 @@ try:
         assert (kinds / "صورة.jpg").read_bytes()[:3] == b"\xff\xd8\xff" and (kinds / "صورة.png").exists()
         if shots:
             page.screenshot(path=str(shots / "convert.png"))
+        # the vault: made, a picture and a text go in, shown without being written to the drive, locked, opened again, taken out
+        for name in ("Grim vault صورة.png", "Grim vault.txt"):
+            shutil.copy(kinds / ("e.png" if name.endswith("png") else "b.txt"), kinds / name)
+        page.click('[data-page="vault"]'); wait("no vault yet", "() => vt?.phase === 'none' && vt.place")
+        page.fill("#vt-pin1", "grim 246"); page.fill("#vt-pin2", "grim 246")
+        if shots:
+            page.screenshot(path=str(shots / "vault-new.png"))
+        page.click("#vt-make-yes"); wait("the vault and its recovery code", "() => vt.phase === 'open' && vt.code?.length === 29")
+        code = page.evaluate("() => vt.code")
+        page.fill("#vt-last", code[-5:].lower()); page.click("#vt-seen-form .btn"); wait("the code is saved", "() => vt.codeSaved && !vt.code")
+        page.evaluate("(p) => { goTo('files'); flGo(p); }", str(kinds))
+        wait("the files for the vault", "() => flList.folder.endsWith('Grim test folder') && !flList.fresh && [...flList.rows.values()].filter((f) => f.name.startsWith('Grim vault')).length === 2")
+        page.evaluate("() => { flList.chosen = new Set([...flList.rows.values()].filter((f) => f.name.startsWith('Grim vault')).map((f) => f.id)); flItems().find((x) => x?.text === 'Move to the vault…').run(); }")
+        wait("they are in the vault", "() => vtItems.length === 2 && !vt.work")
+        assert not list(kinds.glob("Grim vault*")), "the originals are still there"
+        vault = pathlib.Path(page.evaluate("() => vt.folder"))
+        locked = list(vault.rglob("*.grimlock"))
+        assert len(locked) == 2 and not any(b"second" in f.read_bytes() or b"IHDR" in f.read_bytes() for f in locked), locked
+        wait("the small picture", "() => document.querySelector('#vt-list img.has')?.naturalWidth > 100")
+        page.click('.vt-item:has-text("png") .vt-open'); wait("the picture, large", "() => document.querySelector('#vv-stage img')?.naturalWidth === 640")
+        page.click("#vv-next"); wait("the text", "() => document.querySelector('#vv-stage .lines')?.textContent.includes('<b>second</b> سطر')"); page.click("#vv-close")
+        if shots:
+            page.screenshot(path=str(shots / "vault.png"))
+        page.click("#vt-lock"); wait("it is locked", "() => vt.phase === 'locked' && !vtItems.length && !document.documentElement.outerHTML.includes('Grim vault.txt')")
+        page.fill("#vt-pin", "wrong 1"); page.click("#vt-open-yes"); wait("a wrong PIN", "() => $('vt-open-problem').textContent.includes(\"isn't your PIN\")")
+        page.fill("#vt-pin", "grim 246"); page.click("#vt-open-yes"); wait("open again", "() => vt.phase === 'open' && vtItems.length === 2")
+        page.evaluate("() => vtTakeOut(vtItems.map((f) => f.id), { back: true })")
+        wait("they are back", "() => !vtItems.length && !vt.work")
+        assert (kinds / "Grim vault.txt").read_bytes() == (kinds / "b.txt").read_bytes() and (kinds / "Grim vault صورة.png").read_bytes() == (kinds / "e.png").read_bytes()
+        page.click("#vt-lock"); wait("locked with its recovery code next", "() => vt.phase === 'locked'")
+        page.click("#vt-forgot"); page.fill("#vt-code", code.lower()); page.click("#vt-code-yes"); wait("the code opens it", "() => vt.phase === 'open' && vt.wantsPin")
+        assert "Grim vault.txt" not in "".join(f.read_text(encoding="utf-8-sig", errors="replace") for f in (data / "logs").glob("*")), "a private name is in the log"
         page.click('[data-page="shortcuts"]'); page.click("#ts-add")
         page.fill("#ts-keys", ";grim"); page.fill("#ts-text", "typed by Grim"); page.click("#ts-yes")
         wait("a text shortcut", "() => ts.items.some((i) => i.keys === ';grim') && document.getElementById('ts-editor').classList.contains('hidden')")
