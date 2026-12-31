@@ -15,6 +15,10 @@ internal sealed class TrayIcon : IDisposable
     public event Action? ScreenshotRequested;
     public event Action? RecordRequested;
     public event Action? RemoteRequested;
+    /// The shutdown timer: open it, or turn it off when it's on.
+    public event Action? PowerTimerRequested;
+    /// null = off; otherwise when it happens ("Shuts down at 23:30").
+    public Func<string?>? PowerTimerState { get; set; }
     public Func<bool>? IsRecording { get; set; }
     /// null = TailRemote isn't installed (no menu item).
     public Func<bool?>? RemoteState { get; set; }
@@ -33,7 +37,7 @@ internal sealed class TrayIcon : IDisposable
     private const int NimAdd = 0, NimModify = 1, NimDelete = 2;
     private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifInfo = 0x10;
     private const uint NinBalloonUserClick = 0x0400 + 5, NinBalloonTimeout = 0x0400 + 4;
-    private const uint MenuOpen = 1, MenuClipboard = 2, MenuQuit = 3, MenuMic = 4, MenuAwake = 5, MenuMusicBot = 6, MenuScreenshot = 7, MenuRecord = 8, MenuRemote = 9;
+    private const uint MenuOpen = 1, MenuClipboard = 2, MenuQuit = 3, MenuMic = 4, MenuAwake = 5, MenuMusicBot = 6, MenuScreenshot = 7, MenuRecord = 8, MenuRemote = 9, MenuPowerTimer = 10;
 
     private readonly IntPtr _hwnd;
     private readonly SubclassProc _proc;                   // kept alive for the native callback
@@ -123,6 +127,8 @@ internal sealed class TrayIcon : IDisposable
         AppendMenu(menu, IsClipboardSyncOn?.Invoke() == true ? 0x8u /* MF_CHECKED */ : 0u, (UIntPtr)MenuClipboard, "Clipboard sync");
         AppendMenu(menu, 0, (UIntPtr)MenuMic, IsMicMuted?.Invoke() == true ? "Unmute microphone" : "Mute microphone");
         AppendMenu(menu, IsAwake?.Invoke() == true ? 0x8u : 0u, (UIntPtr)MenuAwake, IsAwake?.Invoke() == true ? "Keep awake (on)" : "Keep awake for 1 hour");
+        var timer = PowerTimerState?.Invoke();
+        AppendMenu(menu, timer is null ? 0u : 0x8u, (UIntPtr)MenuPowerTimer, timer is null ? "Shutdown timer…" : $"{timer} (click to cancel)");
         AppendMenu(menu, 0, (UIntPtr)MenuScreenshot, "Take a screenshot");
         AppendMenu(menu, 0, (UIntPtr)MenuRecord, IsRecording?.Invoke() == true ? "Stop recording" : "Record the screen");
         if (RemoteState?.Invoke() is { } remoteOn)
@@ -144,6 +150,7 @@ internal sealed class TrayIcon : IDisposable
             case MenuClipboard: ToggleClipboardRequested?.Invoke(); break;
             case MenuMic: ToggleMicRequested?.Invoke(); break;
             case MenuAwake: KeepAwakeRequested?.Invoke(); break;
+            case MenuPowerTimer: PowerTimerRequested?.Invoke(); break;
             case MenuScreenshot: ScreenshotRequested?.Invoke(); break;
             case MenuRecord: RecordRequested?.Invoke(); break;
             case MenuRemote: RemoteRequested?.Invoke(); break;

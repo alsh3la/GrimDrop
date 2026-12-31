@@ -234,10 +234,11 @@ document.querySelectorAll("[data-preset]").forEach((b) => (b.onclick = () => sen
 function renderAwake(a) {
   $("awake-dot").className = "awake-dot" + (a.on || a.hold ? " on" : "");
   $("awake-text").textContent = a.text;
-  statusItem("sb-awake", a.on || a.hold ? a.text : "");
+  const byTimer = !a.on && a.hold && /shutdown timer/.test(a.text);        // it has its own place in the status bar
+  statusItem("sb-awake", (a.on || a.hold) && !byTimer ? a.text : "");
   $("sb-awake").title = a.on ? "Click to let Windows sleep again" : "Because a music bot is on. Click to change it.";
-  awakeByBot = a.on || !a.hold ? "" : /discord/i.test(a.text) ? "discord" : "party";
-  $("hc-awake-r").textContent = a.on ? "On" : a.hold ? "On for the bot" : "Off";
+  awakeByBot = a.on || !a.hold || byTimer ? "" : /discord/i.test(a.text) ? "discord" : "party";
+  $("hc-awake-r").textContent = a.on ? "On" : byTimer ? "On for the timer" : a.hold ? "On for the bot" : "Off";
   $("awake-off").classList.toggle("hidden", !a.on);
   $("awake-screen").checked = !!a.screen;
 }
