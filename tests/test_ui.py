@@ -4,10 +4,12 @@ Needs: pip install playwright && playwright install chromium
 """
 import functools
 import http.server
+import io
 import os
 import re
 import sys
 import threading
+import wave
 
 from playwright.sync_api import sync_playwright
 
@@ -227,6 +229,27 @@ with sync_playwright() as p:
     page.click('#fl-tabs [data-tab="audio"]'); page.wait_for_timeout(80); assert page.inner_text(".fl-part b") == "Nora Vale" and names() == ["Desert Lights"], names()
     page.evaluate("() => { flPlay(flList.rows.get(0)); }"); assert page.is_visible("#fl-player") and page.inner_text("#fp-title") == "Desert Lights"
     page.evaluate("() => flpStop()"); page.wait_for_timeout(50); assert page.is_hidden("#fl-player")
+    # a song started beside the list plays in the player, and goes on through another file, tab and page
+    quiet = io.BytesIO()
+    with wave.open(quiet, "wb") as w: w.setnchannels(1); w.setsampwidth(1); w.setframerate(8000); w.writeframes(b"\x80" * 8000 * 30)
+    page.route("https://files.grim.invalid/raw/5?*", lambda r: r.fulfill(status=200, content_type="audio/wav", body=quiet.getvalue()))
+    song = lambda: page.evaluate("() => [!flpAudio.paused, flpAudio.currentTime, flpNow()?.name]")
+    page.click(".fl-row >> nth=0"); page.wait_for_timeout(200); assert page.inner_text("#fl-prev [data-song]") == "Play"
+    page.click("#fl-prev [data-song]"); page.wait_for_timeout(500); last = song()
+    assert last[0] and last[1] > 0 and page.inner_text("#fl-prev [data-song]") == "Pause", last
+    for go in ('#fl-tabs [data-tab="dir"]', ".fl-row >> nth=0", '#fl-tabs [data-tab="overview"]', '[data-page="home"]', '[data-page="games"]', '[data-page="files"]', '#fl-tabs [data-tab="audio"]'):
+        page.click(go); page.wait_for_timeout(200); now = song()
+        assert now[0] and now[1] > last[1] and now[2] == "Desert Lights.flac" and page.is_visible("#fl-player"), f"the song stopped at {go}: {last} then {now}"
+        last = now
+    page.click(".fl-row >> nth=0"); page.wait_for_timeout(200); page.click("#fl-prev [data-song]"); page.wait_for_timeout(100)
+    assert not song()[0] and song()[1] >= last[1] and page.inner_text("#fl-prev [data-song]") == "Play", "the same button pauses and keeps the place"
+    page.focus("#fl-scroll"); page.keyboard.press("Space"); page.wait_for_timeout(200); page.keyboard.press("Space"); page.wait_for_timeout(200)
+    assert song()[0] and song()[1] >= last[1] and page.is_visible("#fl-view"), "Space in the large view goes on with it"
+    page.click("#fp-play", trial=True, timeout=2000)          # the player is not covered
+    if shots: page.screenshot(path=os.path.join(shots, "song-large.png"))
+    page.keyboard.press("Escape"); page.wait_for_timeout(150); assert song()[0]
+    if shots: page.screenshot(path=os.path.join(shots, "song.png"))
+    page.click("#fp-close"); page.wait_for_timeout(50); assert page.is_hidden("#fl-player") and page.inner_text("#fl-prev [data-song]") == "Play"
     # every file, also the ones that were never on the screen; stars and tags
     page.click('#fl-tabs [data-tab="overview"]'); page.click('[data-view="picture"]'); page.wait_for_timeout(80); page.focus("#fl-scroll")
     page.keyboard.press("Control+a"); page.wait_for_timeout(120); assert "1,239 selected" in page.inner_text("#fl-chosen"), page.inner_text("#fl-chosen")

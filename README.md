@@ -248,6 +248,7 @@ then open, show, send, put on the Shelf, tag, move or delete.
 - **files.json**: the chosen folders, tags, favorites, collections. It goes in the setup backup; the databases stay on the PC.
 - **Folders** (`FolderView.cs`): any folder as it is on the disk, with a tree, a path, back and forward, and a second folder beside it.
 - **Preview** (`FilePreview.cs`, `WindowsFiles.cs`): pictures (HEIC through Windows), video, sound, text, PDF, what is in a `.zip`. Space opens it large.
+  A song plays in the player at the bottom, which goes on while you look at other files and pages.
   Videos play as far as WebView2 can; the rest opens in the usual player.
 - **Screenshots** by day or game, with a search in the words on them (`FileReader.cs`: Windows' own text reading, only while the PC is idle).
 - **Collections** (`FileCollections.cs`) are saved filters. **Tags and favorites** (`FileMarks.cs`) follow a file by Windows' file number when it's
