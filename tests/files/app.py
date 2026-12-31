@@ -284,7 +284,7 @@ try:
         assert "Grim test new" in (data / "apps.json").read_text(encoding="utf-8")
         # the converter: a picture chosen in Files, turned into a JPG beside it
         page.evaluate("(p) => { goTo('files'); flGo(p); }", str(kinds))
-        wait("the picture to convert", "() => [...flList.rows.values()].some((f) => f.name === 'صورة.png')")
+        wait("the picture to convert", "() => flList.folder.endsWith('Grim test folder') && !flList.fresh && [...flList.rows.values()].some((f) => f.name === 'صورة.png')")
         page.evaluate("() => { const f = [...flList.rows.values()].find((x) => x.name === 'صورة.png'); flList.chosen = new Set([f.id]); flItems().find((x) => x?.text === 'Convert…').run(); }")
         wait("it is on the Converter page", "() => cv.items.length === 1 && cv.items[0].kind === 'picture' && !document.getElementById('page-convert').classList.contains('hidden')")
         page.click('[data-kind="picture"] [data-format="jpg"]'); page.click("#cv-start")
