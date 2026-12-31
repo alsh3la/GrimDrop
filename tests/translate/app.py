@@ -50,6 +50,7 @@ def screen(name):
 
 
 def show(name):
+    """The screen in the log, for a failure."""
     small_one = Image.open(shots / name).convert("RGB")
     small_one.thumbnail((1024, 768))
     out = io.BytesIO()
@@ -134,8 +135,11 @@ try:
             time.sleep(1)
             screen(name)
             got = small.inner_text("#box")
-            show(name)
-            check(small.evaluate(f"({test})()"), what, got)
+            if not (ok := small.evaluate(f"({test})()")):
+                show(name)
+            check(ok, what, got)
+            room = small.evaluate("innerHeight - document.getElementById('box').offsetHeight")
+            check(0 <= room <= 6, "the window is as tall as what it says", room)
             return got
 
         grim_window = user32.FindWindowW(None, "Grim")

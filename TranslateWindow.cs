@@ -146,10 +146,10 @@ internal sealed class TranslateWindow(string packs)
         var middle = new PointInt32(_about.X + _about.W / 2, _about.Y + _about.H / 2);
         var work = DisplayArea.GetFromPoint(middle, DisplayAreaFallback.Nearest).WorkArea;
         var scale = Monitors.Scale(Monitors.At(middle.X, middle.Y).Handle);
-        var size = new SizeInt32(Math.Min((int)(WidthDip * scale), work.Width), Math.Min((int)(_heightDip * scale) + 2, work.Height * 6 / 10));
+        var size = new SizeInt32(Math.Min((int)(WidthDip * scale), work.Width), Math.Min((int)Math.Ceiling(_heightDip * scale) + 2 /* the frame */, work.Height * 6 / 10));
         // Moved by hand: it only changes its size.
-        if (_put is { } at && _visible && app.Position != at) { app.ResizeClient(size); return; }
-        app.ResizeClient(size);
+        if (_put is { } at && _visible && app.Position != at) { app.Resize(size); return; }
+        app.Resize(size);
         var (x, y) = TranslateRules.Place(_about, (work.X, work.Y, work.Width, work.Height), app.Size.Width, app.Size.Height, (int)(10 * scale));
         app.Move(new PointInt32(x, y));
         _put = app.Position;
