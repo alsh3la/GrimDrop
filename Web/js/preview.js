@@ -171,6 +171,12 @@ if (!wv) {
         history: n ? [] : Array.from({ length: 40 }, (_, i) => ({ day: new Date(at((40 - i) * 24)).toLocaleDateString("sv"), free: 260e9 - i * 1.2e9 + (i % 7) * 2e9 })),
         grew: n ? [] : [{ path: "C:\\Games\\Hollow Knight", by: 12.4e9, size: 31e9 }, { path: home + "Videos\\Captures", by: 3.1e9, size: 9e9 }],
         largest: n ? [] : [kept(files[3]), kept(files[1]), kept(files[8], { id: -220, name: "pagefile.sys", folder: "C:\\", size: 19e9, locked: "Windows or Grim needs it." })] })) };
+    const lying = (name, kind, size, h, to, why = "") => ({ name, kind, size, date: at(h), to, why, due: null });
+    const sorting = { type: "sort", on: false, wait: 10, tell: true, folder: home + "Downloads", stay: 3, parts: 1, count: 6,
+      rules: [["r1", "", "invoice, فاتورة", "pdf", home + "Documents\\Bills"], ["r2", "", "", "torrent", ""], ["picture", "picture", "", "", "Pictures"], ["video", "video", "", "", "Videos"], ["audio", "audio", "", "", "Music"], ["document", "document", "", "", "Documents"], ["archive", "archive", "", "", "E:\\Archives"], ["app", "app", "", "", "Installers"]]
+        .map(([id, kind, words, endings, to]) => ({ id, kind, words, endings, to, on: id !== "video" })),
+      files: [lying("Wallpaper <b>4K</b>.png", "picture", 8.2e6, 0.1, "Pictures"), lying("Invoice December.pdf", "document", 182e3, 26, home + "Documents\\Bills"), lying("setup-x64.exe", "app", 88e6, 90, "Installers"), lying("تقرير السنة.docx", "document", 640e3, 300, "Documents"),
+        lying("Old song.mp3", "audio", 5e6, 700, "Music", "back"), lying("photos.zip", "archive", 1.4e9, 900, "E:\\Archives", "closed")] };
     const real = send;
     send = (cmd, x = {}) => {
       real(cmd, x);
@@ -182,6 +188,10 @@ if (!wv) {
       else if (cmd === "flStorage" && x.on) say(storage);
       else if (cmd === "flMap") say({ type: "fileMap", drive: x.drive, path: x.path, here: true, size: 788e9, count: 412000, restSize: 20e9, restFiles: 1200,
         items: [["Games", 420e9, 1], ["Users", 180e9, 1], ["Windows", 62e9, 1], ["Program Files", 48e9, 1], ["hiberfil.sys", 27e9, 0], ["pagefile.sys", 19e9, 0], ["Old", 8e9, 1], ["مشاريع", 4e9, 1]].map(([name, size, dir], i) => ({ id: -(300 + i), name, path: x.path + name, size, files: 1000, dir: !!dir, kind: "other" })) });
+      else if (cmd === "dlShow" && x.on) say(sorting);
+      else if (cmd === "dlOn") say(Object.assign(sorting, { on: x.on, files: sorting.files.map((f, i) => ({ ...f, due: x.on && i === 0 ? Date.now() + 6 * 60e3 : null })) }));
+      else if (cmd === "dlPut") say({ type: "sortSaved", problem: x.words === "bad" ? "This folder can’t be used." : null });
+      else if (cmd === "dlPick") say({ type: "sortPicked", path: home + "Documents\\Bills" });
       else if (cmd === "flHistory") say({ type: "fileHistory", jobs });
       else if (cmd === "flJob" && !x.clash && x.do === "copy") say({ type: "fileClash", names: ["Invoice December.pdf"], count: 1, again: { cmd, msg: x } });
       else if (cmd === "flJob") say({ type: "fileJobDone", job: { ...jobs[0], do: x.do, what: x.ids.length === 1 ? "one file" : `${x.ids.length} items`, where: x.to || "" }, problems: [], more: 0 });

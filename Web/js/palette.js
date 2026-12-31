@@ -20,6 +20,7 @@ function commands() {
   (fl?.collections || []).forEach((c) => add("Files", `Files › ${c.name}`, () => { goTo("files"); flOpenView("c:" + c.id); }, "Collection"));
   add("Files", "Files › Favorites", () => { goTo("files"); flOpenView("tag:"); });
   (fl?.tags || []).forEach((t) => add("Files", `Files › ${t.name}`, () => { goTo("files"); flOpenView("tag:" + t.name); }, "Tag"));
+  add("Files", "Files › Downloads (sort them)", () => { goTo("files"); flCloseView("downloads"); });
   add("Files", "Files › Storage", () => { goTo("files"); flCloseView("storage"); });
   add("Files", "Files › Changes", () => { goTo("files"); flCloseView("changes"); });
   add("Files", "Files › Folders", () => { goTo("files"); flOpenView("dir"); });

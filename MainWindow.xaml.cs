@@ -131,6 +131,7 @@ public sealed partial class MainWindow : Window
         Files = new FileLibrary(() => Session.ReceiveDirectory);
         Session.FileReceived += Files.NoteReceived;
         Session.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DropSession.ReceiveDirectory)) Files.Apply(); };
+        Files.Sorter.Moved += TellSorted;
         Files.Start();
         _fileReader = new FileReader(Files);
         Games = new GameLibrary(Session.Boost);
@@ -391,6 +392,16 @@ public sealed partial class MainWindow : Window
     {
         if (Session.Notifications && !(_active && AppWindow.IsVisible)) _tray.Notify(title, text, onClick);
     }
+
+    /// Downloads sorted itself: says where the files are now.
+    private void TellSorted(List<(string From, string To)> files) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (!Files.Sorter.Tell) return;
+        static string Folder(string path) => Path.GetFileName(Path.GetDirectoryName(path)) is { Length: > 0 } name ? name : Path.GetPathRoot(path) ?? "";
+        if (files is [var one]) { Notify("Sorted from Downloads", $"{Path.GetFileName(one.To)} is now in {Folder(one.To)}.", () => ShowInFolder(one.To)); return; }
+        var folders = files.GroupBy(f => Folder(f.To)).OrderByDescending(g => g.Count()).Select(g => $"{g.Count()} to {g.Key}").ToList();
+        Notify($"{files.Count} files sorted from Downloads", string.Join(", ", folders.Take(4)) + (folders.Count > 4 ? "…" : "."), () => { ShowWindow(); _bridge?.OpenSorter(); });
+    });
 
     public static void ShowInFolder(string path)
     {

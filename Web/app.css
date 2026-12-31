@@ -1330,3 +1330,13 @@ input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webk
   .fl-cols, .fl-row { grid-template-columns: 38px minmax(0, 1fr) 74px; }
   .fl-cols [data-sort="date"], .fl-row > span:nth-of-type(2) { display: none; }
 }
+
+/* Files › Downloads */
+.so-rule > div { flex: 1 1 0 !important; }
+.so-rule .row-title { overflow-wrap: anywhere; }
+.so-rule .row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.so-rule.off > :is(.row-ico, div) { opacity: .5; }
+.so-to { flex: 0 1 34%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: 13px; }
+#so-editor input { width: 100%; }
+.so-folder { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .so-to { display: none; } }

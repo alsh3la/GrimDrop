@@ -25,6 +25,7 @@ public sealed record FileJob(long Id, long At, string Do, string What, string Wh
 public sealed record FileProgress(long Id, string Do, string What, string Where, string Name, long Done, long Total, bool Paused, int Waiting);
 
 /// Do: move, copy, bin, rename (Names beside Paths), make (Names[0] in To), zip (Paths into To\Names[0]), unzip (into To).
+/// sort (Names[i] is the folder Paths[i] goes to; a taken name gets a number, and To is where they all come from).
 /// Clash: what to do when a name is taken: null = ask first, "keep" both, "replace" (the old one goes to the Recycle Bin) or "skip".
 public sealed record FileRequest(string Do, IReadOnlyList<string> Paths, string To = "", IReadOnlyList<string>? Names = null, string? Clash = null);
 
@@ -174,7 +175,7 @@ public sealed class FileOps : IDisposable
         // What is in a chosen folder goes with it.
         var set = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
         if (r.Do != "rename") paths.RemoveAll(p => { for (var up = Path.GetDirectoryName(p); up is not null; up = Path.GetDirectoryName(up)) if (set.Contains(up)) return true; return false; });
-        if (r.Do is "move" or "bin" or "rename" && paths.Select(Guarded).FirstOrDefault(g => g is not null) is { } guarded) return new(guarded);
+        if (r.Do is "move" or "bin" or "rename" or "sort" && paths.Select(Guarded).FirstOrDefault(g => g is not null) is { } guarded) return new(guarded);
         var to = r.To.Length > 0 ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(r.To)) : "";
         if (r.Do is "move" or "copy" or "make" or "zip" or "unzip")
         {
@@ -208,6 +209,12 @@ public sealed class FileOps : IDisposable
                 break;
             case "rename":
                 if (Renames(paths, r.Names ?? [], steps) is { } problem) return new(problem);
+                break;
+            case "sort":
+                if (r.Names?.Count != paths.Count) return new("Some folders are missing.");
+                if (r.Names.Any(n => _system.Any(s => Inside(n, s)))) return new("This folder belongs to Windows or a program. Grim doesn’t put files there.");
+                for (var i = 0; i < paths.Count; i++) Add("move", paths[i], FreeName(Path.Combine(r.Names[i], Path.GetFileName(paths[i])), taken, Directory.Exists(paths[i])));
+                if (r.Names.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1) to = r.Names[0];
                 break;
             case "move":
             case "copy":
@@ -282,8 +289,8 @@ public sealed class FileOps : IDisposable
         return new(null, null, Queue(was.Do, was.What, was.Where, back, job));
     }
 
-    /// The last job that can be undone.
-    public long? Last() => Jobs().FirstOrDefault(j => j.CanUndo)?.Id;
+    /// The last job that can be undone. Not what Downloads sorted by itself: Ctrl+Z is for what the user did.
+    public long? Last() => Jobs().FirstOrDefault(j => j.CanUndo && j.Do != "sort")?.Id;
 
     public void Pause(bool on) { if (on) _go.Reset(); else _go.Set(); Changed?.Invoke(); }
 

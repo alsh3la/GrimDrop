@@ -43,14 +43,15 @@ function flCloseView(to = "overview") {
   flShow(to);
   flTabs();
 }
-/** Which part of the page is open: overview, list, storage or changes. */
+/** Which part of the page is open: overview, list, downloads, storage or changes. */
 let flShown = "overview";
 function flShow(part) {
   if (part !== flShown) document.querySelector(".main").scrollTop = 0;
   if ((part === "storage") !== (flShown === "storage")) send("flStorage", { on: part === "storage" });
+  if ((part === "downloads") !== (flShown === "downloads")) send("dlShow", { on: part === "downloads" });
   if (part === "changes") send("flHistory");
   flShown = part;
-  ["overview", "list", "storage", "changes"].forEach((p) => $("fl-" + p).classList.toggle("hidden", p !== part));
+  ["overview", "list", "downloads", "storage", "changes"].forEach((p) => $("fl-" + p).classList.toggle("hidden", p !== part));
 }
 function flTabs() {
   const now = flList.view === null ? flShown : FL_TABS.includes(flList.view) ? flList.view : "";
@@ -58,7 +59,7 @@ function flTabs() {
 }
 $("fl-tabs").addEventListener("click", (e) => {
   const tab = e.target.closest(".tab")?.dataset.tab;
-  if (["overview", "storage", "changes"].includes(tab)) flCloseView(tab);
+  if (["overview", "downloads", "storage", "changes"].includes(tab)) flCloseView(tab);
   else if (tab) flOpenView(tab);
 });
 
