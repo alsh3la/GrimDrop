@@ -26,6 +26,10 @@ Check(ReadTrusted($$"""[{"id":"{{id}}","name":"iPad"},{"id":"../x","name":"no"}]
 Check(Names("""{"Peer":{"k":{"ID":"n1","HostName":"localhost","DNSName":"rs-iphone.tail1.ts.net."},"l":{"ID":"n2","HostName":"mac","DNSName":""}}}""") is { Count: 2 } names && names["n1"] == "rs-iphone" && names["n2"] == "mac", "Tailscale's names");
 Check(Setup($"{id}  TailRemote-2.6.0-arm64.zip\r\n{id}  TailRemote-2.10.0-windows-x64-setup.exe\r\n") == ("2.10.0", "TailRemote-2.10.0-windows-x64-setup.exe", id), "the installer in the list");
 Check(Setup($"{id}  ../TailRemote-2.6.0-windows-x64-setup.exe") is null, "no installer");
+Check(WindowsReleases("""
+    [{"tag_name":"v2.6.1","assets":[{"name":"TailRemote-2.6.1-arm64.dmg"}]},{"tag_name":"v2.6.2","prerelease":true,"assets":[{"name":"TailRemote-2.6.2-windows-x64-setup.exe"}]},
+     {"tag_name":"../x","assets":[{"name":"TailRemote-1.0.0-windows-x64-setup.exe"}]},{"tag_name":"v2.6.0","assets":[{"name":"TailRemote-2.6.0-windows-x64-setup.exe"}]}]
+    """) is ["v2.6.0"] && WindowsReleases("{}") is [], "a release only for the Mac is passed over");
 Check(Newer("2.10.0", "2.9.1") && !Newer("2.6.0", "2.6.0") && !Newer("2.6.0", ""), "newer versions");
 Check(PortAllowed(7444) && !PortAllowed(7443) && !PortAllowed(80) && !PortAllowed(70000), "ports");
 Check(Explain("Tailscale isn't installed.").Help == "get" && Explain("Enable MagicDNS and HTTPS Certificates in your Tailscale Admin Console").Help == "dns" && Explain("Connect to Tailscale").Help == "open" && Explain("").Text == "", "what Tailscale needs");

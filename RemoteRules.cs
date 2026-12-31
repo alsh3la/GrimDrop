@@ -74,6 +74,11 @@ public static partial class RemoteRules
     public static (string Version, string File, string Sha256)? Setup(string sums) =>
         SetupLine().Match(sums) is { Success: true } m ? (m.Groups["version"].Value, m.Groups["file"].Value, m.Groups["sha"].Value) : null;
 
+    /// The tags of finished releases that have an installer for Windows, newest first (GitHub's list of releases).
+    public static List<string> WindowsReleases(string json) =>
+        [.. (Parse(json) as JsonArray ?? []).Where(r => !Flag(r, "draft") && !Flag(r, "prerelease") && ReleaseTag().IsMatch(Text(r, "tag_name"))
+            && (r!["assets"] as JsonArray ?? []).Any(a => Text(a, "name").EndsWith("-windows-x64-setup.exe", StringComparison.Ordinal))).Select(r => Text(r, "tag_name"))];
+
     public static bool Newer(string? there, string? here) => Version.TryParse(there, out var a) && Version.TryParse(here, out var b) && a > b;
 
     /// What is wrong with Tailscale, and where to fix it: "get", "open", "dns" or nothing.
@@ -121,6 +126,8 @@ public static partial class RemoteRules
 
     [GeneratedRegex(@"^(?<sha>[0-9a-fA-F]{64})[ \t]+\*?(?<file>TailRemote-(?<version>\d+\.\d+\.\d+)-windows-x64-setup\.exe)[ \t]*\r?$", RegexOptions.Multiline)]
     private static partial Regex SetupLine();
+    [GeneratedRegex(@"^v?\d+\.\d+\.\d+$")]
+    private static partial Regex ReleaseTag();
     [GeneratedRegex("^[0-9a-f]{64}$")]
     private static partial Regex HexId();
 }
