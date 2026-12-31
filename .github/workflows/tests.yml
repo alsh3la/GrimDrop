@@ -156,12 +156,12 @@ jobs:
       - name: Block and allow
         run: dotnet run --project tests/netblock
 
-  # Text shortcuts typed into a real text box; the list of apps with a real uninstall and update; a download measured by the live meter; screenshots and a recording.
+  # Text shortcuts typed into a real text box; the list of apps with a real uninstall and update; a download measured by the live meter; screenshots and a recording; TailRemote installed, on, off and removed.
   tools:
     strategy:
       fail-fast: false
       matrix:
-        part: [shortcutkeys, apps, internet, capture]
+        part: [shortcutkeys, apps, internet, capture, remote]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:

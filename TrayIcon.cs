@@ -14,7 +14,10 @@ internal sealed class TrayIcon : IDisposable
     public event Action? MusicBotRequested;
     public event Action? ScreenshotRequested;
     public event Action? RecordRequested;
+    public event Action? RemoteRequested;
     public Func<bool>? IsRecording { get; set; }
+    /// null = TailRemote isn't installed (no menu item).
+    public Func<bool?>? RemoteState { get; set; }
     /// null = PS Music Bot not set up (no menu item); true = running (item turns it off).
     public Func<bool?>? MusicBotState { get; set; }
     public Func<bool>? IsAwake { get; set; }
@@ -30,7 +33,7 @@ internal sealed class TrayIcon : IDisposable
     private const int NimAdd = 0, NimModify = 1, NimDelete = 2;
     private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifInfo = 0x10;
     private const uint NinBalloonUserClick = 0x0400 + 5, NinBalloonTimeout = 0x0400 + 4;
-    private const uint MenuOpen = 1, MenuClipboard = 2, MenuQuit = 3, MenuMic = 4, MenuAwake = 5, MenuMusicBot = 6, MenuScreenshot = 7, MenuRecord = 8;
+    private const uint MenuOpen = 1, MenuClipboard = 2, MenuQuit = 3, MenuMic = 4, MenuAwake = 5, MenuMusicBot = 6, MenuScreenshot = 7, MenuRecord = 8, MenuRemote = 9;
 
     private readonly IntPtr _hwnd;
     private readonly SubclassProc _proc;                   // kept alive for the native callback
@@ -122,6 +125,8 @@ internal sealed class TrayIcon : IDisposable
         AppendMenu(menu, IsAwake?.Invoke() == true ? 0x8u : 0u, (UIntPtr)MenuAwake, IsAwake?.Invoke() == true ? "Keep awake (on)" : "Keep awake for 1 hour");
         AppendMenu(menu, 0, (UIntPtr)MenuScreenshot, "Take a screenshot");
         AppendMenu(menu, 0, (UIntPtr)MenuRecord, IsRecording?.Invoke() == true ? "Stop recording" : "Record the screen");
+        if (RemoteState?.Invoke() is { } remoteOn)
+            AppendMenu(menu, remoteOn ? 0x8u : 0u, (UIntPtr)MenuRemote, "Remote control");
         if (MusicBotState?.Invoke() is { } botOn)
             AppendMenu(menu, 0, (UIntPtr)MenuMusicBot, botOn ? "Turn music bot off" : "Start music bot");
         AppendMenu(menu, 0x800 /* MF_SEPARATOR */, UIntPtr.Zero, null);
@@ -141,6 +146,7 @@ internal sealed class TrayIcon : IDisposable
             case MenuAwake: KeepAwakeRequested?.Invoke(); break;
             case MenuScreenshot: ScreenshotRequested?.Invoke(); break;
             case MenuRecord: RecordRequested?.Invoke(); break;
+            case MenuRemote: RemoteRequested?.Invoke(); break;
             case MenuMusicBot: MusicBotRequested?.Invoke(); break;
             case MenuQuit: QuitRequested?.Invoke(); break;
         }

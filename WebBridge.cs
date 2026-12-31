@@ -65,6 +65,7 @@ public sealed partial class WebBridge : IDisposable
         ListenToTools(true);
         _window.Converter.Changed += PushConverter;
         ListenToCapture(true);
+        _window.Remote.Changed += PushRemote;
         _window.Updater.Changed += PushUpdate;
         _window.Spotlight.Changed += PushSpotlight;
         _window.Shelf.Changed += PushSpotlight;
@@ -182,6 +183,7 @@ public sealed partial class WebBridge : IDisposable
                     PushMic();
                     PushGrab();
                     PushCapture();
+                    PushRemote();
                     PushAwake();
                     _ = _window.Displays.RefreshAsync();
                     await PushProfileAsync();
@@ -408,6 +410,7 @@ public sealed partial class WebBridge : IDisposable
                 case "mtTool": Maintenance.OpenTool(Str(msg, "name")); break;
                 case { } tool when tool.StartsWith("ts") || tool.StartsWith("ap") || tool.StartsWith("in"): await OnToolsAsync(tool, msg); break;
                 case { } capture when capture.StartsWith("cp"): await OnCaptureAsync(capture, msg); break;
+                case { } remote when remote.StartsWith("rc"): await OnRemoteAsync(remote, msg); break;
                 case { } info when info is "giOpen" or "giClose" or "giFind" or "giStop" or "giChoose" or "giSkip" or "giAuto" or "giShot" or "giLink": await OnGameInfoAsync(info, msg); break;
                 case { } convert when convert.StartsWith("cv"): await OnConvertAsync(convert, msg); break;
                 case { } wish when wish.StartsWith("wl"): await OnWishlistAsync(wish, msg); break;
@@ -1067,6 +1070,7 @@ public sealed partial class WebBridge : IDisposable
         ListenToTools(false);
         _window.Converter.Changed -= PushConverter;
         ListenToCapture(false);
+        _window.Remote.Changed -= PushRemote;
         _window.Updater.Changed -= PushUpdate;
         _window.Spotlight.Changed -= PushSpotlight;
         _window.Shelf.Changed -= PushSpotlight;

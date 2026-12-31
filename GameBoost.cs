@@ -180,7 +180,7 @@ public sealed partial class GameBoost
 
     private static readonly HashSet<string> Remote = Names(
         "sunshine", "sunshinesvc", "tailscale", "tailscale-ipn", "tailscaled", "parsecd", "parsec",
-        "anydesk", "teamviewer", "teamviewer_service", "rustdesk", "moonlight", "zerotier_desktop_ui", "cloudflared");
+        "anydesk", "teamviewer", "teamviewer_service", "rustdesk", "tailremote", "moonlight", "zerotier_desktop_ui", "cloudflared");
 
     private static readonly Dictionary<string, string> RecommendedApps = Map(
         ("Browser", ["chrome", "msedge", "firefox", "opera", "opera_gx", "brave", "vivaldi", "arc", "yandex"]),

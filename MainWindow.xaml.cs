@@ -47,6 +47,7 @@ public sealed partial class MainWindow : Window
     public Capture Capture { get; }
     public Awake Awake { get; }
     public Displays Displays { get; } = new();
+    public RemoteControl Remote { get; }
 
     public MainWindow()
     {
@@ -137,6 +138,12 @@ public sealed partial class MainWindow : Window
         Converter.Changed += HoldAwake;
         TextShortcuts = new TextShortcuts(AppPaths.File("shortcuts.json"));
         _shortcutKeys = new TextShortcutKeys(TextShortcuts);
+        Remote = new RemoteControl(AppPaths.File("remote.json"), AppPaths.File("TailRemote"), ui) { Game = () => GameGuard.GameRunning, Lock = () => PowerControl.Run("lock") };
+        // Someone who sees the screen is told about even with the window in front.
+        Remote.Notice += (title, text) => { if (Session.Notifications) _tray.Notify(title, text, () => { ShowWindow(); _bridge?.Navigate("remote"); }); };
+        Remote.Changed += HoldAwake;
+        _tray.RemoteState = () => Remote.Installed ? Remote.On : null;
+        _tray.RemoteRequested += () => _ = Remote.ToggleAsync();
         Maintenance = new Maintenance(DispatcherQueue, () => Session.Boost.ActiveGame is not null);
         Maintenance.Notice += (title, text) => Notify(title, text, ShowWindow);
         Files = new FileLibrary(() => Session.ReceiveDirectory);
@@ -181,6 +188,8 @@ public sealed partial class MainWindow : Window
             _shortcutKeys.Dispose();
             NetUsage.Dispose();
             Converter.Dispose();
+            Remote.Closing(_restarts);
+            Remote.Dispose();
             Mic.Dispose();
             MusicBot.Dispose();
             DiscordMusic.Dispose();
@@ -205,6 +214,7 @@ public sealed partial class MainWindow : Window
                                 "Start Grim (or Visual Studio) normally to drag and drop. The Files and Folder buttons still work.";
 
         _ = _bridge.StartAsync();
+        Remote.Start();
         _ = Session.StartAsync();
     }
 
@@ -298,11 +308,14 @@ public sealed partial class MainWindow : Window
         Activate();
     }
 
+    private bool _restarts;
+
     /// After an update: start the new Grim.exe (it waits for this one to close) and quit.
     public void RestartInto(string exe)
     {
         var tray = AppWindow.IsVisible ? "" : " --tray";          // hidden in the tray stays hidden
         Process.Start(new ProcessStartInfo(exe, $"--after-update {Environment.ProcessId}{tray}") { UseShellExecute = false });
+        _restarts = true;
         Quit();
     }
 
@@ -318,6 +331,7 @@ public sealed partial class MainWindow : Window
         if (DiscordMusic.Playing) return "music plays in Discord";
         if (_bridge?.PlaysSound == true) return "a song or video plays in Grim";
         if (Capture.Now != Capture.Phase.Off) return "the screen is being recorded";
+        if (Remote.Guests.Count > 0 || Remote.Busy is not null) return "this PC is being controlled from another device";
         if (Awake.IsOn) return "Grim keeps the PC awake";
         if (Maintenance.Busy is not null || Git.Busy is not null) return "Grim is working";
         if (Files.Ops.Progress is not null) return "files are being moved or copied";
@@ -348,7 +362,8 @@ public sealed partial class MainWindow : Window
         : MusicBot.KeepAwake && (MusicBot.Online || MusicBot.Running) ? "the music bot is on"
         : DiscordMusic.Playing ? "music plays in Discord"
         : DiscordMusic is { KeepAwake: true, IsOn: true } ? "the Discord bot is on"
-        : Converter.Busy ? "files are being converted" : null);
+        : Converter.Busy ? "files are being converted"
+        : Remote is { On: true, Settings.Awake: true } ? "remote control is on" : null);
 
     public void Quit()
     {

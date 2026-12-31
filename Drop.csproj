@@ -53,6 +53,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.2" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.*" />
+    <!-- The QR code on the Remote page -->
+    <PackageReference Include="QRCoder" Version="1.10.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.*" />
     <!-- WebView2 control + CoreWebView2File (dropped file paths) -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.*" />

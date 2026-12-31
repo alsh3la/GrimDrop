@@ -306,6 +306,20 @@ stop a recording; a third, for the whole screen at once, has no keys until you c
 - Good to know: a recorded window is its place on the screen, so what is moved over it is recorded too. Screens wider than 4096 pixels are made smaller.
   A recording ends by itself when less than 1 GB is free. Until it is complete the file is called `.part`; one cut off by a crash can't be played.
 
+## Remote
+Sidebar › **Remote** shows this PC in a browser on another device, such as the iPhone, and lets it be controlled there. The work is done by
+[TailRemote](https://github.com/lewisorton/tailremote) (AGPL-3.0), a program of its own: `TailRemote.cs` fetches its official installer from GitHub, checks its
+SHA-256 and who signed it, installs it, runs its commands and asks its local address how it is. `RemoteControl.cs` decides when it is on.
+- **Off until you turn it on**: on the page, in the tray menu, with Spotlight or Ctrl+K. A dot in the sidebar shows that it's on.
+- **Anywhere, through Tailscale**: needs Tailscale on this PC and the other device, with MagicDNS and HTTPS Certificates on. Scan the QR code or copy the address.
+  Every device in your Tailscale can then control the PC without being asked.
+- **Home Wi-Fi**, off by default: with a code, or your OK on this PC. It isn't encrypted like Tailscale, so only for a network you trust.
+- **Options** (`RemoteRules.cs`): on with Grim, off when Grim is quit, off after a while alone, paused in games, keep the PC awake, a notification when
+  someone connects or leaves, lock the PC afterwards. Nobody who is connected is cut off by these.
+- **Reach the locked PC** adds TailRemote's Windows service. It's then on from the moment Windows starts, and Windows asks each time it's turned on or off.
+- **Updates**: the page offers a newer TailRemote and installs it the same checked way. Removing it: Apps, or Windows' own list.
+- Good to know: it needs an Intel or AMD PC. One device can't be cut off alone; turning it off ends all of them.
+
 ### What runs as administrator
 Only these, and only after Windows asks: **Create restore point** runs `Scripts\CreateRestorePoint.ps1`
 (a plain file next to Grim.exe, readable by anyone), blocking and allowing a program runs `Scripts\BlockInternet.ps1`, Internet › **Live** runs
@@ -452,6 +466,7 @@ dotnet run --project tests/categories  # your own app categories: what is allowe
 dotnet run --project tests/shortcutkeys # typing them into a real text box (Windows)
 dotnet run --project tests/apps        # installed apps, uninstalling one, updates (Windows, a build machine: it updates an app)
 dotnet run --project tests/capture     # a screenshot and two recordings of a real window (Windows, with a desktop)
+dotnet run --project tests/remote      # the Remote page with the real TailRemote (Windows, a build machine: it installs it; only the rules: -- --rules)
 dotnet run --project tests/internet    # measuring a download per app (Windows, as administrator)
 python tests/test_ui.py                # clicks through every page (pip install playwright)
 ```
