@@ -247,7 +247,8 @@ public sealed class FileSorter : IDisposable
         }
     }
 
-    private static DateTime Latest(DateTime now, params DateTime[] dates) => dates.Where(d => d <= now.AddMinutes(1)).DefaultIfEmpty(now).Max();
+    /// A date in the future says nothing: such a file counts as an old one, unless Grim saw it come.
+    private static DateTime Latest(DateTime now, params DateTime[] dates) => dates.Where(d => d <= now.AddMinutes(1)).DefaultIfEmpty(DateTime.UnixEpoch).Max();
 
     /// A folder in Downloads is made when it's needed. One the user chose elsewhere has to be there: its drive may be out.
     private static bool Reachable(string given, string path) => !Path.IsPathRooted(given) || Directory.Exists(path);

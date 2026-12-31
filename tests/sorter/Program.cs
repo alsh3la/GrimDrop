@@ -74,6 +74,8 @@ Check("a file that still changes waits", There("growing.zip")); now = now.AddMin
 Put("dragged.png", date: now.AddYears(-1)); Tick(); Check("moved here with an old date: just arrived", There("dragged.png") && See("dragged.png") is { Due: not null });
 now = now.AddMinutes(11); Tick(); Check("and sorted", There("Pictures", "dragged.png"));
 Put("future.png", date: now.AddYears(5)); Tick(); now = now.AddMinutes(11); Tick(); Check("a date in the future", There("Pictures", "future.png"));
+Put("future old.png", date: now.AddYears(5)); sorter.On = false; sorter.On = true; Tick(); now = now.AddMinutes(11); Tick();
+if (OperatingSystem.IsWindows()) Check("one that was there before stays", There("future old.png"));       // elsewhere the date a file was made can't be set
 
 using (var open = new FileStream(Put("open.pdf"), FileMode.Open, FileAccess.Read, FileShare.None))
 {
