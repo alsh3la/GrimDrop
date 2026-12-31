@@ -14,7 +14,7 @@ import wave
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "remote", "settings"]
+PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "translate", "remote", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -146,7 +146,7 @@ with sync_playwright() as p:
     # what Grim has saved wins; an old state still on its way does not undo a change; bad data is repaired
     page.evaluate("""() => { const s = JSON.stringify({ v: 1, items: ["settings", "home", "home", "gone", 5, null, { name: "", icon: "constructor", items: ["git", "git"] }] });
         onMessage({ ...state, sidebar: s }); }""")
-    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "remote", "settings", "home", ["Group", "git"]], order()
+    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "translate", "remote", "settings", "home", ["Group", "git"]], order()
     assert page.evaluate("() => navLayout.at(-1).icon") == "folder"
     page.click(".group-btn"); page.evaluate("() => onMessage(state)")
     assert page.is_hidden('[data-page="git"]'), "an old state must not reopen the group"
@@ -1047,6 +1047,65 @@ with sync_playwright() as p:
     page.click("#cpShot-change"); page.keyboard.press("Control+Shift+9"); assert any("cpShotHotkey" in s for s in sent[-8:]), sent[-8:]
     page.click("#cpRec-clear"); expect("cpRecClearHotkey", "no shortcut")
     page.click('[data-page="capture"]'); page.click("#cp-shots"); assert page.is_visible("#page-files")
+
+    # translate: the screen, codes, typed text, the languages, the options and the recent ones
+    page.click('[data-page="home"]'); page.click('[data-page="translate"]'); expect("trShow", "look at the languages")
+    page.click("#tr-screen"); expect("trScreen", "translate the screen")
+    page.click("#tr-code"); expect("trCode", "read a code")
+    page.fill("#tr-text", "Good morning"); page.wait_for_timeout(600); expect("trType {text: Good morning, into: other", "typed text")
+    page.evaluate("() => onMessage({ type: 'translated', seq: trSeq - 1, from: 'en', into: 'ar', result: 'old' })"); assert "old" not in page.inner_text("#tr-out"), "an older answer is left out"
+    page.evaluate("() => onMessage({ type: 'translated', seq: trSeq, from: 'en', into: 'ar', result: 'صباح <b>الخير</b>' })")
+    assert "<b>" in page.inner_text("#tr-out") and page.inner_text("#tr-about") == "English to Arabic"
+    if shots:
+        page.screenshot(path=os.path.join(shots, "translate-typed.png"))
+    page.click("#tr-copy"); expect("trCopy {text: صباح", "copy the translation")
+    page.click("#tr-google"); expect("trGoogle {text: Good morning", "Google only when asked")
+    page.evaluate("() => onMessage({ type: 'translated', seq: trSeq, from: 'de', into: 'ar', missing: 'de' })"); page.click("#tr-out [data-add]"); expect("trAdd {code: de}", "get the missing language")
+    page.fill("#tr-text", ""); page.wait_for_timeout(600); assert page.inner_text("#tr-out") == "" and page.is_hidden("#tr-copy")
+    assert page.locator("#tr-list .tr-row").count() == 3 and "<b>" in page.inner_text("#tr-list")
+    page.click('#tr-list [data-act="trOpen"]'); expect("trOpen {id: t2}", "open a link again")
+    page.click('#tr-list [data-act="trCopy"] >> nth=0'); expect("trCopy {id: t1}", "copy again")
+    page.click('#tr-list [data-act="trForget"] >> nth=0'); expect("trForget {id: t1}", "forget one")
+    page.click("#tr-clear"); expect("trForget", "forget all")
+    page.click('#tr-langs [data-reader="fr"]'); expect("trReader {code: fr}", "Windows' reader")
+    page.click('#tr-langs [data-add="tr"]'); expect("trAdd {code: tr}", "add a language")
+    page.click('#tr-langs [data-remove="fr"]'); expect("trRemove {code: fr}", "remove a language")
+    page.evaluate("() => { window.trWas = tr; onMessage({ ...tr, adding: 'Turkish', progress: .4 }); }"); assert page.is_visible("#tr-langs progress") and page.locator("#tr-langs [data-add]:enabled").count() == 0
+    page.click("#tr-langs [data-stop]"); expect("trStop", "stop the download")
+    page.evaluate("() => onMessage({ ...trWas, history: [], languages: trWas.languages.map((l) => ({ ...l, here: l.code === 'en' })) })")
+    assert page.is_visible("#tr-get") and "68 MB" in page.inner_text("#tr-get-now") and page.is_hidden("#tr-recent"); page.click("#tr-get-now"); expect("trAdd {code: ar}", "the first download")
+    page.evaluate("() => onMessage(trWas)"); assert page.is_hidden("#tr-get")
+    page.click('label:has([data-tr="openLinks"])'); expect("trSet {key: openLinks, on: true}", "an option")
+    page.select_option("#tr-into", "en"); expect("trSet {key: into, text: en}", "always English")
+    page.select_option("#tr-size", "huge"); expect("trSet {key: size, text: huge}", "very large")
+    page.click("#tr-keys"); page.click("#trText-change"); page.keyboard.press("Control+Shift+8"); assert any("trTextHotkey" in s for s in sent[-10:]), sent[-10:]
+    page.click("#trCode-clear"); expect("trCodeClearHotkey", "no shortcut")
+
+    # the small window: a translation, a missing language, codes
+    small = page.context.browser.new_context().new_page(); told = []
+    small.on("console", lambda m: (errors if m.type == "error" else told).append(m.text)); small.on("pageerror", lambda e: errors.append(str(e)))
+    small.set_viewport_size({"width": 500, "height": 420}); small.goto(URL.replace("index.html", "translate.html"))
+    small.evaluate("""() => { window.base = { type: 'view', theme: '', accent: 'blue', size: '', stay: false, note: '', codes: [], texts: ['Low <b>memory</b>.', 'Try again.'], done: ['ذاكرة منخفضة.', 'حاول مرة أخرى.'], from: 'en', into: 'ar', original: true, languages: [{ code: 'en', name: 'English' }, { code: 'ar', name: 'Arabic' }] };
+      onMessage({ ...base, kind: 'text', title: 'English to Arabic' }); }""")
+    assert "<b>" in small.inner_text(".was") and small.inner_text("[data-into].on") == "العربية" and any(t.startswith("size") for t in told)
+    if shots:
+        small.screenshot(path=os.path.join(shots, "translate-window.png"))
+    small.click('[data-into="en"]'); small.click('[data-do="copy"]'); small.click('[data-do="google"]'); small.select_option("#from", "ar"); small.click("#stay")
+    assert [t.split(" ")[0] for t in told if not t.startswith("size")] == ["into", "copy", "google", "from", "stay"], told
+    small.evaluate("() => onMessage({ ...base, kind: 'need', title: 'Get Arabic', note: 'Once.', megabytes: 68, progress: null })"); small.click('[data-do="fetch"]'); assert told[-1].startswith("fetch")
+    small.evaluate("() => { onMessage({ ...base, kind: 'need', title: 'Getting Arabic', note: '', megabytes: 68, progress: 0 }); onMessage({ type: 'progress', value: .5 }); }"); assert small.evaluate("document.querySelector('progress').value") == .5
+    small.evaluate("""() => onMessage({ ...base, kind: 'codes', title: '2 codes', codes: [{ kind: 'link', title: 'Link', text: 'https://paypal.com@evil.example/<i>', link: 'https://evil.example/', fields: [{ name: 'Opens', value: 'evil.example' }, { name: 'Careful', value: 'the address has a name in front of the site' }] },
+      { kind: 'wifi', title: 'Wi-Fi network', text: 'WIFI:', link: null, fields: [{ name: 'Name', value: 'Home' }, { name: 'Password', value: 'secret' }] }] })""")
+    if shots:
+        small.screenshot(path=os.path.join(shots, "translate-codes.png"))
+    assert small.locator('[data-do="open"]').count() == 1 and small.locator(".careful").count() == 1; small.click('[data-do="copyCode"] >> nth=1'); assert told[-1] == 'copyCode {"i":1}', told[-1]
+    small.keyboard.press("Escape"); assert told[-1].startswith("hide")
+    # Without its files the translator says so, after starting for real.
+    small.route("**/nothing/*", lambda r: r.fulfill(status=404, body="")); errors_were = len(errors)
+    small.evaluate("() => onMessage({ type: 'work', id: 7, steps: [{ pair: 'en-ar', url: location.origin + '/nothing/' }], texts: ['Hi'] })")
+    small.wait_for_function("() => !waiting.size", timeout=20000); assert any(t.startswith("failed") and "isn't there" in t for t in told), told[-2:]
+    del errors[errors_were:]                        # the 404 itself
+    small.close()
 
     # remote: installing, on and off, the ways in, who is connected, the options
     page.click('[data-page="home"]'); page.click('[data-page="remote"]'); expect("rcShow {on: true}", "look at how it is")

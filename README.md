@@ -306,6 +306,18 @@ stop a recording; a third, for the whole screen at once, has no keys until you c
 - Good to know: a recorded window is its place on the screen, so what is moved over it is recorded too. Screens wider than 4096 pixels are made smaller.
   A recording ends by itself when less than 1 GB is free. Until it is complete the file is called `.part`; one cut off by a crash can't be played.
 
+## Translate
+Sidebar › **Translate** reads text and codes on the screen (`ScreenTranslate.cs`). Default shortcuts: Ctrl+Alt+L for text, Ctrl+Alt+Q for a QR code. Also in Spotlight.
+- **Text**: drag over an area or click a window. Windows OCR reads it (`ScreenText.cs`), lines become whole sentences (`TranslateRules.cs`), and a small window beside it
+  shows the translation (`TranslateWindow.cs`, `Web/translate.html`). English becomes Arabic, Arabic becomes English; other languages can be added.
+- **On this PC**: the translator is Firefox's. The program is in `Web/translate` (Bergamot, MPL-2.0, unchanged; `engine.js` is Grim's), the languages are fetched once from
+  Mozilla into `%LOCALAPPDATA%\Grim\Translate`, each file pinned by its hash (`TranslatePacks.cs`). Text is sent nowhere, except by the *Google Translate* button, which opens the browser with it.
+- **Reading a language on the screen** needs Windows' reader for it (`Language.OCR~~~…`); the page adds it and Windows asks. Without it, typed text still works.
+- **Codes** (`CodeReader.cs`, ZXing.Net, Apache-2.0): first the whole screen, then the area you choose. QR, Data Matrix and Aztec; barcodes in a chosen area. A link shows its real site and only opens
+  when you say so; only web and mail addresses can be opened.
+- **In games** nothing is drawn over the game: the whole screen is read and the answer waits on the page.
+- The page also translates typed text, and lists recent ones (in memory only).
+
 ## Remote
 Sidebar › **Remote** shows this PC in a browser on another device, such as the iPhone, and lets it be controlled there. The work is done by
 [TailRemote](https://github.com/lewisorton/tailremote) (AGPL-3.0), a program of its own: `TailRemote.cs` fetches its official installer from GitHub, checks its
@@ -466,6 +478,8 @@ dotnet run --project tests/categories  # your own app categories: what is allowe
 dotnet run --project tests/shortcutkeys # typing them into a real text box (Windows)
 dotnet run --project tests/apps        # installed apps, uninstalling one, updates (Windows, a build machine: it updates an app)
 dotnet run --project tests/capture     # a screenshot and two recordings of a real window (Windows, with a desktop)
+dotnet run --project tests/translate   # translating and codes: the rules, codes, a real download
+python tests/translate/app.py Grim.exe  # text and a code on the screen in the real app (Windows, a build machine)
 dotnet run --project tests/remote      # the Remote page with the real TailRemote (Windows, a build machine: it installs it; only the rules: -- --rules)
 dotnet run --project tests/internet    # measuring a download per app (Windows, as administrator)
 python tests/test_ui.py                # clicks through every page (pip install playwright)

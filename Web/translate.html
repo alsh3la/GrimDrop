@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self' https://grim-translate.example">
+  <title>Grim Translate</title>
+  <link rel="stylesheet" href="accents.css">
+  <link rel="stylesheet" href="translate.css">
+</head>
+<body>
+  <main id="box">
+    <header>
+      <span class="what" id="what"></span>
+      <div class="into hidden" id="into" role="group" aria-label="Translate into"><button data-into="ar" lang="ar">العربية</button><button data-into="en">English</button></div>
+      <button class="icon" id="stay" title="Keep open" aria-label="Keep open" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg></button>
+      <button class="icon" id="close" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="body" id="body" tabindex="-1"></div>
+    <footer class="hidden" id="foot"></footer>
+  </main>
+  <script src="translate.js"></script>
+</body>
+</html>

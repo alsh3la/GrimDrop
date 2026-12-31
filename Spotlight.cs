@@ -651,6 +651,8 @@ public sealed class Spotlight : IDisposable
                 () => { if (_main.Speaker.LastDevice is { } id) _ = _main.Speaker.ConnectAsync(id); else Page("music"); }),
             new("grim.speakerOff", "Stop iPhone audio on this PC", "Experimental", "speaker bluetooth stop audio", "sound", () => _main.Speaker.Disconnect()),
             new("grim.grab", "Grab text from the screen", "Drag over text to copy it (OCR)", "ocr text screenshot copy read", "grab", () => _ = _main.Grab.GrabAsync()),
+            new("grim.translate", "Translate text on the screen", "Drag over it to read it in Arabic or English", "translate translation arabic english language screen ترجمة", "grab", () => _ = _main.Translate.TranslateScreenAsync()),
+            new("grim.code", "Read a QR code on the screen", "Grim › Translate", "qr code barcode scan read link wifi", "grab", () => _ = _main.Translate.ReadCodeAsync()),
             new("grim.shot", "Take a screenshot", "An area or a window", "screenshot capture picture snip print screen area window", "grab", () => _ = _main.Capture.ShootAsync()),
             new("grim.shotAll", "Take a screenshot of the whole screen", "Grim › Capture", "screenshot capture picture print screen full", "grab", () => _ = _main.Capture.ShootAsync(whole: true)),
             new("grim.record", "Record the screen, or stop recording", "Grim › Capture", "record recording screen video capture stop clip", "display", () => _ = _main.Capture.RecordAsync()),
