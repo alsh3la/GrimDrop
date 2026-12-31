@@ -152,8 +152,10 @@ jobs:
       - name: Windows' reader for Arabic, as Grim adds it
         shell: pwsh
         run: |
+          # Build machines have Windows Update turned off, and that's where it comes from.
+          Set-Service wuauserv -StartupType Manual; Start-Service wuauserv
           $p = Start-Process dism.exe '/Online /Add-Capability /CapabilityName:Language.OCR~~~ar-SA~0.0.1.0 /NoRestart /Quiet' -PassThru
-          if (-not $p.WaitForExit(480000)) { $p.Kill(); Write-Host 'Too slow' } else { Write-Host "DISM: $($p.ExitCode)" }
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'Too slow' } else { Write-Host "DISM: $($p.ExitCode)" }
           exit 0
       - name: Translate in Grim
         shell: pwsh

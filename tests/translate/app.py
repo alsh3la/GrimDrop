@@ -2,7 +2,9 @@
 
 For a build machine with a desktop: run as administrator. It presses keys, moves the mouse and writes Grim's settings. Needs: pip install playwright qrcode pillow
 """
+import base64
 import ctypes
+import io
 import json
 import os
 import pathlib
@@ -14,6 +16,7 @@ import time
 import winreg
 
 import qrcode
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -46,11 +49,23 @@ def screen(name):
                f"[Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save('{shots / name}')")
 
 
+def show(name):
+    small_one = Image.open(shots / name).convert("RGB")
+    small_one.thumbnail((1024, 768))
+    out = io.BytesIO()
+    small_one.save(out, "JPEG", quality=60)
+    print(f"PICTURE {name} {base64.b64encode(out.getvalue()).decode()}", flush=True)
+
+
 def window(body):
     """A plain window at 60, 60 with something in it."""
-    p = powershell("Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.TopMost = $true; "
+    p = powershell("Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.TopMost = $true; $f.Text = 'Grim test window'; "
                    f"$f.Bounds = '60,60,640,300'; $f.BackColor = 'White'; {body}; [Windows.Forms.Application]::Run($f)", wait=False)
-    time.sleep(4)
+    # The first one takes a while on a build machine.
+    until = time.time() + 40
+    while time.time() < until and not user32.IsWindowVisible(user32.FindWindowW(None, "Grim test window")):
+        time.sleep(.2)
+    time.sleep(1.5)
     return p
 
 
@@ -119,6 +134,7 @@ try:
             time.sleep(1)
             screen(name)
             got = small.inner_text("#box")
+            show(name)
             check(small.evaluate(f"({test})()"), what, got)
             return got
 
