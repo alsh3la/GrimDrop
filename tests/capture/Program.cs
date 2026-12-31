@@ -33,15 +33,15 @@ using (var audio = new CaptureAudio(false, false))
     audio.Put(Same(.25f, 40), At(.1), ref pc);
     audio.Put(Same(.25f, 40), At(.145), ref pc);          // 5 ms late: follows without a gap
     audio.Put(Same(.5f, 20), At(.12), ref mic);
-    audio.Put(Same(.9f, 20), At(.2), ref mic);
-    audio.Put(Same(.9f, 20), At(.2), ref pc);
+    audio.Put(Same(.9f, 20), At(.24), ref mic);
+    audio.Put(Same(.9f, 20), At(.24), ref pc);      // after a real pause: at its own time, and never louder than full
     var heard = new List<int>();
     while (audio.Take(TimeSpan.FromSeconds(.3)) is var (pcm, at))
     {
         if (at != TimeSpan.FromMilliseconds(20 * heard.Count)) Check(false, "the times of the sound", at);
         heard.Add((int)Math.Round(BitConverter.ToInt16(pcm, pcm.Length / 2) / 327.67));
     }
-    Check(heard.SequenceEqual([0, 0, 0, 0, 0, 25, 75, 25, 25, 0, 100, 0, 0, 0, 0]), "sound is mixed at its place", string.Join(" ", heard));
+    Check(heard.SequenceEqual([0, 0, 0, 0, 0, 25, 75, 25, 25, 0, 0, 0, 100, 0, 0]), "sound is mixed at its place", string.Join(" ", heard));
 }
 
 // A window with a colour in each quarter; the last one blinks.
