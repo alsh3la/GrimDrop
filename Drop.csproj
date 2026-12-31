@@ -12,6 +12,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>preview</LangVersion>
+    <!-- ScreenRecorder.cs calls Direct3D itself -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- tests\protocol is a project of its own -->
     <DefaultItemExcludes>$(DefaultItemExcludes);tests\**</DefaultItemExcludes>
     <!-- Program.cs has Main (sets the DLL path for the one-file Grim.exe) -->

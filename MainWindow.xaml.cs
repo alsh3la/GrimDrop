@@ -43,6 +43,7 @@ public sealed partial class MainWindow : Window
     public WebBridge Bridge => _bridge;
     public Microphone Mic { get; }
     public TextGrab Grab { get; }
+    public Capture Capture { get; }
     public Awake Awake { get; }
     public Displays Displays { get; } = new();
 
@@ -102,6 +103,12 @@ public sealed partial class MainWindow : Window
             if (hide) { AppWindow.Hide(); await Task.Delay(250); }    // let the window disappear before the screen freezes
             else ShowWindow();
         };
+        Capture = new Capture(DispatcherQueue, WindowNative.GetWindowHandle(this)) { HideWindow = Grab.HideWindow, Game = () => Session.Boost.ActiveGame };
+        Capture.Notice += (title, text, path) => Notify(title, text, path is null ? ShowWindow : () => ShowInFolder(path));
+        Capture.Changed += HoldAwake;
+        _tray.ScreenshotRequested += () => _ = Capture.ShootAsync();
+        _tray.RecordRequested += () => _ = Capture.RecordAsync();
+        _tray.IsRecording = () => Capture.Now == Capture.Phase.On;
         _tray.IsClipboardSyncOn = () => Session.ClipboardSync;
         AppWindow.Closing += (sender, args) =>
         {
@@ -175,6 +182,7 @@ public sealed partial class MainWindow : Window
             Files.Dispose();
             Awake.Dispose();
             Grab.Dispose();
+            Capture.Dispose();
             _tray.Dispose();
             _bridge.Dispose();
             Session.Dispose();
@@ -301,6 +309,7 @@ public sealed partial class MainWindow : Window
         if (MusicBot.Running || MusicBot.Busy) return "the music bot is on";
         if (MusicBot.Fetching) return "the music bot's files are being fetched";
         if (DiscordMusic.Playing) return "music plays in Discord";
+        if (Capture.Now != Capture.Phase.Off) return "the screen is being recorded";
         if (Awake.IsOn) return "Grim keeps the PC awake";
         if (Maintenance.Busy is not null || Git.Busy is not null) return "Grim is working";
         if (Files.Ops.Progress is not null) return "files are being moved or copied";
@@ -324,15 +333,17 @@ public sealed partial class MainWindow : Window
         return GetLastInputInfo(ref info) ? unchecked((uint)Environment.TickCount - info.Time) / 60_000.0 : 0;
     }
 
-    /// The bots need the PC awake: the PlayStation one while it's on, the Discord one while music plays (or always, if chosen).
+    /// A recording and the bots need the PC awake: the PlayStation one while it's on, the Discord one while music plays (or always, if chosen).
     private void HoldAwake() => Awake.SetHold(
-        MusicBot.KeepAwake && (MusicBot.Online || MusicBot.Running) ? "the music bot is on"
+        Capture.Recording ? "the screen is being recorded"
+        : MusicBot.KeepAwake && (MusicBot.Online || MusicBot.Running) ? "the music bot is on"
         : DiscordMusic.Playing ? "music plays in Discord"
         : DiscordMusic is { KeepAwake: true, IsOn: true } ? "the Discord bot is on" : null);
 
     public void Quit()
     {
         if (_quitting) return;
+        if (Capture.Recording && !_finished) { _ = FinishRecordingAsync(); return; }      // or its file would be useless
         _quitting = true;
         // Something that hangs while closing must not leave a Grim without a window: no new one could open.
         new Thread(() =>
@@ -343,6 +354,16 @@ public sealed partial class MainWindow : Window
         }) { IsBackground = true, Name = "Quit" }.Start();
         Close();
         Application.Current.Exit();
+    }
+
+    private bool _finished;
+
+    private async Task FinishRecordingAsync()
+    {
+        _ = Capture.StopAsync();
+        for (var i = 0; i < 100 && Capture.Recording; i++) await Task.Delay(100);
+        _finished = true;
+        Quit();
     }
 
     /// HKCU Run entry; starts hidden in the tray.

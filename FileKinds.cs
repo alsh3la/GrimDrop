@@ -38,22 +38,23 @@ public static partial class FileKinds
 
     [GeneratedRegex(@"^IMG_\d{4,}( ?\(\d+\))?\.PNG$", RegexOptions.IgnoreCase)] private static partial Regex PhoneShot();
     // "Hollow Knight Screenshot 2026.12.29 - 20.15.09.11.png" (NVIDIA), "Hollow Knight 2026-12-29 20-15-09.png" and "Hollow Knight 12_29_2026 8_15_09 PM.png" (Game Bar)
-    [GeneratedRegex(@"^(?<game>.+?)[ _-]+(Screenshot )?(\d{4}[-_.]\d{1,2}[-_.]\d{1,2}|\d{1,2}[-_.]\d{1,2}[-_.]\d{4})[ _-]", RegexOptions.IgnoreCase)] private static partial Regex GameName();
+    [GeneratedRegex(@"^(?<game>.+?)[ _-]+(Screenshot |Recording )?(\d{4}[-_.]\d{1,2}[-_.]\d{1,2}|\d{1,2}[-_.]\d{1,2}[-_.]\d{4})[ _-]", RegexOptions.IgnoreCase)] private static partial Regex GameName();
     [GeneratedRegex(@"[\\/]760[\\/]remote[\\/](?<id>\d+)[\\/]screenshots", RegexOptions.IgnoreCase)] private static partial Regex SteamShots();
 
     private static readonly string[] CaptureFolders = ["Captures", "NVIDIA", "ShadowPlay"];
 
-    /// The game a screenshot or clip was made in, from the name and folder Steam, Game Bar and NVIDIA give it.
+    /// The game a screenshot or clip was made in, from the name and folder Steam, Game Bar, NVIDIA and Grim give it.
     public static string? GameOf(string folder, string name, Func<string, string?>? steam = null)
     {
         if (Of(name) is not (FileKind.Picture or FileKind.Video)) return null;
         if (SteamShots().Match(folder) is { Success: true } s) return steam?.Invoke(s.Groups["id"].Value) ?? $"Steam game {s.Groups["id"].Value}";
         var parts = folder.Split('\\', '/');
         var captures = parts.Any(p => CaptureFolders.Contains(p, StringComparer.OrdinalIgnoreCase));
-        if (GameName().Match(name) is not { Success: true } m || !(captures || name.Contains(" Screenshot ", StringComparison.OrdinalIgnoreCase))) return null;
+        if (GameName().Match(name) is not { Success: true } m || !(captures || name.Contains(" Screenshot ", StringComparison.OrdinalIgnoreCase)
+            || (name.Contains(" Recording ", StringComparison.OrdinalIgnoreCase) && parts.Contains("Screen Recordings", StringComparer.OrdinalIgnoreCase)))) return null;
         var game = m.Groups["game"].Value.Trim();
         // NVIDIA's clips are named after the game too, and both name the desktop when no game is open.
-        return ShotNames.Any(x => game.StartsWith(x.Trim(), StringComparison.OrdinalIgnoreCase)) || game.Equals("Desktop", StringComparison.OrdinalIgnoreCase) ? null : game;
+        return ShotNames.Any(x => game.StartsWith(x.Trim(), StringComparison.OrdinalIgnoreCase)) || game.Equals("Desktop", StringComparison.OrdinalIgnoreCase) || game.Equals("Screen", StringComparison.OrdinalIgnoreCase) ? null : game;
     }
 
     // MARK: Left out

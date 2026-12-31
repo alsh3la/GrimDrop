@@ -92,6 +92,10 @@
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
           <span>Internet</span>
         </button>
+        <button class="nav-item" data-page="capture">
+          <svg viewBox="0 0 24 24"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          <span>Capture</span><i class="nav-dot rec hidden" id="nav-capture" title="Recording the screen"></i>
+        </button>
         <button class="nav-item" data-page="settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
           <span>Settings</span>
@@ -1355,6 +1359,122 @@
         <p class="row-sub tab-note">Today, 7 days and 30 days come from Windows' own record for the network you're on, which can run an hour behind. Block uses Windows Firewall; everything blocked is listed in Maintenance.</p>
       </section>
 
+      <!-- Capture -->
+      <section class="page hidden" id="page-capture">
+        <header class="page-head head-row">
+          <div>
+            <h1>Capture</h1>
+            <p>Screenshots and videos of your screen.</p>
+          </div>
+          <button class="btn" id="cp-keys">Change the shortcuts</button>
+        </header>
+        <div id="cp-status" class="boost-result hidden" role="status"></div>
+        <div class="split even cp-top">
+          <div class="card cp-do">
+            <div class="cp-head"><svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg><div>
+              <h2>Take a screenshot</h2>
+              <p>Drag over an area, or click a window.</p>
+            </div></div>
+            <div class="cp-acts">
+              <button class="btn primary" id="cp-shoot">Choose what to capture</button>
+              <button class="btn" id="cp-shoot-all">Whole screen</button>
+            </div>
+            <dl class="cp-keys"><div><dt>Choose</dt><dd><kbd class="hotkey" id="cp-shot-key"></kbd></dd></div><div><dt>Whole screen</dt><dd><kbd class="hotkey" id="cp-full-key"></kbd></dd></div></dl>
+          </div>
+          <div class="card cp-do" id="cp-record-card">
+            <div class="cp-head"><svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12.5" height="12" rx="2.5"/><path d="m15.5 10.5 5.5-3v9l-5.5-3z"/></svg><div>
+              <h2 id="cp-state">Record the screen</h2>
+              <p>An area, a window's place or the whole screen, with sound.</p>
+            </div><div class="cp-clock hidden" id="cp-clock"><i></i><span id="cp-time">0:00</span></div></div>
+            <div class="cp-acts">
+              <button class="btn primary" id="cp-record">Choose what to record</button>
+              <button class="btn" id="cp-record-all">Whole screen</button>
+              <button class="btn fill-danger hidden" id="cp-stop">Stop and save</button>
+              <span class="spinner hidden" id="cp-saving"></span>
+            </div>
+            <dl class="cp-keys"><div><dt>Start and stop</dt><dd><kbd class="hotkey" id="cp-rec-key"></kbd></dd></div></dl>
+          </div>
+        </div>
+
+        <div class="section-row">
+          <div class="section-label">Latest</div>
+          <div class="btn-row"><button class="link" id="cp-shots">All screenshots in Files</button><button class="link" id="cp-shots-folder">Screenshots folder</button><button class="link" id="cp-videos">Recordings folder</button></div>
+        </div>
+        <div class="cp-list" id="cp-list"></div>
+        <div class="card clip-empty hidden" id="cp-none">Nothing here yet. Your newest screenshots and recordings show up here.</div>
+
+        <div class="flow cols-2 cp-options">
+        <div class="section-label">Screenshots</div>
+        <div class="card">
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><div>
+              <div class="row-title">Also copy to the clipboard</div>
+              <div class="row-sub">Paste it right away in a chat or a document.</div>
+            </div>
+            <input type="checkbox" class="switch" data-cp="copy">
+          </label>
+        </div>
+        <div class="section-label">What a recording has in it</div>
+        <div class="card">
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13l-4.5 4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg><div>
+              <div class="row-title">The PC's sound</div>
+              <div class="row-sub">Everything you hear on this PC.</div>
+            </div>
+            <input type="checkbox" class="switch" data-cp="sound">
+          </label>
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg><div>
+              <div class="row-title">My microphone</div>
+              <div class="row-sub">Your voice, mixed with the PC's sound.</div>
+            </div>
+            <input type="checkbox" class="switch" data-cp="microphone">
+          </label>
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 4 12 8-5.5 1.2L10 19z"/></svg><div>
+              <div class="row-title">The mouse pointer</div>
+              <div class="row-sub">Shows where you point.</div>
+            </div>
+            <input type="checkbox" class="switch" data-cp="cursor">
+          </label>
+        </div>
+        <div class="section-label">While recording</div>
+        <div class="card">
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.5M9.5 3h5"/></svg><div>
+              <div class="row-title">Count down from 3</div>
+              <div class="row-sub">Time to get ready. Not in games.</div>
+            </div>
+            <input type="checkbox" class="switch" data-cp="countdown">
+          </label>
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M8 8.5h8"/></svg><div>
+              <div class="row-title">Show the time and a Stop button</div>
+              <div class="row-sub">A small bar that is never in the video. Not over games: there, a sound tells you.</div>
+            </div>
+            <input type="checkbox" class="switch" data-cp="bar">
+          </label>
+        </div>
+        <div class="section-label">Video quality</div>
+        <div class="card">
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17a8.5 8.5 0 1 1 16 0M12 14l4-4.5"/></svg><div>
+              <div class="row-title">Smoothness</div>
+              <div class="row-sub">60 is best for games, 30 is lighter.</div>
+            </div>
+            <select class="select" id="cp-fps" aria-label="Smoothness"><option value="60">60 pictures a second</option><option value="30">30 pictures a second</option></select>
+          </div>
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="m4 17 5-4 3 2.5 4-4.5 4.5 5"/></svg><div>
+              <div class="row-title">Picture</div>
+              <div class="row-sub">One minute at 1080p and 60 is up to 120 MB, or 45 MB with smaller files.</div>
+            </div>
+            <select class="select" id="cp-size" aria-label="Picture"><option value="best">Best picture</option><option value="small">Smaller files</option></select>
+          </div>
+        </div>
+        </div>
+      </section>
+
       <section class="page hidden" id="page-settings">
         <header class="page-head">
           <h1>Settings</h1>
@@ -1650,6 +1770,39 @@
               <kbd class="hotkey" id="grab-hotkey">Ctrl + Alt + T</kbd>
               <button class="btn small" id="grab-change">Change</button>
               <button class="btn small" id="grab-clear-hotkey">Remove</button>
+            </div>
+          </div>
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg><div>
+              <div class="row-title">Take a screenshot</div>
+              <div class="row-sub" id="cpShot-hotkey-sub" data-about="Choose an area or a window. In a game, the whole screen is taken.">Choose an area or a window. In a game, the whole screen is taken.</div>
+            </div>
+            <div class="btn-row">
+              <kbd class="hotkey" id="cpShot-hotkey"></kbd>
+              <button class="btn small" id="cpShot-change">Change</button>
+              <button class="btn small" id="cpShot-clear">Remove</button>
+            </div>
+          </div>
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg><div>
+              <div class="row-title">Take a screenshot of the whole screen</div>
+              <div class="row-sub" id="cpFull-hotkey-sub" data-about="The monitor your mouse is on.">The monitor your mouse is on.</div>
+            </div>
+            <div class="btn-row">
+              <kbd class="hotkey" id="cpFull-hotkey"></kbd>
+              <button class="btn small" id="cpFull-change">Change</button>
+              <button class="btn small" id="cpFull-clear">Remove</button>
+            </div>
+          </div>
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12.5" height="12" rx="2.5"/><path d="m15.5 10.5 5.5-3v9l-5.5-3z"/></svg><div>
+              <div class="row-title">Start or stop recording</div>
+              <div class="row-sub" id="cpRec-hotkey-sub" data-about="The same keys do both. In a game, the whole screen is recorded.">The same keys do both. In a game, the whole screen is recorded.</div>
+            </div>
+            <div class="btn-row">
+              <kbd class="hotkey" id="cpRec-hotkey"></kbd>
+              <button class="btn small" id="cpRec-change">Change</button>
+              <button class="btn small" id="cpRec-clear">Remove</button>
             </div>
           </div>
         </div>
@@ -2271,6 +2424,7 @@
   <script src="js/apps.js"></script>
   <script src="js/myapps.js"></script>
   <script src="js/internet.js"></script>
+  <script src="js/capture.js"></script>
   <script src="js/main.js"></script>
   <script src="js/preview.js"></script>
 </body>

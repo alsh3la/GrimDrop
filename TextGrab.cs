@@ -282,7 +282,7 @@ public sealed class TextGrab : IDisposable
         Clipboard.Flush();
     }
 
-    private static async Task<byte[]> EncodePngAsync(byte[] pixels, int width, int height)
+    internal static async Task<byte[]> EncodePngAsync(byte[] pixels, int width, int height)
     {
         using var stream = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);

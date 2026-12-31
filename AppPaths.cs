@@ -27,6 +27,21 @@ public static class AppPaths
         }
     }
 
+    /// Windows' own folder for screenshots, wherever it is (OneDrive may keep it).
+    public static string Screenshots
+    {
+        get
+        {
+            var usual = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
+            if (!OperatingSystem.IsWindows()) return usual;
+            try { return SHGetKnownFolderPath(new Guid("B7BEDE81-DF94-4682-A7D8-57A52620B86F"), 0x4000 /* also when it isn't there yet */, IntPtr.Zero) is { Length: > 0 } path ? path : usual; }
+            catch (Exception ignoredEx) { Log.Quiet(ignoredEx); return usual; }
+        }
+    }
+
+    /// Where Windows' Snipping Tool puts its recordings too.
+    public static string Recordings => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Screen Recordings");
+
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, PreserveSig = false)]
     private static extern string SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint flags, IntPtr token);
 
