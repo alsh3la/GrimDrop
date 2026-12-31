@@ -454,7 +454,7 @@ with sync_playwright() as p:
     page.fill("#ly-q", "offline"); page.keyboard.press("Enter"); page.wait_for_timeout(80); assert "can’t be reached" in page.inner_text("#ly-found")
     page.click("#ly-go"); page.fill("#ly-q", "copper"); page.keyboard.press("Enter"); page.wait_for_timeout(80); page.click('[data-pick="1"]'); expect("id: 1", "choose lyrics"); assert "From LRCLIB: Copper Sky" in page.inner_text("#ly-from")
     page.click("#ly-search"); page.click("#ly-auto"); expect("lyForget", "back to automatic")
-    page.click("#ly-large"); page.wait_for_timeout(300); assert page.is_visible("#ly-ctl [data-mu='next']") and page.locator("#ly").bounding_box() == {"x": 0, "y": 0, "width": 1240, "height": 800}
+    page.click("#ly-large"); page.wait_for_timeout(300); assert page.evaluate("() => $('ly-foot').getBoundingClientRect().bottom <= $('ly-card').getBoundingClientRect().bottom") and page.is_visible("#ly-ctl [data-mu='next']") and page.locator("#ly").bounding_box() == {"x": 0, "y": 0, "width": 1240, "height": 800}
     if shots: page.screenshot(path=os.path.join(shots, "lyrics-large.png"))
     page.keyboard.press("Escape"); assert page.is_hidden("#ly-ctl")
     page.click("#ly-more"); page.click('[data-ly="bar"]'); page.select_option('[data-ly="size"]', "l"); page.select_option('[data-ly="side"]', "center"); assert page.evaluate("() => $('ly-lines').className") == "ly-lines size-l center timed"
