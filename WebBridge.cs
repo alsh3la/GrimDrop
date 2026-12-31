@@ -379,6 +379,7 @@ public sealed partial class WebBridge : IDisposable
                         micValue is JsonValue v && v.TryGetValue<bool>(out var b) && b, micValue?.ToString() ?? ""));
                     break;
                 case { } fl when fl.StartsWith("fl", StringComparison.Ordinal): await OnFilesAsync(fl, msg); break;
+                case { } lyrics when lyrics.StartsWith("ly", StringComparison.Ordinal): await OnLyricsAsync(lyrics, msg); break;
                 case { } sort when sort.StartsWith("dl", StringComparison.Ordinal): await OnSorterAsync(sort, msg); break;
                 case "gitRefresh": await _window.Git.RefreshAsync(); break;
                 case "gitFetchAll": await _window.Git.RefreshAsync(fetch: true); break;

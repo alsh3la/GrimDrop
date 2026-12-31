@@ -228,6 +228,7 @@ function muTick() {
     document.querySelectorAll("#hm-body [data-pos], #mu-mini [data-pos]").forEach((e) => (e.textContent = muTime(t)));
     document.querySelectorAll("#hm-body .bar > i").forEach((e) => (e.style.width = d ? `${(t / d) * 100}%` : "0"));
   }
+  if (ly.song?.place === mu.place) lyTick();
 }
 setInterval(() => { if (!document.hidden && muPlaying(muState(mu.place))) muTick(); }, 1000);
 
@@ -254,6 +255,7 @@ function musicShown() {
   watchMusicBot();
   if (music) muDraw();
   else if (home) { hmDraw(); muTick(); }
+  lyDraw();
 }
 /** Something changed in this place. */
 function musicCame(place) {

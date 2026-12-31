@@ -1175,6 +1175,36 @@ button.art-item { cursor: pointer; }
 }
 @media (max-width: 640px) { .places { grid-template-columns: minmax(0, 1fr); } .place { min-height: 56px; } .mu-ctl .volume { width: 100%; margin: 8px 0 0; } }
 
+/* lyrics */
+.ly-song { flex: 1; min-width: 0; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ly:not(.big) :is(.ly-song, #ly-ctl) { display: none; }
+#ly-opts, #ly-find { margin-bottom: 14px; }
+#ly-found { max-height: 300px; overflow-y: auto; border-top: 1px solid var(--line); }
+.ly-lines { position: relative; height: 320px; overflow-y: auto; padding: 24px 20px; --ly: 20px; outline-offset: -3px; }
+.ly-lines.size-s { --ly: 16px; } .ly-lines.size-l { --ly: 26px; } .ly-lines.size-xl { --ly: 34px; }
+.ly-line { display: block; width: 100%; margin: 0; padding: 5px 0; border: 0; background: none; color: var(--text); font: 600 var(--ly)/1.4 var(--display); text-align: start; overflow-wrap: anywhere; }
+.ly-line > span { display: block; }
+.ly-lines.center .ly-line { text-align: center; }
+.ly-lines.timed { padding-block: 130px; }
+.ly-lines.timed .ly-line { color: var(--text-3); transition: color .2s; }
+.ly-lines.timed .ly-line.now { color: var(--text); }
+button.ly-line { cursor: pointer; }
+.ly-lines.timed button.ly-line:hover { color: var(--text-2); }
+.ly-none { height: 100%; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--text-2); text-align: center; }
+.ly-none p { margin: 0; }
+.ly-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-height: 50px; padding: 8px 18px; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-3); }
+#ly-from { flex: 1 1 160px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ly-times { display: flex; align-items: center; gap: 10px; }
+.ly-times b { min-width: 76px; text-align: center; font-weight: 500; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.ly.big { position: fixed; z-index: 20; inset: 0; display: flex; flex-direction: column; padding: 48px 6vw 24px; background: var(--canvas); }
+.ly.big .section-row { margin-top: 0; flex-wrap: nowrap; }
+.ly.big #ly-card { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 0; background: none; }
+.ly.big .ly-foot { flex: none; }
+.ly.big .ly-lines { flex: 1; min-height: 0; height: auto; --ly: clamp(26px, 3.4vw, 54px); }
+.ly.big .ly-lines.timed { padding-block: calc(50vh - 130px); }
+.ly.big #ly-ctl { justify-content: center; }
+.fl-text .ly-now { color: var(--lilac); }
+
 /* Home's Music card and the small player */
 .hm { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; height: 100%; }
 #hm-body > .hc-mid { height: 100%; }

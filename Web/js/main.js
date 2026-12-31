@@ -118,6 +118,8 @@ function onMessage(msg) {
     if (!msg.on) dragDepth = 0;
   }
   else if (msg.type === "songs") songsCame(msg);
+  else if (msg.type === "lyrics") lyricsCame(msg);
+  else if (msg.type === "lyricsFound") lyricsFound(msg);
   else if (msg.type === "drive") renderDrive(msg);
   else if (msg.type === "driveSongs") renderDriveSongs(msg);
   else if (msg.type === "driveSong") renderDriveSong(msg);

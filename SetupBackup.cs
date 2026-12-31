@@ -139,7 +139,7 @@ public static partial class SetupBackup
     {
         ["settings.json/Theme"] = "Look", ["settings.json/Accent"] = "Look", ["page/theme"] = "Look", ["page/accent"] = "Look",
         ["settings.json/Sidebar"] = "Sidebar", ["page/navLayout"] = "Sidebar", ["page/sidebar"] = "Sidebar",
-        ["settings.json/Home"] = "Home", ["page/homeLayout"] = "Home", ["page/mu-lists"] = "Music playlists", ["page/mu-place"] = "Music playlists",
+        ["settings.json/Home"] = "Home", ["page/homeLayout"] = "Home", ["page/mu-lists"] = "Music playlists", ["page/mu-place"] = "Music playlists", ["page/mu-lyrics"] = "Lyrics",
         ["shortcuts.json"] = "Text shortcuts", ["apps.json"] = "App categories", ["countdowns.json"] = "Countdowns", ["converter.json"] = "Converter",
         ["games.json"] = "Games", ["gamedetails.json"] = "Games", ["wishlist.json"] = "Game wishlist", ["page/gamesLook"] = "Games", ["page/wishSort"] = "Game wishlist", ["artwork.json"] = "Game artwork", ["artwork"] = "Game artwork", ["gameboost-settings.json"] = "Game Boost",
         ["files.json"] = "Files", ["downloads.json"] = "Sorting Downloads", ["drive.json"] = "Google Drive songs", ["git.json"] = "Git", ["maintenance.json"] = "Maintenance", ["spotlight.json"] = "Spotlight", ["shelf.json"] = "Shelf",
