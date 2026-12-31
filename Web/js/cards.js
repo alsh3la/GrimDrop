@@ -75,8 +75,14 @@ const HC_DRAW = {
       : `<button class="btn" data-hcap="record"${busy || !cp?.supported ? " disabled" : ""}><i class="hc-rec"></i>${busy ? { saving: "Saving…", starting: "Starting…" }[phase] : "Record the screen"}</button>`}`);
   },
 };
+HC_DRAW.remote = () => {
+  const on = !!rc?.on, link = rc?.links[0], who = rc?.guests || [];
+  muHtml($("hc-remote"), !rc ? "" : !rc.version ? '<span>See and control this PC from your iPhone.</span><button class="btn" data-hgo="remote">Set it up</button>'
+    : `${link ? `<div class="rc-qr hc-qr">${qrSvg(link.qr)}</div>` : ""}<span dir="auto">${who.length ? `${esc(who[0].name)}${who.length > 1 ? ` and ${who.length - 1} more` : ""} connected` : rc.busy ? esc(RC_BUSY[rc.busy]) : on ? (link ? "On, nobody is connected" : "On, but there is no address yet") : rc.paused ? "Paused while you play" : "Off"}</span>
+      <button class="btn${on ? " danger" : ""}" data-hrc="${on ? "off" : "on"}"${rc.busy ? " disabled" : ""}>${on ? "Turn off" : "Turn on"}</button>`);
+};
 /* Which messages change which cards */
-const HC_FROM = { state: ["clip"], countdowns: ["countdowns"], games: ["game"], git: ["git"], wishlist: ["wish"], mic: ["mic"], capture: ["capture"], internetWeek: ["internet"], drives: ["storage"] };
+const HC_FROM = { state: ["clip"], countdowns: ["countdowns"], games: ["game"], git: ["git"], wishlist: ["wish"], mic: ["mic"], capture: ["capture"], remote: ["remote"], internetWeek: ["internet"], drives: ["storage"] };
 
 function drawHomeCards(type) { if (onHome()) for (const id of HC_FROM[type] || []) if (hbHas(id)) HC_DRAW[id](); }
 function homeCardCame(m) { if (m.type === "drives") hcDrives = m.drives; else hcWeek = m.days || []; }
@@ -102,6 +108,7 @@ board.addEventListener("click", (e) => {
   else if (b.dataset.hcap === "shot") send("cpShoot", { whole: false });
   else if (b.dataset.hcap === "record") send("cpRecord", { whole: false });
   else if (b.dataset.hcap === "stop") send("cpStop");
+  else if ("hrc" in b.dataset) send("rcTurn", { on: b.dataset.hrc === "on" });
 });
 
 homeCardsShown();
