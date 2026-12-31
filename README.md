@@ -204,6 +204,19 @@ and `{cursor}` (where the cursor ends up) are filled in.
 - Windows doesn't show Grim the keys typed in apps that run as administrator, so shortcuts don't work there.
 - They are in `%LOCALAPPDATA%\Grim\shortcuts.json` as plain text: no place for passwords.
 
+## Converter
+Sidebar › **Converter** turns files into other formats on this PC (`Converter.cs`, `ConvertRules.cs`). Drop files or folders on the page, or choose
+**Convert…** in Files. The original is never changed and nothing is overwritten: a taken name gets a number.
+- **Pictures** (JPG, PNG, WebP, HEIC, AVIF, TIFF, camera RAW…) to JPG, PNG, WebP, PDF (each its own, or all in one), ICO, TIFF or BMP. Windows does it
+  (`ConvertPictures.cs`); what it can't open, such as HEIC without the paid HEVC extension, goes through FFmpeg.
+- **Videos and GIFs** to MP4 (H.264 or H.265), MKV, WebM, GIF or only their sound. H.264 at best quality and original size is copied as it is, without loss.
+  HDR becomes ordinary colours. **Sound** to MP3, M4A, WAV, FLAC or Opus.
+- **PDF** pages to JPG or PNG, in a folder when there are several. **Word, Excel and PowerPoint** files to PDF, with the Office on this PC
+  (`ConvertOffice.cs`, macros off); without Office they can't be converted.
+- FFmpeg (39 MB, free, GPL) is fetched once from PyPI when it's first needed, checked against a fixed SHA-256, and kept in
+  `%LOCALAPPDATA%\Grim\Converter`. It runs below normal priority. Choices are in `converter.json`.
+- Files are written under a `~grim-….part` name and named properly when finished. 500 files at a time. Test: `tests/convert`.
+
 ## Maintenance
 Sidebar › **Maintenance** scans and cleans, with the size of each item:
 - **Temporary files**: `%TEMP%` and `C:\Windows\Temp` (where allowed); files from the last 24 h stay.
