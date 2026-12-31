@@ -1,0 +1,14 @@
+<!-- Runs PowerTimer.cs with a clock of its own: when it warns, waits, ends and misses its time. On any system: dotnet run in this folder. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Drop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\PowerTimer.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
+  </ItemGroup>
+</Project>

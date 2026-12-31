@@ -100,6 +100,8 @@ function onMessage(msg) {
   else if (msg.type === "grab") renderGrab(msg);
   else if (msg.type === "displays") renderDisplays(msg);
   else if (msg.type === "awake") renderAwake(msg);
+  else if (msg.type === "powerTimer") renderPowerTimer(msg);
+  else if (msg.type === "powerTimerOpen") ptOpen();
   else if (msg.type === "awakeApps") {
     const sel = $("awake-app");
     sel.innerHTML = '<option value="">While an app runs…</option>' + (msg.apps || []).map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("");

@@ -118,6 +118,8 @@ public sealed partial class DropSession
     public event Action<string>? IncomingCall;
 
     /// The phone asked to play (true) or stop (false) its audio through this PC.
+    /// "Cancel shutdown" on the iPhone: it stops the shutdown timer too.
+    public event Action? ShutdownCancelled;
     public event Action<string, bool>? SpeakerRequested;
 
     public IReadOnlyDictionary<string, PhoneStatus> PhoneStatuses => Statuses;
