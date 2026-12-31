@@ -507,6 +507,7 @@ public sealed class Vault : IDisposable
                     done++;
                     ListChanged?.Invoke();
                     if (how == "keep") { kept++; continue; }
+                    At?.Invoke("let go");                        // from here on, another program can change the original again
                     if (LeaveOriginal(f.Path, stamp, how) is { } stays) { kept++; problems.Add($"{name} is in the vault, but the original is still where it was. {stays}"); }
                     else if (how == "bin") binned++;
                     At?.Invoke("original gone");

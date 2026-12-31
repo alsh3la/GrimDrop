@@ -189,7 +189,7 @@ foreach (var step in new[] { "taken out", "out" })
 // Changed while it's being added, stopped, in use
 {
     var path = Put("before", "Docs", "busy.txt");
-    v.At = s => { if (s == "in the vault") File.WriteAllText(path, "changed after"); };
+    v.At = s => { if (s == "let go") File.WriteAllText(path, "changed after"); };
     r = await v.AddAsync([path]); v.At = null;
     Check("changed in the meantime: both stay", Read("Docs", "busy.txt") == "changed after" && Inside(v, "busy.txt") == "before" && r.Problems.Count == 1);
     path = Put("stop me", "Docs", "stop.txt");
