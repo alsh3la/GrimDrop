@@ -23,6 +23,10 @@ if (!wv) {
     pins: [{ id: "app:a", title: "Visual Studio 2026", kind: "App", exists: true }, { id: "cmd:grim.grab", title: "Grab text from the screen", kind: "Action", exists: true },
            { id: "file:x", title: "Old Project.sln", kind: "File or folder", exists: false }] });
   onMessage({ type: "account", signedIn: true, name: "rs", address: "https://rs-account.example.workers.dev", at: "30/12/2026 10:15", offer: null });
+  onMessage({ type: "drive", connected: true, asking: false, busy: false, problem: null, help: null, at: Date.now(), unplayable: 2, used: 412e6, folder: "", shared: true, space: 2000, spaces: [500, 2000, 5000, 20000], saveTo: "C:\\Users\\rs\\Music\\Google Drive", saving: null });
+  onMessage({ type: "driveSongs", folders: [{ id: "f1", path: "Music › Road trip" }, { id: "f2", path: "Music › أغاني" }], choices: [{ id: "f0", path: "Music" }, { id: "f1", path: "Music › Road trip" }, { id: "f2", path: "Music › أغاني" }],
+    songs: [["d1", "f1", "Harbor Lights", "Mina Sol", "Late Coast", 214, true], ["d2", "f1", "Open Windows", "Mina Sol", "", 0], ["d3", "f1", "Tape <b>Nine</b>", "", "", 0], ["d4", "f2", "ليل البحر", "سالم", "", 0], ["d5", "f2", "طريق", "", "", 0]]
+      .map(([id, folder, title, artist, album, seconds, here = false]) => ({ id, in: folder, name: `${title}.mp3`, title, artist, album, seconds, size: 8e6, date: 1, here })) });
   onMessage({ type: "update", current: "2.1.0", auto: true, selfUpdate: true, autoInstall: true, installed: "C:\\Users\\rs\\AppData\\Local\\Programs\\Grim", progress: 0, checkedAt: "7:14 PM",
     available: { version: "2.2.0", title: "Grim 2.2.0", notes: "- Browse files on Grim for iPhone\n- Updates from GitHub", page: "" } });
   onMessage({

@@ -414,6 +414,7 @@ public sealed partial class WebBridge : IDisposable
                 case { } info when info is "giOpen" or "giClose" or "giFind" or "giStop" or "giChoose" or "giSkip" or "giAuto" or "giShot" or "giLink": await OnGameInfoAsync(info, msg); break;
                 case { } convert when convert.StartsWith("cv"): await OnConvertAsync(convert, msg); break;
                 case { } wish when wish.StartsWith("wl"): await OnWishlistAsync(wish, msg); break;
+                case { } drive when drive.StartsWith("dr") && drive != "drop": await OnDriveAsync(drive, msg); break;
                 case { } account when account.StartsWith("acc"): await OnAccountAsync(account, msg); break;
                 case "nbShow": PushNetBlock(); break;
                 case "nbProgram":

@@ -315,6 +315,7 @@ public sealed partial class WebBridge
     private async Task<Served?> ServeAsync(Uri uri, string? range)
     {
         var parts = uri.AbsolutePath.Trim('/').Split('/');
+        if (parts is ["drive", var song]) return await DriveAsync(song, range);
         if (parts.Length < 2 || !long.TryParse(parts[1], out var id) || _window.Files.PathOf(id) is not { } path || !File.Exists(path)) return null;
         if (FileKinds.CloudOnly(File.GetAttributes(path))) return null;          // reading it would download it
         var ext = Path.GetExtension(path);
@@ -347,7 +348,8 @@ public sealed partial class WebBridge
     {
         var name = uri.AbsolutePath.Trim('/');
         // thumbs.grim.invalid/capture/<id>: the Capture page, whose files may not be in the list of files (yet)
-        var captured = name.StartsWith("capture/", StringComparison.Ordinal) ? _window.Capture.PathOf(name["capture/".Length..]) : null;
+        var captured = name.StartsWith("capture/", StringComparison.Ordinal) ? _window.Capture.PathOf(name["capture/".Length..])
+            : name.StartsWith("drive/", StringComparison.Ordinal) ? _drive?.FileOf(name["drive/".Length..]) : null;          // a song's own picture
         if (!long.TryParse(name, out var id) && captured is null) return null;
         var size = uri.Query.Contains("s=256") ? 256u : 96u;
         await _thumbTurns.WaitAsync();

@@ -429,6 +429,25 @@ with sync_playwright() as p:
     page.evaluate("() => hbRemove('music')"); assert page.is_visible("#fl-player") and page.is_hidden("#mu-mini")
     page.click('[data-page="music"]'); page.click('[data-mu="stop"]'); page.click("#ask-yes"); page.wait_for_timeout(50); assert page.inner_text("#mu-title") == "Nothing playing"
     page.click('[data-dellist="0"]'); page.click("#ask-yes"); page.wait_for_timeout(50); assert "No playlists yet" in page.inner_text("#mu-lists")
+    # Google Drive: folders, search next to the PC's songs, a playlist with both, options
+    page.route("https://files.grim.invalid/drive/*", lambda r: r.fulfill(status=200, content_type="audio/wav", body=quiet.getvalue()))
+    assert page.locator(".dr-folder").count() == 3 and page.is_hidden("#dr-off") and "2 songs in a format" in page.inner_text("#dr-note")
+    page.click('[data-dr-open="f1"]'); assert page.locator("#dr-list .cover").count() == 3 and "<b>" in page.inner_text("#dr-list")
+    page.click('[data-dr-now="d2"]'); page.wait_for_timeout(60); assert page.inner_text("#mu-title") == "Open Windows" and len(queue()) == 1 and any("id: d2, next: d3" in x for x in sent[-6:]), sent[-6:]
+    page.evaluate("() => onMessage({ type: 'driveSong', song: { ...dr.songs.get('d3'), artist: 'Someone', seconds: 100, here: true } })"); assert "Someone" in page.inner_text("#mu-queue"), "what the song itself says reaches the queue"
+    page.fill("#mu-q", "nora"); page.wait_for_timeout(300); page.click("[data-found] >> nth=0")
+    page.fill("#mu-q", "سالم"); page.wait_for_timeout(300); assert "Google Drive" in page.inner_text("#mu-found"); page.keyboard.press("Enter"); assert queue()[-1] == "ليل البحر"
+    both = ["Harbor Lights", page.inner_text("#mu-title")] + queue()
+    page.fill("#mu-lname", "Both"); page.keyboard.press("Enter"); page.click('[data-mu="stop"]'); page.click("#ask-yes"); page.click('[data-list="0"]'); page.wait_for_timeout(120)
+    assert [page.inner_text("#mu-title")] + queue() == both, (both, page.inner_text("#mu-title"), queue())
+    if shots: page.screenshot(path=os.path.join(shots, "music-drive.png"), full_page=True)
+    page.click('[data-dellist="0"]'); page.click("#ask-yes")
+    page.click('[data-dr-save="*"]'); assert "Save 5 songs" in page.inner_text("#ask-title") and "38.1 MB" in page.inner_text("#ask-text"), page.inner_text("#ask-text"); page.click("#ask-yes"); expect("drSave", "save a folder")
+    page.click("#dr-options summary"); page.select_option("#dr-folder", "f1"); expect("drFolder {id: f1}", "one folder"); page.select_option("#dr-space", "5000"); expect("drSpace {mb: 5000}", "space")
+    page.evaluate("() => onMessage({ ...dr.state, problem: 'The API is off.', help: 'api', saving: { done: 1, total: 5, failed: 0 } })"); assert "2 of 5" in page.inner_text("#dr-saving"); page.click("#dr-api"); expect("drApi", "help")
+    page.click('[data-mu="stop"]'); page.click("#ask-yes"); page.click("#dr-disconnect"); page.click("#ask-yes"); expect("drOff", "disconnect")
+    page.evaluate("() => onMessage({ ...dr.state, connected: false, problem: null, saving: null })"); page.click("#dr-connect"); expect("drConnect", "connect"); assert page.is_hidden("#dr-options")
+    page.evaluate("() => onMessage({ ...dr.state, asking: true })"); page.click("#dr-connect"); expect("drStop", "cancel")
     # a bot's song has a small player there
     page.click('[data-place-to="party"]'); page.click('[data-page="home"]'); assert page.is_visible("#mu-mini") and "Midnight Drive" in page.inner_text("#mu-mini")
     page.click('#mu-mini [data-mu="next"]'); expect("text: skip", "skip from the small player"); page.click("#mu-mini .mu-open"); assert page.is_visible("#page-music")
