@@ -11,7 +11,7 @@ let paletteSel = 0;
 function commands() {
   const c = [];
   const add = (group, title, run, hint = "") => c.push({ group, title, run, hint });
-  [["home", "Home"], ["send", "Send"], ["files", "Files"], ["clipboard", "Clipboard"], ["games", "Games"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music Bot"], ["discord", "Discord Bot"], ["countdowns", "Countdowns"], ["shortcuts", "Text shortcuts"], ["apps", "Apps"], ["internet", "Internet"], ["convert", "Converter"], ["capture", "Capture"], ["settings", "Settings"]]
+  [["home", "Home"], ["send", "Send"], ["files", "Files"], ["clipboard", "Clipboard"], ["games", "Games"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music Bot"], ["discord", "Discord Bot"], ["countdowns", "Countdowns"], ["shortcuts", "Text shortcuts"], ["apps", "Apps"], ["internet", "Internet"], ["convert", "Converter"], ["capture", "Capture"], ["remote", "Remote"], ["settings", "Settings"]]
     .forEach(([id, name]) => { const n = navOrder().indexOf(id) + 1; add("Pages", name, () => goTo(id), id === "settings" ? "Ctrl ," : n < 10 ? `Ctrl ${n}` : ""); });
   [["general", "General"], ["devices", "Devices & access"], ["mic", "Microphone"], ["shortcuts", "Shortcuts"]]
     .forEach(([id, name]) => add("Pages", `Settings › ${name}`, () => { goTo("settings"); openTab(id); }));
@@ -43,6 +43,8 @@ function commands() {
   add("Actions", "Take a screenshot of the whole screen", () => send("cpShoot", { whole: true }), cp?.keys.Full.label || "");
   if (cp?.phase === "on") add("Actions", "Stop recording", () => send("cpStop"), cp.keys.Rec.label || "");
   else if (cp?.supported) { add("Actions", "Record the screen", () => send("cpRecord", { whole: false }), cp.keys.Rec.label || ""); add("Actions", "Record the whole screen", () => send("cpRecord", { whole: true })); }
+  if (rc?.version) add("Actions", rc.on ? "Turn remote control off" : "Turn remote control on", () => send("rcTurn", { on: !rc.on }));
+  if (rc?.links.length) add("Actions", "Copy the remote control address", () => send("rcCopy", { way: rc.links[0].way }));
   add("Actions", "Add a game…", () => { goTo("games"); send("gamesAdd"); });
   add("Actions", "Game Boost now", () => send("gbBoostNow"));
   if (boost?.closed?.length) add("Actions", "Reopen closed apps", () => send("gbReopen"));
