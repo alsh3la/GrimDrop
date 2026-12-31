@@ -405,7 +405,7 @@ the iPhone isn't around (`%LOCALAPPDATA%\Grim\device-status.json`). Spotlight al
 (when "Let my PC browse Library" is on there): Enter downloads the file.
 
 ## Home
-Home is made of cards: *Edit Home* lets you drag them, resize them at the corner, remove them and add others from a list of 17 (or
+Home is made of cards: *Edit Home* lets you drag them, resize them at the corner, remove them and add others from a list of 18 (or
 start from a ready Home: Everyday, Gaming, Simple). By keyboard: arrows move a card, Shift + arrows resize it, Delete removes it,
 Ctrl+Z undoes. The layout is part of the setup backup and sync. Narrow windows show two columns, with sizes of their own.
 

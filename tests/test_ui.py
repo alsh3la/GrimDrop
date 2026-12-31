@@ -367,7 +367,7 @@ with sync_playwright() as p:
     page.click("#hb-add"); assert page.is_disabled('[data-new="gpu"]') and page.is_visible('[data-new="mic"]')
     page.keyboard.press("Control+2"); assert page.is_visible("#page-home"), "shortcuts wait for the list"
     page.keyboard.press("Escape"); assert page.is_hidden("#adder") and page.evaluate("() => document.activeElement.id") == "hb-add"
-    for name in ("mic", "internet", "storage", "clip", "git", "wish", "capture", "awake"):
+    for name in ("mic", "internet", "storage", "clip", "git", "wish", "capture", "awake", "remote"):
         page.click("#hb-add"); page.click(f'[data-new="{name}"]'); assert cards()[-1] == name and page.is_hidden("#adder")
     page.click("#hb-done"); page.wait_for_timeout(300)
     assert page.evaluate(apart) and page.is_hidden("#hb-done") and page.locator(".hole").count() == 0
@@ -377,6 +377,9 @@ with sync_playwright() as p:
     assert "Flight to Istanbul" in text("countdowns") and "6 changed files" in text("git") and "<b>Racer</b>" in text("wish")
     page.click("#hc-mic"); expect("micToggle", "mute"); page.click('[data-hcap="shot"]'); expect("cpShoot {whole: false}", "screenshot"); page.click('[data-hcap="record"]'); expect("cpRecord {whole: false}", "record")
     page.evaluate("() => onMessage({ ...cp, phase: 'on' })"); page.click('[data-hcap="stop"]'); expect("cpStop", "stop recording"); page.evaluate("() => onMessage({ ...cp, phase: 'off' })")
+    assert "rs-iphone connected" in text("remote") and page.is_visible("#hc-remote .hc-qr"); page.click("[data-hrc]"); expect("rcTurn {on: false}", "remote control off")
+    page.evaluate("() => { window.rcWas = rc; onMessage({ ...rc, on: false, links: [], guests: [] }); }"); page.click("[data-hrc]"); expect("rcTurn {on: true}", "and on")
+    page.evaluate("() => onMessage({ ...rc, version: null })"); assert "Set it up" in text("remote"); page.evaluate("() => onMessage(rcWas)")
     page.click("[data-hclip] >> nth=0"); expect("clipCopy {id: a}", "copy again")
     page.evaluate("() => onMessage({ ...library, games: library.games.map((g) => ({ ...g, playing: false })) })"); page.click("[data-hplay]"); expect("gamesPlay {key: ", "play the last game")
     page.click("[data-hwish] >> nth=0"); assert page.is_visible("#wl-list"); page.click('[data-page="home"]')
@@ -385,7 +388,7 @@ with sync_playwright() as p:
     # narrow windows have two columns and their own sizes; it is all there again after a restart
     page.set_viewport_size({"width": 800, "height": 1500}); page.wait_for_timeout(300); assert page.evaluate("() => hb.cols") == 2 and page.evaluate(apart)
     page.set_viewport_size({"width": 1240, "height": 1500}); kept = cards()
-    page.reload(); page.wait_for_timeout(300); assert cards() == kept and len(kept) == 17
+    page.reload(); page.wait_for_timeout(300); assert cards() == kept and len(kept) == 18
     # what Grim has saved wins; an old state on its way doesn't undo a change; bad data is repaired
     page.evaluate("""() => { const items = [{ id: "music", w: 9, h: 0, nw: "x", nh: 2 }, { id: "music" }, { id: "gone" }, null, 5, { id: "constructor" }, { id: "gpu", w: 2, h: 3, nw: 2, nh: 3 }];
         onMessage({ ...state, home: JSON.stringify({ v: 1, items }) }); }""")

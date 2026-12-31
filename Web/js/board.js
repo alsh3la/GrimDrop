@@ -37,6 +37,7 @@ const HB_CARDS = {
   git: { t: "Git", icon: hbIcon("branch"), group: "Day to day", about: "Repositories with changes first", wide: [1, 2], small: [2, 2], least: [1, 2], page: "git" },
   wish: { t: "Wishlist", icon: HB_ICONS.tag, group: "Fun", about: "Games you want, the best prices first", wide: [1, 2], small: [2, 2], least: [1, 2] },
   capture: { t: "Capture", icon: hbIcon("camera"), group: "Day to day", about: "Screenshot and screen recording", wide: [1, 2], small: [2, 2], least: [1, 2], page: "capture" },
+  remote: { t: "Remote", full: "Remote control", icon: hbIcon("monitor"), group: "This PC", about: "Turn it on, scan the code, see who is connected", wide: [1, 3], small: [2, 3], least: [1, 2], page: "remote" },
 };
 const HB_GROUPS = ["This PC", "Fun", "Files and devices", "Day to day"];
 const hbCard = (id, wide, small) => { const c = HB_CARDS[id], [w, h] = wide || c.wide, [nw, nh] = small || c.small; return { id, w, h, nw, nh }; };

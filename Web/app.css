@@ -1611,3 +1611,6 @@ input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webk
 .rc-none { margin: auto; padding: 24px 0; max-width: 340px; text-align: center; color: var(--text-3); }
 .rc-port { width: 100px; }
 .rc-trust { border-top: 1px solid var(--line); }
+.hc-qr { display: none; width: 120px; height: 120px; }
+@container (min-height: 215px) { .hc-qr { display: block; } }
+@container (min-height: 310px) { .hc-qr { width: 200px; height: 200px; } }
