@@ -58,7 +58,13 @@ public sealed class RecycleBin : IRecycleBin
         var code = SHFileOperation(ref op);
         if (code != 0 || op.Aborted || (folder ? Directory.Exists(path) : File.Exists(path)))
             throw new IOException(code is 0x20 or 0x21 ? "It is open in another program." : code is 5 or 0x78 ? "Windows doesn't let you delete it." : "It couldn't be moved to the Recycle Bin. It may be open in another program.");
-        return Find(path);
+        // Windows or a virus scanner can hold the bin's note about it for a moment. Without it there is no undo, so that is waited out.
+        for (var tries = 0; ; tries++)
+        {
+            if (Find(path) is { } token) return token;
+            if (tries == 20) { Log.Warn("files", "The Recycle Bin doesn't say where a deleted file is"); return null; }
+            Thread.Sleep(100);
+        }
     }
 
     /// The bin keeps two files for each deleted one: $R… is the thing itself, $I… says where it was and when it was deleted.
@@ -72,7 +78,9 @@ public sealed class RecycleBin : IRecycleBin
             foreach (var about in Directory.EnumerateFiles(bin, "$I*"))
                 try
                 {
-                    var b = File.ReadAllBytes(about);
+                    using var note = new FileStream(about, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    var b = new byte[note.Length];
+                    note.ReadExactly(b);
                     if (b.Length < 28) continue;
                     var version = BitConverter.ToInt64(b, 0);
                     var when = BitConverter.ToInt64(b, 16);
