@@ -71,6 +71,8 @@ jobs:
         run: dotnet run --project tests/categories
       - name: Translating and reading codes (rules, codes, a download)
         run: dotnet run --project tests/translate
+      - name: Lyrics (in the song, and LRCLIB)
+        run: dotnet run --project tests/lyrics
       - name: Songs from Google Drive
         run: dotnet run --project tests/drive
 

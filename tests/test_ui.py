@@ -28,7 +28,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 URL = f"http://127.0.0.1:{server.server_port}/index.html"
 
 with sync_playwright() as p:
-    page = p.chromium.launch(args=["--no-sandbox"]).new_page(viewport={"width": 1240, "height": 800})
+    page = p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None, args=["--no-sandbox"]).new_page(viewport={"width": 1240, "height": 800})
     sent, errors = [], []
     # The preview follows the selection a moment later, so it could come after what a test looks for.
     page.on("console", lambda m: None if "flPreview" in m.text or "status of 404" in m.text else (errors if m.type == "error" else sent).append(m.text))
@@ -416,7 +416,10 @@ with sync_playwright() as p:
     # Music on this PC: search, queue, playlists
     quiet = io.BytesIO()
     with wave.open(quiet, "wb") as w: w.setnchannels(1); w.setsampwidth(1); w.setframerate(8000); w.writeframes(b"\x80" * 8000 * 30)
-    page.route("https://files.grim.invalid/raw/*", lambda r: r.fulfill(status=200, content_type="audio/wav", body=quiet.getvalue()))
+    def part(r):                                             # in parts, as Grim sends it, so the player can jump
+        start, size = int(re.match(r"bytes=(\d+)", r.request.headers.get("range", "bytes=0-")).group(1)), len(quiet.getvalue())
+        r.fulfill(status=206, content_type="audio/wav", headers={"Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{size - 1}/{size}"}, body=quiet.getvalue()[start:])
+    page.route("https://files.grim.invalid/raw/*", part)
     page.click('[data-page="music"]'); page.click('[data-place-to="pc"]'); page.wait_for_timeout(80)
     assert page.locator("#mu-albums .album").count() == 4 and page.is_hidden("#mu-power") and page.is_disabled("#mu-lsave")
     page.fill("#mu-q", "nora"); page.wait_for_timeout(300); assert page.locator("#mu-found .q-row").count() == 3, page.inner_text("#mu-found")
@@ -436,6 +439,33 @@ with sync_playwright() as p:
     # its bar is on every other page, and on Home only without the Music card
     assert page.is_hidden("#fl-player"); page.click('[data-page="git"]'); assert page.is_visible("#fl-player"); page.click('[data-page="home"]'); assert page.is_hidden("#fl-player") and "Copper Sky" in page.inner_text("#hm-body")
     page.evaluate("() => hbRemove('music')"); assert page.is_visible("#fl-player") and page.is_hidden("#mu-mini")
+    # lyrics: they follow the song, a click jumps, and every option does what it says
+    asks = lambda cmd: [x for x in sent if f"→ {cmd} " in x]
+    page.click('[data-page="music"]'); page.wait_for_timeout(80); now = lambda: page.locator("#ly-lines .now").all_inner_texts()
+    assert page.inner_text("#ly-from") == "From the song’s file" and "<b>low</b>" in page.inner_text("#ly-lines") and "online: true" in asks("lyGet")[-1]
+    page.evaluate("() => { flpAudio.pause(); flpAudio.currentTime = 9.5; }"); page.wait_for_timeout(500); assert now() == ["سماء من نحاس فوق المدينة"], now()
+    middle = page.evaluate("() => { const b = $('ly-lines').getBoundingClientRect(), r = document.querySelector('#ly-lines .now').getBoundingClientRect(); return Math.abs((b.top + b.bottom) / 2 - (r.top + r.bottom) / 2); }"); assert middle < 4, middle
+    if shots: page.screenshot(path=os.path.join(shots, "lyrics.png"))
+    page.click("#ly-later"); expect("lyShift", "timing"); assert "seconds: 0.5" in sent[-1] and page.inner_text("#ly-shift") == "0.5 s later"
+    page.click("#ly-later"); page.wait_for_timeout(50); assert now() == ["Copper on the window glass"], now()
+    page.click('[data-line="5"]'); page.wait_for_timeout(300); assert page.evaluate("() => flpAudio.currentTime") == 12 and now() == ["And nobody is wrong"], now()
+    page.evaluate("() => flpAudio.play()"); page.wait_for_timeout(2150); assert now()[0].startswith("Hold the morning"), "goes on by itself"; page.evaluate("() => flpAudio.pause()")
+    page.click("#ly-search"); page.wait_for_timeout(80); assert page.input_value("#ly-q") == "The Late Ferries Copper Sky" and page.locator("#ly-found [data-pick]").count() == 2 and "<b>" in page.inner_text("#ly-found")
+    page.fill("#ly-q", "offline"); page.keyboard.press("Enter"); page.wait_for_timeout(80); assert "can’t be reached" in page.inner_text("#ly-found")
+    page.click("#ly-go"); page.fill("#ly-q", "copper"); page.keyboard.press("Enter"); page.wait_for_timeout(80); page.click('[data-pick="1"]'); expect("id: 1", "choose lyrics"); assert "From LRCLIB: Copper Sky" in page.inner_text("#ly-from")
+    page.click("#ly-search"); page.click("#ly-auto"); expect("lyForget", "back to automatic")
+    page.click("#ly-large"); page.wait_for_timeout(300); assert page.evaluate("() => $('ly-foot').getBoundingClientRect().bottom <= $('ly-card').getBoundingClientRect().bottom") and page.is_visible("#ly-ctl [data-mu='next']") and page.locator("#ly").bounding_box() == {"x": 0, "y": 0, "width": 1240, "height": 800}
+    if shots: page.screenshot(path=os.path.join(shots, "lyrics-large.png"))
+    page.keyboard.press("Escape"); assert page.is_hidden("#ly-ctl")
+    page.click("#ly-more"); page.click('[data-ly="bar"]'); page.select_option('[data-ly="size"]', "l"); page.select_option('[data-ly="side"]', "center"); assert page.evaluate("() => $('ly-lines').className") == "ly-lines size-l center timed"
+    if shots: page.locator("#ly-opts").scroll_into_view_if_needed(); page.screenshot(path=os.path.join(shots, "lyrics-options.png"))
+    page.evaluate("() => { flpAudio.currentTime = 9.5; }"); page.click('[data-page="git"]'); page.wait_for_timeout(100); assert page.inner_text("#fp-sub") == "سماء من نحاس فوق المدينة"
+    page.click('[data-page="music"]'); page.click('[data-ly="bar"]'); assert "The Late Ferries" in page.evaluate("() => $('fp-sub').textContent")
+    page.click('[data-jump="1"]'); page.wait_for_timeout(80); assert page.inner_text("#mu-title") == "Tin Roof" and page.is_visible("#ly-timed") and page.is_hidden("#ly-times"), "plain words"
+    page.click('[data-jump="0"]'); page.wait_for_timeout(80); assert "No lyrics found" in page.inner_text("#ly-lines") and page.is_hidden("#ly-foot")
+    page.click('[data-ly="online"]'); page.wait_for_timeout(80); assert "online: false" in asks("lyGet")[-1] and "looking online is off" in page.inner_text("#ly-lines")
+    page.click('[data-ly="on"]'); before = len(asks("lyGet")); assert page.is_hidden("#ly-card") and page.is_hidden("#ly-opts"); page.click('#mu-player [data-mu="prev"]'); page.wait_for_timeout(80); assert len(asks("lyGet")) == before, "off asks nothing"
+    page.click("#ly-show"); assert page.is_visible("#ly-card"); page.click("#ly-more"); page.click('[data-ly="online"]'); page.click("#ly-more")
     page.click('[data-page="music"]'); page.click('[data-mu="stop"]'); page.click("#ask-yes"); page.wait_for_timeout(50); assert page.inner_text("#mu-title") == "Nothing playing"
     page.click('[data-dellist="0"]'); page.click("#ask-yes"); page.wait_for_timeout(50); assert "No playlists yet" in page.inner_text("#mu-lists")
     # Google Drive: folders, search next to the PC's songs, a playlist with both, options
@@ -443,6 +473,9 @@ with sync_playwright() as p:
     assert page.locator(".dr-folder").count() == 3 and page.is_hidden("#dr-off") and "2 songs in a format" in page.inner_text("#dr-note")
     page.click('[data-dr-open="f1"]'); assert page.locator("#dr-list .cover").count() == 3 and "<b>" in page.inner_text("#dr-list")
     page.click('[data-dr-now="d2"]'); page.wait_for_timeout(60); assert page.inner_text("#mu-title") == "Open Windows" and len(queue()) == 1 and any("id: d2, next: d3" in x for x in sent[-6:]), sent[-6:]
+    asked_for = lambda: page.evaluate("() => window.lyAsked"); page.evaluate("() => { window.lyAsked = []; const was = send; send = (c, x) => { if (c === 'lyGet') lyAsked.push(x.song.title); was(c, x); }; dr.songs.get('d2').here = false; ly.file = null; lyDraw(); }")
+    page.wait_for_timeout(400); assert asked_for() == [] and "Looking" in page.inner_text("#ly-lines"), "lyrics wait for the song's own file"
+    page.evaluate("() => onMessage({ type: 'driveSong', song: { ...dr.songs.get('d2'), here: true } })"); page.wait_for_timeout(80); assert asked_for() == ["Open Windows"], asked_for()
     page.evaluate("() => onMessage({ type: 'driveSong', song: { ...dr.songs.get('d3'), artist: 'Someone', seconds: 100, here: true } })"); assert "Someone" in page.inner_text("#mu-queue"), "what the song itself says reaches the queue"
     page.fill("#mu-q", "nora"); page.wait_for_timeout(300); page.click("[data-found] >> nth=0")
     page.fill("#mu-q", "سالم"); page.wait_for_timeout(300); assert "Google Drive" in page.inner_text("#mu-found"); page.keyboard.press("Enter"); assert queue()[-1] == "ليل البحر"
