@@ -69,6 +69,8 @@ jobs:
         run: dotnet run --project tests/shortcuts
       - name: App categories
         run: dotnet run --project tests/categories
+      - name: Translating and reading codes (rules, codes, a download)
+        run: dotnet run --project tests/translate
       - name: Lyrics (in the song, and LRCLIB)
         run: dotnet run --project tests/lyrics
       - name: Songs from Google Drive
@@ -136,6 +138,32 @@ jobs:
         if: always()
         with:
           name: files-page
+          path: shots
+          if-no-files-found: ignore
+
+  # Text and a QR code on a real screen, read and translated by the real app.
+  translate:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Translate in Grim
+        shell: pwsh
+        run: |
+          pip install --quiet playwright qrcode pillow
+          dotnet build Drop.csproj -c Debug -p:Platform=x64 -o app -v q --nologo
+          if ($LASTEXITCODE) { throw 'The build failed' }
+          python tests/translate/app.py app\Grim.exe shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: translate
           path: shots
           if-no-files-found: ignore
 

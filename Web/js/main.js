@@ -56,6 +56,8 @@ function onMessage(msg) {
   else if (msg.type === "convert") renderConvert(msg);
   else if (msg.type === "capture") renderCapture(msg);
   else if (msg.type === "remote") renderRemote(msg);
+  else if (msg.type === "translate") renderTranslate(msg);
+  else if (msg.type === "translated") trAnswer(msg);
   else if (msg.type === "vault") renderVault(msg);
   else if (msg.type === "vaultList") renderVaultList(msg);
   else if (msg.type === "vaultSaid") vaultSaid(msg);

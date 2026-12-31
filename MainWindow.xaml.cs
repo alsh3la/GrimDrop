@@ -46,6 +46,7 @@ public sealed partial class MainWindow : Window
     public Microphone Mic { get; }
     public TextGrab Grab { get; }
     public Capture Capture { get; }
+    public ScreenTranslate Translate { get; }
     public Awake Awake { get; }
     public PowerTimer PowerTimer { get; }
     private readonly PowerWarning _powerWarning;
@@ -122,6 +123,8 @@ public sealed partial class MainWindow : Window
         Capture = new Capture(DispatcherQueue, WindowNative.GetWindowHandle(this)) { HideWindow = Grab.HideWindow, Game = () => Session.Boost.ActiveGame };
         Capture.Notice += (title, text, path) => Notify(title, text, path is null ? ShowWindow : () => ShowInFolder(path));
         Capture.Changed += HoldAwake;
+        Translate = new ScreenTranslate(DispatcherQueue, WindowNative.GetWindowHandle(this), AppPaths.File("translate.json"), AppPaths.File("Translate")) { HideWindow = Grab.HideWindow, Look = () => (Session.Theme, Session.Accent) };
+        Translate.Notice += (title, text) => Notify(title, text, () => { ShowWindow(); _bridge?.Navigate("translate"); });
         _tray.ScreenshotRequested += () => _ = Capture.ShootAsync();
         _tray.RecordRequested += () => _ = Capture.RecordAsync();
         _tray.IsRecording = () => Capture.Now == Capture.Phase.On;
@@ -220,6 +223,7 @@ public sealed partial class MainWindow : Window
             Awake.Dispose();
             Grab.Dispose();
             Capture.Dispose();
+            Translate.Dispose();
             _tray.Dispose();
             _bridge.Dispose();
             Session.Dispose();

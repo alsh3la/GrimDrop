@@ -49,6 +49,7 @@ public static partial class SetupBackup
         ["shortcuts.json"] = [],
         ["spotlight.json"] = ["Usage"],
         ["textgrab.json"] = [],
+        ["translate.json"] = [],
         ["update.json"] = ["Skipped", "Notified", "Ready", "Installed"],
         ["vault.json"] = ["Folder", "SecondCopy", "Copied", "Checked"],      // only its options: the files and keys stay on the PC
         ["wishlist.json"] = ["Looked"],
@@ -144,6 +145,7 @@ public static partial class SetupBackup
         ["games.json"] = "Games", ["gamedetails.json"] = "Games", ["wishlist.json"] = "Game wishlist", ["page/gamesLook"] = "Games", ["page/wishSort"] = "Game wishlist", ["artwork.json"] = "Game artwork", ["artwork"] = "Game artwork", ["gameboost-settings.json"] = "Game Boost",
         ["files.json"] = "Files", ["downloads.json"] = "Sorting Downloads", ["drive.json"] = "Google Drive songs", ["git.json"] = "Git", ["maintenance.json"] = "Maintenance", ["spotlight.json"] = "Spotlight", ["shelf.json"] = "Shelf",
         ["displays.json"] = "Displays", ["capture.json"] = "Screenshots and recordings", ["remote.json"] = "Remote control", ["vault.json"] = "Vault options", ["powertimer.json"] = "Shutdown timer", ["mic.json"] = "Microphone", ["textgrab.json"] = "Copy text from the screen", ["phone-speaker.json"] = "iPhone audio",
+        ["translate.json"] = "Translate",
         ["musicbot-settings.json"] = "Music Bot", ["DiscordMusic/settings.json"] = "Discord Bot", ["picture"] = "Account picture", ["settings.json/Name"] = "Your name",
     };
 

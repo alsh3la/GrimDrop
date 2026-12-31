@@ -191,13 +191,20 @@ public sealed class TextGrab : IDisposable
     {
         Status = "Installing Arabic OCR… (accept the Windows prompt)";
         Changed?.Invoke();
+        Status = await AddReaderAsync("ar-SA") ?? (HasArabic ? "Arabic OCR is installed." : "Installed. Restart Grim (or Windows) to use Arabic OCR.");
+        Changed?.Invoke();
+    }
+
+    /// Adds Windows' reader for a language, such as "ar-SA" (Windows asks). Null when it worked, or what went wrong.
+    internal static async Task<string?> AddReaderAsync(string language)
+    {
         try
         {
             var code = await Task.Run(() =>
             {
                 // Windows' own DISM tool adds the optional feature; no script involved.
                 using var p = Process.Start(new ProcessStartInfo("dism.exe",
-                    "/Online /Add-Capability /CapabilityName:Language.OCR~~~ar-SA~0.0.1.0 /NoRestart /Quiet")
+                    $"/Online /Add-Capability /CapabilityName:Language.OCR~~~{language}~0.0.1.0 /NoRestart /Quiet")
                 {
                     UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
                 });
@@ -205,14 +212,10 @@ public sealed class TextGrab : IDisposable
                 p.WaitForExit(TimeSpan.FromMinutes(10));
                 return p.HasExited ? p.ExitCode : -1;
             });
-            var ok = code is 0 or 3010;                     // 3010: installed, restart pending
-            Status = ok && HasArabic ? "Arabic OCR is installed."
-                : ok ? "Installed. Restart Grim (or Windows) to use Arabic OCR."
-                : "Couldn't install Arabic OCR. Check your internet connection and try again.";
+            return code is 0 or 3010 ? null : "Windows couldn't add it. Check your internet connection and try again.";      // 3010: installed, restart pending
         }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { Status = "Cancelled."; }
-        catch (Exception ex) { Status = ex.Message; }
-        Changed?.Invoke();
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { return "Cancelled."; }
+        catch (Exception ex) { return ex.Message; }
     }
 
     // MARK: Shortcut

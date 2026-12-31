@@ -11,7 +11,7 @@ let paletteSel = 0;
 function commands() {
   const c = [];
   const add = (group, title, run, hint = "") => c.push({ group, title, run, hint });
-  [["home", "Home"], ["send", "Send"], ["files", "Files"], ["clipboard", "Clipboard"], ["games", "Games"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music"], ["countdowns", "Countdowns"], ["shortcuts", "Text shortcuts"], ["apps", "Apps"], ["internet", "Internet"], ["convert", "Converter"], ["capture", "Capture"], ["remote", "Remote"], ["vault", "Vault"], ["settings", "Settings"]]
+  [["home", "Home"], ["send", "Send"], ["files", "Files"], ["clipboard", "Clipboard"], ["games", "Games"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music"], ["countdowns", "Countdowns"], ["shortcuts", "Text shortcuts"], ["apps", "Apps"], ["internet", "Internet"], ["convert", "Converter"], ["capture", "Capture"], ["translate", "Translate"], ["remote", "Remote"], ["vault", "Vault"], ["settings", "Settings"]]
     .forEach(([id, name]) => { const n = navOrder().indexOf(id) + 1; add("Pages", name, () => goTo(id), id === "settings" ? "Ctrl ," : n < 10 ? `Ctrl ${n}` : ""); });
   [["general", "General"], ["devices", "Devices & access"], ["mic", "Microphone"], ["shortcuts", "Shortcuts"]]
     .forEach(([id, name]) => add("Pages", `Settings › ${name}`, () => { goTo("settings"); openTab(id); }));
@@ -39,6 +39,8 @@ function commands() {
   add("Actions", "See which apps use the internet", () => goTo("internet"));
   add("Actions", "Convert files…", () => { goTo("convert"); send("cvPick"); });
   add("Actions", "Grab text from the screen", () => send("grabNow"), grab?.hotkey || "");
+  add("Actions", "Translate text on the screen", () => send("trScreen"), tr?.keys.Text.label || "");
+  add("Actions", "Read a QR code on the screen", () => send("trCode"), tr?.keys.Code.label || "");
   add("Actions", "Take a screenshot", () => send("cpShoot", { whole: false }), cp?.keys.Shot.label || "");
   add("Actions", "Take a screenshot of the whole screen", () => send("cpShoot", { whole: true }), cp?.keys.Full.label || "");
   if (cp?.phase === "on") add("Actions", "Stop recording", () => send("cpStop"), cp.keys.Rec.label || "");

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Drop;
 
 /// Freezes the screen (all monitors), dims it and lets you drag a rectangle; Esc or right-click cancels.
-/// For screenshots and recordings a click takes the window under the mouse, and Enter the whole monitor.
+/// For screenshots, recordings and translations a click takes the window under the mouse, and Enter the whole monitor.
 /// Plain Win32/GDI so it opens instantly. Must be used on the UI thread (it needs a message loop).
 internal sealed class ScreenSelect
 {
@@ -13,7 +13,7 @@ internal sealed class ScreenSelect
         public Area Area { get; init; }
     }
 
-    public enum For { Text, Picture, Recording }
+    public enum For { Text, Picture, Recording, Translation, Code }
 
     private For _for;
     private readonly List<Rect> _windows = [];         // the open ones, the front one first
@@ -206,7 +206,8 @@ internal sealed class ScreenSelect
             GetCursorPos(out var cursor);
             var hint = new Rect { Left = cursor.X - _x - 460, Top = cursor.Y - _y + 26, Right = cursor.X - _x + 460, Bottom = cursor.Y - _y + 60 };
             var says = _for == For.Text ? "Drag over the text to copy it  ·  Esc to cancel"
-                : $"Drag over what to {(_for == For.Picture ? "capture" : "record")}  ·  Click a window  ·  Enter for the whole screen  ·  Esc to cancel";
+                : _for == For.Code ? "Drag over the code  ·  Esc to cancel"
+                : $"Drag over what to {_for switch { For.Picture => "capture", For.Recording => "record", _ => "translate" }}  ·  Click a window  ·  Enter for the whole screen  ·  Esc to cancel";
             if (_under is not null)
             {
                 // On a dark strip: the window behind the words is shown as bright as it is.
@@ -239,7 +240,7 @@ internal sealed class ScreenSelect
             {
                 var pixels = Crop(r, 1, out _, out _);
                 // Small text reads better a little larger; Windows OCR takes up to 2600 px per side.
-                var k = _for != For.Text ? 1 : h < 60 ? 3 : h < 140 ? 2 : 1;
+                var k = _for is For.Picture or For.Recording or For.Code ? 1 : h < 60 ? 3 : h < 140 ? 2 : 1;
                 while (k > 1 && (w * k > 2600 || h * k > 2600)) k--;
                 var ocr = k == 1 ? pixels : Crop(r, k, out _, out _);
                 result = new Selection(pixels, w, h, ocr, w * k, h * k) { Area = new(r.Left + _x, r.Top + _y, w, h) };
