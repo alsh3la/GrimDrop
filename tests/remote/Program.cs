@@ -26,9 +26,21 @@ Check(ReadTrusted($$"""[{"id":"{{id}}","name":"iPad"},{"id":"../x","name":"no"}]
 Check(Names("""{"Peer":{"k":{"ID":"n1","HostName":"localhost","DNSName":"rs-iphone.tail1.ts.net."},"l":{"ID":"n2","HostName":"mac","DNSName":""}}}""") is { Count: 2 } names && names["n1"] == "rs-iphone" && names["n2"] == "mac", "Tailscale's names");
 Check(Setup($"{id}  TailRemote-2.6.0-arm64.zip\r\n{id}  TailRemote-2.10.0-windows-x64-setup.exe\r\n") == ("2.10.0", "TailRemote-2.10.0-windows-x64-setup.exe", id), "the installer in the list");
 Check(Setup($"{id}  ../TailRemote-2.6.0-windows-x64-setup.exe") is null, "no installer");
+Check(WindowsReleases("""
+    [{"tag_name":"v2.6.1","assets":[{"name":"TailRemote-2.6.1-arm64.dmg"}]},{"tag_name":"v2.6.2","prerelease":true,"assets":[{"name":"TailRemote-2.6.2-windows-x64-setup.exe"}]},
+     {"tag_name":"../x","assets":[{"name":"TailRemote-1.0.0-windows-x64-setup.exe"}]},{"tag_name":"v2.6.0","assets":[{"name":"TailRemote-2.6.0-windows-x64-setup.exe"}]}]
+    """) is ["v2.6.0"] && WindowsReleases("{}") is [], "a release only for the Mac is passed over");
 Check(Newer("2.10.0", "2.9.1") && !Newer("2.6.0", "2.6.0") && !Newer("2.6.0", ""), "newer versions");
 Check(PortAllowed(7444) && !PortAllowed(7443) && !PortAllowed(80) && !PortAllowed(70000), "ports");
 Check(Explain("Tailscale isn't installed.").Help == "get" && Explain("Enable MagicDNS and HTTPS Certificates in your Tailscale Admin Console").Help == "dns" && Explain("Connect to Tailscale").Help == "open" && Explain("").Text == "", "what Tailscale needs");
+
+// Grim on the paired iPhone
+using (var said = System.Text.Json.JsonDocument.Parse(ForPhone(true, status, null, null)))
+    Check(said.RootElement.GetProperty("on").GetBoolean() && said.RootElement.GetProperty("address").GetString() == "https://pc.tail1.ts.net:7443" && said.RootElement.GetProperty("wifi").GetString() == "http://192.168.1.20:7450/#q", "the iPhone gets both ways in");
+using (var said = System.Text.Json.JsonDocument.Parse(ForPhone(true, null, "on", null)))
+    Check(!said.RootElement.GetProperty("on").GetBoolean() && said.RootElement.GetProperty("busy").GetBoolean() && said.RootElement.GetProperty("wifi").GetString() == "", "and hears that it's turning on");
+Check(PhoneRefusal("on", new(), true, null) is null && PhoneRefusal("state", new(), false, null) is null && PhoneRefusal("off", new(), true, status) is null, "what it may ask");
+Check(PhoneRefusal("state", new() { Phone = false }, true, status) is not null && PhoneRefusal("on", new(), false, null) is not null && PhoneRefusal("format", new(), true, null) is not null && PhoneRefusal("off", new(), true, status with { Service = true }) is not null, "and what not");
 
 // When it turns off and on by itself
 TimeSpan Min(int m) => TimeSpan.FromMinutes(m);

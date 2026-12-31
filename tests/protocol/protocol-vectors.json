@@ -32,7 +32,8 @@
   "search": 22,
   "mic": 23,
   "audio": 24,
-  "countdowns": 25
+  "countdowns": 25,
+  "remote": 26
  },
  "handshakes": [
   {
@@ -266,6 +267,13 @@
     "id": "8",
     "name": "push",
     "text": "{\"v\":1,\"events\":[],\"deleted\":{}}"
+   }
+  },
+  {
+   "kind": "remote",
+   "header": {
+    "id": "9",
+    "name": "on"
    }
   }
  ],

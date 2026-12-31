@@ -222,6 +222,19 @@ public sealed class RemoteControl : IDisposable
         });
     }
 
+    /// The paired iPhone asks (DropSession.Remote.cs). The work goes on after the answer.
+    public (string? State, string? Refusal) FromPhone(string wish)
+    {
+        if (RemoteRules.PhoneRefusal(wish, _config, Installed, Status) is { } refusal) return (null, refusal);
+        if (wish != "state" && Busy is null && On != (wish == "on"))
+        {
+            Log.Info("remote", $"The iPhone turns it {wish}");
+            _ = TurnAsync(wish == "on");
+        }
+        else Look();
+        return (RemoteRules.ForPhone(Installed, Status, Busy, Problem), null);
+    }
+
     public Task ToggleAsync() => Installed ? TurnAsync(!On) : Task.CompletedTask;
 
     public Task WifiAsync(bool on, int port)
@@ -259,6 +272,7 @@ public sealed class RemoteControl : IDisposable
             case "tell": _config.Tell = on; break;
             case "lockAfter": _config.LockAfter = on; break;
             case "awake": _config.Awake = on; break;
+            case "phone": _config.Phone = on; break;
             case "offAfter" when RemoteRules.OffAfterChoices.Contains(number): _config.OffAfter = number; _alone = DateTime.Now; break;
             default: return;
         }

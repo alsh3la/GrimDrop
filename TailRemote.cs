@@ -15,7 +15,8 @@ namespace Drop;
 /// It stays a program of its own: Grim fetches its official installer, runs its commands and asks its local address how it is.
 public sealed class TailRemote : IDisposable
 {
-    private const string Releases = "https://github.com/lewisorton/tailremote/releases/latest/download/";
+    private const string Releases = "https://github.com/lewisorton/tailremote/releases/";
+    private const string ReleaseList = "https://api.github.com/repos/lewisorton/tailremote/releases?per_page=20";
     private const string Signer = "Shanghai Resu Information Technology Co., Ltd.";      // who signs TailRemote's installer
     private const string Local = "http://127.0.0.1:17581";
     private const string AppKey = @"Software\TailRemote";
@@ -43,10 +44,17 @@ public sealed class TailRemote : IDisposable
 
     // MARK: Installing and updating
 
-    public static async Task<(string Version, string File, string Sha256)> NewestAsync(CancellationToken ct = default)
+    /// The newest version for Windows. Some releases are only for the Mac or Linux; then it's an earlier one.
+    public static async Task<(string Version, string Url, string File, string Sha256)> NewestAsync(CancellationToken ct = default)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        return RemoteRules.Setup(await http.GetStringAsync(Releases + "SHA256SUMS.txt", ct)) ?? throw new IOException("TailRemote's newest version has no installer for Windows yet.");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Grim");
+        async Task<(string, string, string, string)?> In(string folder) =>
+            RemoteRules.Setup(await http.GetStringAsync(folder + "SHA256SUMS.txt", ct)) is { } s ? (s.Version, folder + s.File, s.File, s.Sha256) : null;
+        if (await In(Releases + "latest/download/") is { } latest) return latest;
+        foreach (var tag in RemoteRules.WindowsReleases(await http.GetStringAsync(ReleaseList, ct)))
+            if (await In($"{Releases}download/{tag}/") is { } earlier) return earlier;
+        throw new IOException("TailRemote has no installer for Windows right now. Try again later.");
     }
 
     /// Fetches the installer, checks it and runs it. Windows asks once. An update keeps the service when there is one.
@@ -58,7 +66,7 @@ public sealed class TailRemote : IDisposable
         try
         {
             using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
-            using (var answer = await http.GetAsync(Releases + newest.File, HttpCompletionOption.ResponseHeadersRead, ct))
+            using (var answer = await http.GetAsync(newest.Url, HttpCompletionOption.ResponseHeadersRead, ct))
             {
                 answer.EnsureSuccessStatusCode();
                 var total = answer.Content.Headers.ContentLength ?? 0;
