@@ -11,7 +11,7 @@ function renderCapture(m) {
   cp = m;
   if (m.phase === "on") cpStarted = Date.now() - m.elapsed;
   const on = m.phase === "on", saving = m.phase === "saving", idle = m.phase === "off";
-  $("cp-state").textContent = { countdown: "Starts in a moment", starting: "Starting…", saving: "Saving the video…" }[m.phase] || "Record the screen";
+  $("cp-state").textContent = { countdown: "Starts in a moment", starting: "Starting…", on: "Recording", saving: "Saving the video…" }[m.phase] || "Record the screen";
   $("cp-record-card").classList.toggle("live", on);
   $("cp-clock").classList.toggle("hidden", !on);
   $("cp-record").classList.toggle("hidden", !(idle || m.phase === "choosing"));
