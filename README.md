@@ -521,3 +521,13 @@ python tests/test_ui.py                # clicks through every page (pip install 
 ```
 
 GitHub runs them on every pull request (`.github/workflows/tests.yml`), next to the Windows build check.
+
+## Grim Music on Linux
+
+The Discord music bot alone, as a background service (Debian, Ubuntu, GleamOS):
+
+```
+curl -fsSL https://raw.githubusercontent.com/alsh3la/GrimDrop/main/linux/install.sh | bash
+```
+
+Then `grim-music status | logs | stop | start | update | lid-awake`. Playlists live in `~/.local/share/grim-music/data`.
