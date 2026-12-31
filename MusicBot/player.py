@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -116,11 +117,17 @@ def resolve_device(mpv: str, wanted: str) -> str:
     """mpv device id whose friendly name contains `wanted` (e.g. "CABLE-A Input")."""
     if wanted.startswith("wasapi/"):
         return wanted
-    for dev_id, name in list_audio_devices(mpv):
+    devices = list_audio_devices(mpv)
+    for dev_id, name in devices:
         if wanted.lower() in name.lower():
             return dev_id
-    names = ", ".join(n for _, n in list_audio_devices(mpv)) or "none"
-    raise PlayerError(f'Audio output "{wanted}" not found. Install VB-CABLE A+B. Outputs seen: {names}')
+    # The free VB-CABLE has one cable, "CABLE Input": fine for the bot when the A+B pack isn't installed.
+    if re.fullmatch(r"cable-[a-z] input", wanted.strip().lower()):
+        for dev_id, name in devices:
+            if name.lower().startswith("cable input"):
+                return dev_id
+    names = ", ".join(n for _, n in devices) or "none"
+    raise PlayerError(f'Audio output "{wanted}" not found. Install VB-CABLE (vb-audio.com/Cable). Outputs seen: {names}')
 
 
 def search(query: str, requested_by: str = "") -> Track:
