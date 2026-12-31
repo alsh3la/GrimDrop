@@ -35,8 +35,16 @@ function renderFilePreview(m) {
 /** The file itself, drawn into `box`: small in the panel, large in the view. */
 function flDraw(box, m, large) {
   box.className = `fl-draw ${m.how}`;
-  const icon = () => { box.innerHTML = `<span class="fl-pic fl-huge">${m.dir ? groupIcon("folder") : flSvg(m.kind)}${fl?.thumbs && !m.dir && m.how === "icon" ? `<img src="https://thumbs.grim.invalid/${m.id}?s=256&v=${m.date}-${m.size}" alt="" draggable="false">` : ""}</span>${m.note ? `<p>${esc(m.note)}</p>` : ""}`; };
-  if (!fl?.thumbs && ["image", "video", "audio", "pdf"].includes(m.how)) return icon();        // sample data: there are no files
+  const icon = () => { box.innerHTML = `<span class="fl-pic fl-huge">${m.dir ? groupIcon("folder") : flSvg(m.kind)}${fl?.thumbs && !m.dir && ["icon", "audio"].includes(m.how) ? `<img src="https://thumbs.grim.invalid/${m.id}?s=256&v=${m.date}-${m.size}" alt="" draggable="false">` : ""}</span>${m.note ? `<p>${esc(m.note)}</p>` : ""}`; };
+  if (m.how === "audio") {                                 // the song belongs to the player below, so it goes on when this panel shows something else
+    icon();
+    box.insertAdjacentHTML("beforeend", `<button class="btn fl-song" data-song></button>`);
+    box.lastElementChild.song = m;
+    box.lastElementChild.onclick = () => flpSong(m);
+    flpButtons();
+    return;
+  }
+  if (!fl?.thumbs && ["image", "video", "pdf"].includes(m.how)) return icon();        // sample data: there are no files
   if (m.how === "image") {
     const img = new Image();
     img.alt = "";
@@ -45,20 +53,18 @@ function flDraw(box, m, large) {
     img.src = flUrl("picture", m);
     box.replaceChildren(img);
     if (large) flZoom(box, img);
-  } else if (m.how === "video" || m.how === "audio") {
-    const media = document.createElement(m.how);
+  } else if (m.how === "video") {
+    const media = document.createElement("video");
     media.controls = true;
     media.preload = "metadata";
     media.volume = flpVolume();
     media.onerror = () => { m.note = "Grim can’t play this file. Open it in your usual player."; m.how = "icon"; flDraw(box, m, large); };
     // A video whose picture can't be read plays as sound only: say so and not a black square.
-    media.onloadeddata = () => { if (m.how === "video" && !media.videoWidth) media.onerror(); };
-    if (m.how === "video") {
-      media.onloadedmetadata = () => { if (m.resume && m.resume < media.duration - 5) media.currentTime = m.resume; if (large) media.play().catch(() => {}); };
-      const note = () => { if (media.duration) { m.resume = media.currentTime; send("flWatched", { id: m.id, seconds: media.currentTime, length: media.duration }); } };
-      media.onpause = media.onended = note;
-      media.ontimeupdate = () => { if (Math.abs(media.currentTime - (media.noted || 0)) > 15) { media.noted = media.currentTime; note(); } };
-    }
+    media.onloadeddata = () => { if (!media.videoWidth) media.onerror(); };
+    media.onloadedmetadata = () => { if (m.resume && m.resume < media.duration - 5) media.currentTime = m.resume; if (large) media.play().catch(() => {}); };
+    const note = () => { if (media.duration) { m.resume = media.currentTime; send("flWatched", { id: m.id, seconds: media.currentTime, length: media.duration }); } };
+    media.onpause = media.onended = note;
+    media.ontimeupdate = () => { if (Math.abs(media.currentTime - (media.noted || 0)) > 15) { media.noted = media.currentTime; note(); } };
     media.onplay = () => { if (!$("fp-audio").paused) $("fp-audio").pause(); };
     media.src = flUrl("raw", m);
     box.replaceChildren(media);
@@ -76,7 +82,7 @@ function flDraw(box, m, large) {
   } else icon();
 }
 
-function flStop(box) { box.querySelectorAll("video, audio").forEach((v) => { v.onerror = null; v.pause(); v.removeAttribute("src"); v.load(); }); }
+function flStop(box) { box.querySelectorAll("video").forEach((v) => { v.onerror = null; v.pause(); v.removeAttribute("src"); v.load(); }); }
 
 function renderFlPreview() {
   const m = flv.data, box = $("fl-prev-in");
@@ -147,8 +153,8 @@ $("fv-open").onclick = () => { if (flv.data) send("flOpen", { ids: [flv.data.id]
 $("fv-stage").addEventListener("click", (e) => { if (e.target === $("fv-stage")) flViewClose(); });
 window.addEventListener("keydown", (e) => {
   if (flv.at < 0 || asking) return;
-  const video = $("fv-stage").querySelector("video, audio");
-  const does = { Escape: flViewClose, ArrowLeft: () => (video && e.shiftKey ? (video.currentTime -= 10) : flViewMove(-1)), ArrowRight: () => (video && e.shiftKey ? (video.currentTime += 10) : flViewMove(1)), " ": () => (video ? (video.paused ? video.play() : video.pause()) : flViewClose()) }[e.key];
+  const video = $("fv-stage").querySelector("video");
+  const does = { Escape: flViewClose, ArrowLeft: () => (video && e.shiftKey ? (video.currentTime -= 10) : flViewMove(-1)), ArrowRight: () => (video && e.shiftKey ? (video.currentTime += 10) : flViewMove(1)), " ": () => (video ? (video.paused ? video.play() : video.pause()) : flv.data?.how === "audio" ? flpSong(flv.data) : flViewClose()) }[e.key];
   if (!does || e.ctrlKey || e.altKey) return;
   e.preventDefault();
   e.stopPropagation();
@@ -192,6 +198,15 @@ function flPlay(f) {
   flpOrder(flp.queue.findIndex((x) => x.id === f.id));
   flpStart(0);
 }
+/** The button beside a song: plays it, or pauses and goes on when it is the one in the player. */
+const flpIs = (f) => { const now = flpNow(); return !!now && now.name === f.name && now.folder === f.folder; };
+function flpSong(f) { if (flpIs(f)) flpToggle(); else flPlay(f); }
+function flpButtons() {
+  document.querySelectorAll("[data-song]").forEach((b) => {
+    const on = !flpAudio.paused && flpIs(b.song);
+    if (b.textContent !== (on ? "Pause" : "Play")) b.innerHTML = on ? `${FP_PAUSE}Pause` : `${FP_PLAY}Play`;
+  });
+}
 function flpOrder(first) {
   const rest = flp.queue.map((_, i) => i).filter((i) => i !== first);
   if (flp.shuffle) { for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; } flp.order = [first, ...rest]; flp.shift = 0; }
@@ -217,6 +232,7 @@ function flpStop() {
   $("fl-player").classList.add("hidden");
   document.documentElement.classList.remove("playing");
   if (navigator.mediaSession) navigator.mediaSession.metadata = null;
+  flpButtons();
 }
 function renderPlayer() {
   const f = flpNow();
@@ -235,6 +251,7 @@ function renderPlayer() {
 function flpTime() {
   const d = flpAudio.duration || flpNow()?.seconds || 0, t = flpAudio.currentTime || 0;
   $("fp-play").innerHTML = flpAudio.paused ? FP_PLAY : FP_PAUSE;
+  flpButtons();
   $("fp-time").textContent = flTime(t);
   $("fp-length").textContent = flTime(d);
   if (!flp.seeking) { $("fp-seek").value = d ? Math.round((t / d) * 1000) : 0; paintRange($("fp-seek")); }
@@ -243,6 +260,7 @@ const flpPrev = () => { if (flpAudio.currentTime > 4 || flp.at <= 0) flpAudio.cu
 const flpNext = () => { if (flp.at < flp.order.length - 1) flpStart(flp.at + 1); };
 const flpToggle = () => { if (flpAudio.paused) flpAudio.play().catch(() => {}); else flpAudio.pause(); };
 ["play", "pause", "timeupdate", "durationchange"].forEach((e) => flpAudio.addEventListener(e, flpTime));
+flpAudio.addEventListener("play", () => document.querySelectorAll(".fl-draw video").forEach((v) => v.pause()));
 flpAudio.addEventListener("ended", () => { if (flp.at < flp.order.length - 1) flpNext(); else flpTime(); });
 flpAudio.addEventListener("error", () => {
   const f = flpNow();

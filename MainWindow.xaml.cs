@@ -316,6 +316,7 @@ public sealed partial class MainWindow : Window
         if (MusicBot.Running || MusicBot.Busy) return "the music bot is on";
         if (MusicBot.Fetching) return "the music bot's files are being fetched";
         if (DiscordMusic.Playing) return "music plays in Discord";
+        if (_bridge?.PlaysSound == true) return "a song or video plays in Grim";
         if (Capture.Now != Capture.Phase.Off) return "the screen is being recorded";
         if (Awake.IsOn) return "Grim keeps the PC awake";
         if (Maintenance.Busy is not null || Git.Busy is not null) return "Grim is working";

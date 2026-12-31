@@ -1223,7 +1223,7 @@ input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webk
 .fl-draw { display: grid; justify-items: center; gap: 10px; }
 .fl-draw p { margin: 0; color: var(--text-3); font-size: 13px; text-align: center; }
 .fl-draw > img, .fl-draw > video { max-width: 100%; max-height: 46vh; border-radius: 7px; }
-.fl-draw > audio { width: 100%; }
+.fl-song svg { width: 17px; height: 17px; }
 .fl-draw.pdf > img { width: 100%; max-height: none; min-height: 120px; background: #fff; }
 .fl-draw.pdf > img:not(.here) { background: var(--raised); aspect-ratio: 210 / 297; }
 .fl-huge { width: 130px; height: 100px; }
@@ -1243,6 +1243,8 @@ input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webk
 .fv-stage { align-self: stretch; justify-self: stretch; min-width: 0; min-height: 0; padding-bottom: 20px; overflow: hidden; }
 .fv-stage > .fl-draw { height: 100%; align-content: center; overflow: hidden; }
 .fv-stage > .fl-draw > img, .fv-stage > .fl-draw > video { max-height: calc(100vh - 130px); }
+.playing .fl-view { bottom: 88px; }                      /* the player stays in reach */
+.playing .fv-stage > .fl-draw > img, .playing .fv-stage > .fl-draw > video { max-height: calc(100vh - 218px); }
 .fv-stage > .pdf, .fv-stage > .zip, .fv-stage > .text { overflow-y: auto; align-content: start; max-width: 1000px; margin: 0 auto; }
 .fv-stage > .pdf > img { max-height: none; }
 .fv-stage .fl-code { max-height: none; }

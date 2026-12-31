@@ -760,6 +760,9 @@ public sealed partial class WebBridge : IDisposable
         });
     }
 
+    /// The page plays something out loud: the player in Files, or a video.
+    public bool PlaysSound => _web.CoreWebView2?.IsDocumentPlayingAudio == true;
+
     /// Switches the page (Spotlight's "Open Grim › …" actions).
     public void Navigate(string page) => Post(new { type = "go", page });
 
