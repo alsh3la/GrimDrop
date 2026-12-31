@@ -206,6 +206,25 @@ try:
         page.evaluate("() => flCloseView('changes')")
         wait("the list of changes", "() => document.querySelectorAll('#fl-history .row').length >= 4")
 
+        # Downloads: what is there moves when asked, and comes back with Undo. A new one has a minute, and is looked for after Storage.
+        downloads = home / "Downloads"
+        downloads.mkdir(exist_ok=True)
+        (downloads / "Grim test تقرير.pdf").write_bytes(b"old")
+        page.click('#fl-tabs [data-tab="downloads"]')
+        wait("what is in Downloads", "() => so.data?.files.some((f) => f.name === 'Grim test تقرير.pdf' && f.to === 'Documents' && !f.due) && !so.data.on")
+        page.evaluate("() => send('dlMove', { names: ['Grim test تقرير.pdf'] })")
+        wait("moved to its folder", "() => flj.done?.job.do === 'sort' && !so.data.files.some((f) => f.name === 'Grim test تقرير.pdf')")
+        assert (downloads / "Documents" / "Grim test تقرير.pdf").read_bytes() == b"old"
+        page.click("#flj-undo")
+        wait("put back, and it stays", "() => so.data.files.some((f) => f.name === 'Grim test تقرير.pdf' && f.why === 'back')")
+        page.select_option("#so-wait", "1")
+        page.click("#so-on")
+        wait("sorting is on", "() => so.data.on && so.data.wait === 1")
+        (downloads / "Grim test new.zip").write_bytes(b"new")
+        wait("a new file has its time", "() => so.data.files.some((f) => f.name === 'Grim test new.zip' && f.due)")
+        if shots:
+            page.screenshot(path=str(shots / "downloads.png"))
+
         # Storage
         page.evaluate("() => flCloseView('storage')")
         wait("the drives in Storage", "() => fls.data?.drives.length >= 1")
@@ -235,6 +254,11 @@ try:
         assert "large.bin" in page.evaluate("() => flsDrive().largest.map((f) => f.name)")
         if shots:
             page.screenshot(path=str(shots / "storage.png"))
+        page.click('#fl-tabs [data-tab="downloads"]')
+        wait("Downloads sorted itself", "() => so.data.files.every((f) => f.name !== 'Grim test new.zip')", seconds=150)
+        assert (downloads / "Archives" / "Grim test new.zip").read_bytes() == b"new" and (downloads / "Grim test تقرير.pdf").exists()
+        page.click("#so-on")
+        wait("sorting is off", "() => !so.data.on")
         page.evaluate("() => flCloseView()")
         pictures = "fl.totals.find((t) => t.view === 'picture').count"
         there = "fl.places.find((p) => p.id === 'pictures').on"

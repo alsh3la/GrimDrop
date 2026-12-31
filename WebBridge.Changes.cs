@@ -14,8 +14,8 @@ public sealed partial class WebBridge
     private void ListenToChanges(bool on)
     {
         var files = _window.Files;
-        if (on) { files.Ops.Changed += PushJob; files.Ops.Finished += JobDone; files.StorageChanged += StorageMoved; files.Beside.Changed += PushBeside; }
-        else { files.Ops.Changed -= PushJob; files.Ops.Finished -= JobDone; files.StorageChanged -= StorageMoved; files.Beside.Changed -= PushBeside; }
+        if (on) { files.Ops.Changed += PushJob; files.Ops.Finished += JobDone; files.StorageChanged += StorageMoved; files.Beside.Changed += PushBeside; files.Sorter.Changed += PushSorter; }
+        else { files.Ops.Changed -= PushJob; files.Ops.Finished -= JobDone; files.StorageChanged -= StorageMoved; files.Beside.Changed -= PushBeside; files.Sorter.Changed -= PushSorter; }
     }
 
     private void PushBeside() => Post(new { type = "fileBeside", revision = _window.Files.Beside.Revision });

@@ -88,6 +88,10 @@ function onMessage(msg) {
   else if (msg.type === "fileStorage") renderFileStorage(msg);
   else if (msg.type === "fileLook") renderFileLook(msg);
   else if (msg.type === "fileMap") renderFileMap(msg);
+  else if (msg.type === "sort") renderSort(msg);
+  else if (msg.type === "sortSaved") sortSaved(msg);
+  else if (msg.type === "sortPicked") sortPicked(msg);
+  else if (msg.type === "sortGo") { goTo("files"); flCloseView("downloads"); }
   else if (msg.type === "fileGo") { goTo("files"); flGo(msg.path); }
   else if (msg.type === "git") renderGit(msg);
   else if (msg.type === "gitFiles") { if (gitOpenFiles.has(msg.path)) { gitOpenFiles.set(msg.path, msg.files || []); if (git) renderGit(git); } }

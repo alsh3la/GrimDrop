@@ -73,13 +73,16 @@ Copy-Item "$work\90.0.2\Grim.exe" $exe -Force
 Remove-Item "$home_\Grim.old*.exe" -Force -ErrorAction Ignore
 Copy-Item "$env:WINDIR\System32\ping.exe" "$home_\Grim.old.exe"
 $busy = Start-Process "$home_\Grim.old.exe" '-n 600 127.0.0.1' -PassThru -WindowStyle Hidden
+$null = $busy.Handle                             # keeps ExitTime readable
 Copy-Item "$work\90.0.3\Grim.exe" $ready -Force
 Wait-Update (Get-FileHash $ready).Hash.ToLower(); Start-Process $exe '--tray'
 foreach ($i in 1..40) { Start-Sleep 1; if ((Test-Path $exe) -and (Get-Item $exe).VersionInfo.ProductVersion.StartsWith('90.0.3')) { break } }
-$still = -not $busy.HasExited
+# The new Grim ends it as an older Grim soon after it starts, so only an end before that start counts as too early.
+$ended = if ($busy.HasExited) { $busy.ExitTime }
 Stop-Process $busy -Force -ErrorAction Ignore
-if (-not $still) { throw 'FAILED  the program in Grim.old.exe ended before the update' }
-Expect 'an update goes in while the old file is in use' '90.0.3'; Quit
+Expect 'an update goes in while the old file is in use' '90.0.3'
+if ($ended -and $ended -lt (Running)[0].StartTime) { throw 'FAILED  the program in Grim.old.exe ended before the update' }
+Quit
 
 # A chosen received-files folder survives restarts
 $chosen = Join-Path $work 'received'

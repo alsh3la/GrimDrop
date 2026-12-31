@@ -342,6 +342,7 @@
           <button class="tab" data-tab="shots" role="tab">Screenshots</button>
           <button class="tab" data-tab="audio" role="tab">Music</button>
           <button class="tab" data-tab="video" role="tab">Videos</button>
+          <button class="tab" data-tab="downloads" role="tab">Downloads</button>
           <button class="tab" data-tab="storage" role="tab">Storage</button>
           <button class="tab" data-tab="changes" role="tab">Changes</button>
         </div>
@@ -367,6 +368,47 @@
           <div class="section-label hidden" id="fl-recent-head">Recent</div>
           <div class="card list cells" id="fl-recent"></div>
           <div class="card clip-empty" id="fl-none">Your files show up here as Grim finds them.</div>
+        </div>
+
+        <div id="fl-downloads" class="hidden">
+          <header class="page-head"><h1>Downloads</h1><p>Files you download go to their own folders by themselves. To undo a move, open <button class="link" id="so-changes">Changes</button></p></header>
+          <div class="split side-first">
+          <div>
+            <div class="section-row"><div class="section-label">In Downloads now</div><button class="link" id="so-tick"></button></div>
+            <p class="fls-text" id="so-now"></p>
+            <div class="card list" id="so-files"></div>
+            <div class="card fls-bar hidden" id="so-bar"><span id="so-chosen"></span><button class="btn small primary" id="so-go"></button></div>
+          </div>
+          <div class="side">
+            <div class="section-label">Sorting</div>
+            <div class="card">
+              <label class="row switch-row">
+                <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v9m0 0-3.5-3.5M12 13l3.5-3.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><div>
+                  <div class="row-title">Sort new downloads</div>
+                  <div class="row-sub" id="so-state"></div>
+                </div>
+                <input type="checkbox" class="switch" id="so-on">
+              </label>
+              <div class="row">
+                <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><div>
+                  <div class="row-title">Wait first</div>
+                  <div class="row-sub">Your browser can’t open a file from its own list once it has moved.</div>
+                </div>
+                <select class="select" id="so-wait" aria-label="Wait first"><option value="1">1 minute</option><option value="10">10 minutes</option><option value="60">1 hour</option><option value="1440">1 day</option><option value="10080">1 week</option></select>
+              </div>
+              <label class="row switch-row">
+                <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4"/></svg><div>
+                  <div class="row-title">Tell me where files went</div>
+                  <div class="row-sub">A Windows notification when Grim isn’t in front.</div>
+                </div>
+                <input type="checkbox" class="switch" id="so-tell">
+              </label>
+            </div>
+            <div class="section-row"><div class="section-label">Where files go</div><button class="btn small" id="so-add">Add a rule</button></div>
+            <div class="card list" id="so-rules"></div>
+            <div class="foot-note">The first rule that fits counts. Folders, unfinished downloads and everything else stay in Downloads.</div>
+          </div>
+          </div>
         </div>
 
         <div id="fl-changes" class="hidden">
@@ -2371,6 +2413,23 @@
     </div>
   </div>
 
+  <!-- Files › Downloads: a rule (js/filesort.js) -->
+  <div class="scrim hidden" id="so-editor">
+    <div class="dialog ts-dialog" role="dialog" aria-labelledby="so-head">
+      <h2 id="so-head"></h2>
+      <label class="ts-label" for="so-words">The name has one of these words</label>
+      <input type="text" class="search grow" id="so-words" maxlength="300" placeholder="invoice, receipt" autocomplete="off" spellcheck="false" dir="auto">
+      <label class="ts-label" for="so-ends">and it ends in one of these</label>
+      <input type="text" class="search grow" id="so-ends" maxlength="300" placeholder="pdf, docx" autocomplete="off" spellcheck="false">
+      <p class="row-sub">Fill in one or both.</p>
+      <div class="ts-label">Then</div>
+      <div class="seg" id="so-how" role="group" aria-label="Then"><button class="seg-btn" data-how="move">Move it to a folder</button><button class="seg-btn" data-how="stay">Keep it in Downloads</button></div>
+      <button class="btn so-folder" id="so-folder"></button>
+      <div class="mt-blocked hidden" id="so-problem" role="alert"></div>
+      <div class="dialog-actions"><button class="btn danger hidden" id="so-delete">Delete</button><button class="btn" id="so-no">Cancel</button><button class="btn primary" id="so-yes">Save</button></div>
+    </div>
+  </div>
+
   <!-- Files: changing files (js/filework.js) -->
   <div class="card fl-job hidden" id="fl-job" role="status">
     <div class="fl-text"><div class="row-title" id="flj-title" dir="auto"></div><div class="row-sub" id="flj-sub" dir="auto"></div></div>
@@ -2455,6 +2514,7 @@
   <script src="js/filetags.js"></script>
   <script src="js/filework.js"></script>
   <script src="js/filestore.js"></script>
+  <script src="js/filesort.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/boost.js"></script>
   <script src="js/games.js"></script>

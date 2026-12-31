@@ -258,6 +258,10 @@ then open, show, send, put on the Shelf, tag, move or delete.
   `files-changes.db` before it happens, so **Changes** can undo it, and a power cut leaves no half files. Nothing is overwritten without asking, a
   move to another drive compares the copy before the originals go, and everything deleted goes to the Recycle Bin; where there is none (USB
   sticks, network folders) Grim doesn't delete. Windows, Program Files, ProgramData and AppData are never changed.
+- **Downloads** (`FileSorter.cs`, `downloads.json`): a new file moves to the folder its rule says, by kind or by words and endings in its name,
+  after 1 minute to 1 week. Off until it's turned on, and then only for what arrives from that moment; what is there already is listed with
+  where it would go, and moves with one button. Folders, unfinished downloads, files that are open and files without a rule stay, nothing moves
+  while a game runs, and a file that was put back (Undo or by hand) isn't sorted again. A torrent that is still being shared stops when its file moves.
 - The page (`Web\js\filelib.js`) names files by their id in the index. Small pictures come from `https://thumbs.grim.invalid/<id>`, an
   address that can't exist, which `WebBridge.Files.cs` answers itself.
 
@@ -408,7 +412,7 @@ The service runs on RS's Cloudflare and is made for more apps than Grim: [Accoun
 ## Backup
 **Settings › Backup** saves the setup in one `.grimbackup` file (plain JSON) and restores it, on this PC or another one (`SetupBackup.cs`).
 - In it: settings, theme, accent and sidebar, shortcuts, Spotlight pins, games and boost options, display presets, repository folders,
-  text shortcuts, app categories, maintenance choices, countdowns, screenshot and recording settings, and the account picture. A new settings file has to be added to the list in `SetupBackup.cs`.
+  text shortcuts, app categories, the rules for Downloads, maintenance choices, countdowns, screenshot and recording settings, and the account picture. A new settings file has to be added to the list in `SetupBackup.cs`.
 - Not in it: this PC's key and paired devices, the bots' tokens and links, blocked programs, Spotlight history and the Shelf's files.
   Restoring leaves the ones on the PC as they are.
 - Restoring restarts Grim: the backup is put in place at start, before anything reads its settings. The setup from before is kept
@@ -424,6 +428,7 @@ dotnet run --project tests/sync        # signing in and syncing, with the accoun
 dotnet run --project tests/backup      # backing up and restoring the setup
 dotnet run --project tests/files       # the list of files behind the Files page, folders, tags, storage
 dotnet run --project tests/changes     # moving, copying, deleting and undoing files, also when cut off in the middle
+dotnet run --project tests/sorter      # Downloads that sort themselves: what moves, when, where to, and what stays
 python tests/files/app.py Grim.exe     # the Files page in the real app (Windows, a build machine: it adds files to the user's folders)
 dotnet run --project tests/games       # finding installed games and their artwork
 dotnet run --project tests/discord     # the Discord bot's setup, on and off (Windows)

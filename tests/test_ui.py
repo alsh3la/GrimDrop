@@ -252,6 +252,20 @@ with sync_playwright() as p:
     assert page.locator("#fls-lists .locked input:disabled").count() == 1
     page.click("#fls-go"); expect("flJob {do: bin, ids: Array(3), extra: true}", "clean up")
     assert page.is_hidden("#fls-bar") and page.is_visible("#flj-undo")
+    # downloads that sort themselves: off at first, what came back isn't ticked, a rule needs a folder
+    page.click('#fl-tabs [data-tab="downloads"]'); expect("dlShow {on: true}", "look in Downloads"); page.wait_for_timeout(80)
+    assert not page.is_checked("#so-on") and page.locator("#so-files .row").count() == 6 and page.locator("#so-files input:checked").count() == 4, page.inner_text("#so-files")
+    assert "<b>4K</b>" in page.inner_text("#so-files") and page.is_disabled('[data-name="photos.zip"]') and "Documents › Bills" in page.inner_text("#so-rules")
+    page.click('[data-name="setup-x64.exe"]'); assert "3 files" in page.inner_text("#so-chosen"); page.click("#so-go"); expect("dlMove {names: Array(3)}", "move what is there")
+    page.click("#so-on"); expect("dlOn {on: true}", "turn it on"); page.wait_for_timeout(80); assert "Moves in 6 minutes" in page.inner_text("#so-files")
+    page.select_option("#so-wait", "60"); expect("dlWait {minutes: 60}", "wait longer")
+    page.click('#so-rules [data-id="video"] .switch'); expect("dlRule {id: video, on: true}", "a rule on"); page.click('#so-rules [data-id="picture"] [data-change]'); expect("dlFolder {id: picture}", "another folder")
+    page.click("#so-add"); page.fill("#so-words", "receipt"); page.keyboard.press("Enter"); assert "Choose a folder" in page.inner_text("#so-problem")
+    page.keyboard.press("Control+1"); assert page.is_visible("#so-editor"), "shortcuts wait for the dialog"
+    page.click("#so-folder"); page.wait_for_timeout(60); assert "Bills" in page.inner_text("#so-folder") and page.is_hidden("#so-problem")
+    page.click("#so-yes"); expect("dlPut {id: , words: receipt, endings: , to: C:\\Users\\rs\\Documents\\Bills}", "save a rule"); page.wait_for_timeout(60); assert page.is_hidden("#so-editor")
+    page.click('#so-rules [data-id="r2"] [data-change]'); assert page.is_hidden("#so-folder") and page.is_visible("#so-delete"); page.click("#so-delete"); expect("dlRemove {id: r2}", "delete a rule")
+    page.click("#so-changes"); expect("flHistory", "what was done"); assert "dlShow {on: false}" in sent[-2], sent[-2]; assert page.is_visible("#fl-changes")
     # changes, with undo
     page.click('#fl-tabs [data-tab="changes"]'); page.wait_for_timeout(80)
     assert page.locator("#fl-history .row").count() == 4 and page.locator("#fl-history [data-undo]").count() == 3
