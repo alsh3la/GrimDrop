@@ -451,7 +451,10 @@ One page for everything that plays, each place with its own song, queue and play
   Grim can only read, and the key stays on this PC, encrypted. A song plays while it comes in and stays in `%LOCALAPPDATA%\Grim\DriveMusic` up to the space you choose.
   *Save to this PC* keeps songs for good, in the same folders. Options: which folder, songs shared with you, space, where to save. Needs the account with Google set up
   ([Account/README.md](Account/README.md), *Google Drive*).
-- **PlayStation party**: the PS Music Bot (`MusicBot`), with friends, limits, checks and setup below it.
+- **PlayStation party**: the PS Music Bot (`MusicBot`), with friends, limits, checks and setup below it. With *Setup › Emulator › No emulator*
+  Grim joins the party itself (`Party`): no Android, so it suits an old PC. Sign in to a spare PlayStation account, turn the bot on and invite that account.
+  It sends only the bot's virtual cable, never a microphone. Sony doesn't allow other apps to do this and can ban the account. The party part comes from
+  [CrossParty](https://github.com/npanu420/CrossParty) by npanu420 (MIT, `Party/LICENSE.CrossParty.txt`).
 - **Discord**: your Discord music bot. Add songs, skip, pause, loop, change the queue and play the playlists its owner can see.
 
 A song on this PC goes on while you use other pages: a small player stays at the bottom, or Home's Music card shows it.
@@ -496,6 +499,7 @@ The service runs on RS's Cloudflare and is made for more apps than Grim: [Accoun
 ```
 node --test tests/worker.test.mjs      # the music bot on Cloudflare
 python -m unittest discover tests      # the music bot on the PC
+dotnet run --project tests/party       # the music bot in a PlayStation party without an emulator
 dotnet run --project tests/botfiles    # fetching the music bot's files from GitHub
 dotnet run --project tests/sync        # signing in and syncing, with the account service running here
 dotnet run --project tests/backup      # backing up and restoring the setup

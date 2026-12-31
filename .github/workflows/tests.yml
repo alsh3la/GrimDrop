@@ -75,6 +75,8 @@ jobs:
         run: dotnet run --project tests/lyrics
       - name: Songs from Google Drive
         run: dotnet run --project tests/drive
+      - name: The music bot in a PlayStation party (no emulator)
+        run: dotnet run --project tests/party
 
   # Two PCs and the account service (Account/cloud) as it runs on Cloudflare: making the account, signing in, syncing.
   account:

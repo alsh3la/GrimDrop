@@ -329,6 +329,14 @@ public sealed partial class WebBridge : IDisposable
                                                           Str(msg, "device"), Str(msg, "iphone")),
                     });
                     break;
+                case "pySignIn":
+                    try { await PartySignInWindow.ShowAsync(_window.MusicBot.Party); }
+                    catch (Exception ex) { Log.Quiet(ex); Say("The sign-in page couldn't be opened."); }
+                    break;
+                case "pySignOut": await _window.MusicBot.Party.SignOutAsync(); break;
+                case "pyAuto": _window.MusicBot.Party.Auto = msg?["on"]?.GetValue<bool>() ?? true; break;
+                case "pyJoin": _window.MusicBot.Party.Join(Str(msg, "id")); break;
+                case "pyLeave": _window.MusicBot.Party.Leave(); break;
                 case "mbStart": _window.MusicBot.Start(); break;
                 case "mbStop": _window.MusicBot.Stop(); break;
                 case "mbAuto": _window.MusicBot.AutoStart = msg?["on"]?.GetValue<bool>() ?? false; break;
@@ -808,6 +816,11 @@ public sealed partial class WebBridge : IDisposable
             {
                 emulator = m.Device.Emulator, index = m.Device.Index, device = m.Device.Device, iphone = m.Device.IphoneHost,
                 instances = m.MumuInstances.Select(x => new { index = x.Index, name = x.Name }),
+            },
+            party = new
+            {
+                signedIn = m.Party.SignedIn, name = m.Party.Name, auto = m.Party.Auto, state = m.Party.Now.State, text = m.Party.Now.Text,
+                rooms = m.Party.Now.Rooms.Select(r => new { id = r.Id, title = r.Title, members = r.Members }),
             },
         });
     }

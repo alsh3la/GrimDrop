@@ -44,6 +44,7 @@ function renderMusicBot(m) {
   $("mb-tg").textContent = !s.telegram ? "–" : s.telegram.owner ? "On: requests, problems and auto-off reach you privately."
     : "Off. Send /owner and your token (the part after t= in your link) to the bot in a private chat.";
   renderMbDevice(m.dev);
+  renderParty(m);
   $("mb-folder").textContent = m.folder || "–";
 
   const p = m.profiles || [];
@@ -88,7 +89,7 @@ function renderMbChecks(m) {
   const rows = [
     ["Cloudflare", m.error ? "bad" : m.outdated ? "warn" : "ok", m.error ? m.error : m.outdated ? "Needs an update" : "Answering"],
     ["Player on this PC", on ? h.player?.state || "ok" : m.running ? "warn" : "unknown", on ? h.player?.text || "Connected" : m.running ? "Starting…" : "Off"],
-    pc("psapp", "PlayStation App"), pc("mic", "Party microphone"), pc("ytdlp", "yt-dlp (YouTube)"),
+    pc("psapp", m.dev?.emulator === "none" ? "PlayStation party" : "PlayStation App"), pc("mic", "Party microphone"), pc("ytdlp", "yt-dlp (YouTube)"),
     ["PC stays awake", m.awake !== false ? "ok" : "warn", m.awake !== false ? (started ? "Yes" : "When the bot is on") : "Off: music stops if Windows sleeps"],
   ];
   const dot = { ok: "ok", warn: "busy", bad: "bad", unknown: "" }, wrong = rows.filter((r) => r[1] === "bad" || r[1] === "warn").length;
@@ -110,7 +111,7 @@ function renderMbDevice(d) {
   if (!d) return;
   const active = document.activeElement;
   const emu = $("mb-emu"), inst = $("mb-mumu"), dev = $("mb-device"), ip = $("mb-iphone");
-  if (active !== emu) emu.value = d.emulator === "mumu" ? "mumu" : "bluestacks";
+  if (active !== emu) emu.value = ["mumu", "none"].includes(d.emulator) ? d.emulator : "bluestacks";
   const list = (d.instances && d.instances.length) ? d.instances : [0, 1, 2, 3].map((i) => ({ index: i, name: i ? `Instance ${i}` : "Main" }));
   if (!list.some((x) => x.index === d.index)) list.push({ index: d.index, name: `Instance ${d.index}` });
   const html = list.map((x) => `<option value="${x.index}">#${x.index} · ${esc(x.name)}</option>`).join("");
@@ -120,6 +121,33 @@ function renderMbDevice(d) {
   if (active !== ip) ip.value = d.iphone || "";
   $("mb-mumu-row").classList.toggle("hidden", emu.value !== "mumu");
 }
+
+/** Grim in the party by itself, without an emulator (Party\PartyBot.cs). */
+function renderParty(m) {
+  const p = m.party, on = m.dev?.emulator === "none" && p;
+  $("py-card").classList.toggle("hidden", !on);
+  document.querySelectorAll("[data-py]").forEach((el) => el.classList.toggle("hidden", !on));
+  if (!on) return;
+  const inside = p.state === "in" || p.state === "joining";
+  $("py-title").textContent = !p.signedIn ? "Sign in to the bot's PlayStation account" : p.state === "off" ? "Ready" : p.text;
+  $("py-sub").textContent = !p.signedIn ? "Use a spare account. A new one has to sign in on a real PlayStation once first."
+    : p.state === "off" ? `Turn the bot on, then invite ${p.name || "its account"} to your party.` : p.state === "in" ? "Songs come from Telegram, the panel and Grim." : "";
+  $("py-in").classList.toggle("hidden", p.signedIn);
+  $("py-leave").classList.toggle("hidden", !inside);
+  $("py-rooms").innerHTML = inside ? "" : (p.rooms || []).map((r) => `<div class="row"><div><div class="row-title">${esc(r.title)}</div><div class="row-sub">${esc(r.members)}</div></div>
+    <button class="btn small" data-pyjoin="${esc(r.id)}">Join</button></div>`).join("");
+  $("py-auto").checked = !!p.auto;
+  $("py-name").textContent = p.signedIn ? p.name || "Signed in" : "Not signed in";
+  $("py-out").classList.toggle("hidden", !p.signedIn);
+}
+$("py-in").addEventListener("click", async () => {
+  if (await ask("Sign in with a spare account?", "Grim talks to PlayStation the way the PlayStation App does. Sony doesn't allow that and can suspend or ban the account, so never use your main one. You type the password on Sony's own page.", "Open Sony's page")) send("pySignIn");
+});
+$("py-out").addEventListener("click", async () => { if (await ask("Sign out of the bot's account?", "The bot leaves the party. You can sign in again at any time.", "Sign out", true)) send("pySignOut"); });
+$("py-leave").addEventListener("click", () => send("pyLeave"));
+$("py-auto").addEventListener("change", (e) => send("pyAuto", { on: e.target.checked }));
+$("py-rooms").addEventListener("click", (e) => { const b = e.target.closest("[data-pyjoin]"); if (b) send("pyJoin", { id: b.dataset.pyjoin }); });
+
 function saveMbDevice() {
   $("mb-mumu-row").classList.toggle("hidden", $("mb-emu").value !== "mumu");
   send("mbDevice", { emulator: $("mb-emu").value, index: parseInt($("mb-mumu").value || "0", 10),

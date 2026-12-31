@@ -38,7 +38,7 @@ DEFAULTS = {
     "cloud": {"url": "", "agent_key": ""},
     "device": "auto",                              # launcher.py: "auto" (iPhone if it answers, else BlueStacks)
     "iphone": {"host": "", "port": 22, "timeout": 2, "tries": 2, "audio_output": ""},
-    "emulator": "bluestacks",                      # launcher.py: "bluestacks" or "mumu"
+    "emulator": "bluestacks",                      # launcher.py: "bluestacks", "mumu" or "none" (Grim joins the party)
     "mumu": {"path": "", "index": 0, "package": "com.scee.psxandroid", "minimize": True, "cores": 2,
              "low_priority": True, "close_on_stop": True, "boot_timeout": 150, "party_steps": []},
     "bluestacks": {                                # launcher.py: one-click start (Grim on the PC uses it too)

@@ -121,6 +121,7 @@ if (!wv) {
     folder: "D:\\Projects\\GrimDrop\\MusicBot", log: ["Emulator kept light", "PlayStation App opened", "Cloud: connected"],
     profiles: [{ id: "1", name: "Ali", link: "x" }, { id: "2", name: "Omar", link: "y" }],
     dev: { emulator: "mumu", index: 1, device: "auto", iphone: "", instances: [{ index: 0, name: "Main" }, { index: 1, name: "Music bot" }] },
+    party: { signedIn: false, name: "", auto: true, state: "off", text: "", rooms: [] },
     state: { version: 3, lists: [{ name: "gaming", count: 24 }, { name: "late night", count: 11 }], telegram: { owner: true, groups: 1 },
       rules: { perUser: 3, cooldown: 10, voteNeed: 2, idleMinutes: 20, autoDelete: 120, radio: false, announce: false }, volume: 70, paused: false, loop: false, position: 97, requests: [], current: { title: "Midnight Drive (Extended Mix)", requested_by: "Ali", duration: 254 },
       queue: [{ title: "Desert Lights", requested_by: "Omar", duration: 201 }, { title: "Slow Tide (Live Session)", requested_by: "RS", duration: 318 }, { title: "Paper Planets", requested_by: "Ali", duration: 187 }] } });

@@ -66,6 +66,17 @@ public sealed class MusicBotLink : IDisposable
     public JsonObject Health { get { lock (_logLock) return (JsonObject)_health.DeepClone(); } }
     private JsonObject _health = [];
 
+    /// The bot in the party without an emulator (Party\PartyBot.cs). On while launcher.py asks for it ("@party" line).
+    public PartyBot Party { get; } = NewParty();
+
+    private static PartyBot NewParty()
+    {
+        var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(20) };
+        return new PartyBot(http, PartyHosts.Sony, new PartySignIn(http, PartyHosts.Sony, AppPaths.File("party.json"),
+            data => ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser),
+            data => ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser)), AppPaths.File("party-options.json"), output => new PartyCable(output));
+    }
+
     /// The page is open: poll every 3 s instead of 20 s.
     public bool Watching
     {
@@ -76,6 +87,12 @@ public sealed class MusicBotLink : IDisposable
     public MusicBotLink(DispatcherQueue ui)
     {
         _ui = ui;
+        Party.Changed += () => _ui.TryEnqueue(() => Changed?.Invoke());
+        Party.Check += (name, state, text) =>
+        {
+            lock (_logLock) _health[name] = new JsonObject { ["state"] = state, ["text"] = text };
+            _ui.TryEnqueue(() => Changed?.Invoke());
+        };
         _ = Task.Run(PollLoop);
     }
 
@@ -199,6 +216,7 @@ public sealed class MusicBotLink : IDisposable
             proc.Exited += (_, _) =>
             {
                 AddLog($"— bot stopped (exit {SafeExit(proc)}) —");
+                _ = Party.StopAsync();
                 Refresh();
             };
             proc.Start();
@@ -247,6 +265,7 @@ public sealed class MusicBotLink : IDisposable
     private void AddLog(string? line)
     {
         if (string.IsNullOrWhiteSpace(line)) return;
+        if (line.StartsWith("@party ", StringComparison.Ordinal)) { Party.Start(line[7..].Trim()); return; }
         if (line.StartsWith("@health ", StringComparison.Ordinal))
         {
             try
@@ -473,7 +492,13 @@ public sealed class MusicBotLink : IDisposable
         try
         {
             var c = JsonNode.Parse(File.ReadAllText(p))!.AsObject();
-            c["emulator"] = emulator is "mumu" ? "mumu" : "bluestacks";
+            // an older launcher.py would start BlueStacks instead
+            if (emulator is "none" && !File.ReadAllText(Path.Combine(Folder!, "launcher.py")).Contains("@party", StringComparison.Ordinal))
+            {
+                Changed?.Invoke();
+                return "The bot's files are too old for this. Press Fetch files below first.";
+            }
+            c["emulator"] = emulator is "mumu" or "none" ? emulator : "bluestacks";
             var mm = c["mumu"] as JsonObject ?? new JsonObject();
             mm["index"] = Math.Clamp(index, 0, 64);
             c["mumu"] = mm;
@@ -538,6 +563,7 @@ public sealed class MusicBotLink : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
+        Party.Dispose();
         // Grim is quitting: don't leave a bot running without its controller.
         try { if (_proc is { HasExited: false }) _proc.Kill(entireProcessTree: true); } catch (Exception ignoredEx) { Log.Quiet(ignoredEx); }
     }

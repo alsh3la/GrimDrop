@@ -57,6 +57,10 @@
     <PackageReference Include="QRCoder" Version="1.10.0" />
     <!-- Translate: reads QR codes and barcodes on the screen (CodeReader.cs) -->
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <!-- Party: the music bot in a PlayStation party without an emulator. SIPSorcery's version stays as it is: PartyRelay.cs reaches into it -->
+    <PackageReference Include="Concentus" Version="2.2.2" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="SIPSorcery" Version="10.0.17" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.*" />
     <!-- WebView2 control + CoreWebView2File (dropped file paths) -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.*" />
