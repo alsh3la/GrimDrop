@@ -14,7 +14,7 @@ import wave
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "discord", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "settings"]
+PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -146,7 +146,7 @@ with sync_playwright() as p:
     # what Grim has saved wins; an old state still on its way does not undo a change; bad data is repaired
     page.evaluate("""() => { const s = JSON.stringify({ v: 1, items: ["settings", "home", "home", "gone", 5, null, { name: "", icon: "constructor", items: ["git", "git"] }] });
         onMessage({ ...state, sidebar: s }); }""")
-    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "discord", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "settings", "home", ["Group", "git"]], order()
+    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "settings", "home", ["Group", "git"]], order()
     assert page.evaluate("() => navLayout.at(-1).icon") == "folder"
     page.click(".group-btn"); page.evaluate("() => onMessage(state)")
     assert page.is_hidden('[data-page="git"]'), "an old state must not reopen the group"
@@ -239,7 +239,9 @@ with sync_playwright() as p:
     assert last[0] and last[1] > 0 and page.inner_text("#fl-prev [data-song]") == "Pause", last
     for go in ('#fl-tabs [data-tab="dir"]', ".fl-row >> nth=0", '#fl-tabs [data-tab="overview"]', '[data-page="home"]', '[data-page="games"]', '[data-page="files"]', '#fl-tabs [data-tab="audio"]'):
         page.click(go); page.wait_for_timeout(200); now = song()
-        assert now[0] and now[1] > last[1] and now[2] == "Desert Lights.flac" and page.is_visible("#fl-player"), f"the song stopped at {go}: {last} then {now}"
+        on_home = page.is_visible("#page-home")
+        assert now[0] and now[1] > last[1] and now[2] == "Desert Lights.flac" and page.is_visible("#fl-player") != on_home, f"the song stopped at {go}: {last} then {now}"
+        assert not on_home or page.inner_text("#hm-body .player-title") == "Desert Lights", "Home's Music card shows it instead"
         last = now
     page.click(".fl-row >> nth=0"); page.wait_for_timeout(200); page.click("#fl-prev [data-song]"); page.wait_for_timeout(100)
     assert not song()[0] and song()[1] >= last[1] and page.inner_text("#fl-prev [data-song]") == "Play", "the same button pauses and keeps the place"
@@ -327,30 +329,125 @@ with sync_playwright() as p:
     assert page.is_visible("#fl-spin") and page.is_disabled("#fl-rescan") and "as Grim finds them" in page.inner_text("#fl-none")
     page.keyboard.press("Control+1"); expect("flWatch {on: false}", "stop counting")
 
-    # music bot: player
-    page.keyboard.press("Control+9")
-    page.click('#mb-tabs [data-tab="player"]')
-    page.click("#mb-pp"); expect("text: pause", "pause")
-    page.click('[data-mb="stop"]')
+    # Home: its cards, and the page as it was saved
+    page.set_viewport_size({"width": 1240, "height": 1500})
+    cards = lambda: page.evaluate("() => hb.cards.map((c) => c.id)")
+    size = lambda name: page.evaluate("n => { const c = hb.cards.find((x) => x.id === n); return [c.w, c.h]; }", name)
+    page.click('[data-page="home"]'); page.wait_for_timeout(300)
+    everyday = ["quick", "gpu", "music", "devices", "displays", "game", "countdowns", "pc", "recent"]
+    assert cards() == everyday and page.locator("#board > .hc:visible").count() == 9 and page.locator("#board .grip:visible").count() == 0
+    apart = """() => { const r = [...document.querySelectorAll('#board > .hc:not(.hidden)')].map((e) => e.getBoundingClientRect());
+        return r.every((a, i) => r.every((b, j) => i >= j || a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1)); }"""
+    assert page.evaluate(apart), "cards never lie on each other"
+    # moving with the mouse, only while editing
+    def grab(name, to, where=None):
+        a, b = page.locator(f'[data-card="{name}"] {where or ".hc-h h2"}').bounding_box(), page.locator(f'[data-card="{to}"]').bounding_box()
+        page.mouse.move(a["x"] + 12, a["y"] + 10); page.mouse.down(); page.mouse.move(a["x"] + 20, a["y"] + 20); page.mouse.move(b["x"] + 30, b["y"] + 24, steps=4)
+    grab("music", "gpu"); page.mouse.up(); page.click('[data-page="home"]'); assert cards() == everyday, "nothing moves until Edit Home"
+    page.click("#hb-edit"); assert page.is_visible("#hb-done") and page.is_disabled("#hb-undo") and page.evaluate("() => document.querySelector('[data-card=gpu] .hc-b').inert")
+    grab("music", "gpu"); assert page.locator(".spot").count() == 1
+    if shots: page.screenshot(path=os.path.join(shots, "home-drag.png"))
+    page.mouse.up(); expect("key: home", "moving is saved"); page.wait_for_timeout(250)
+    assert cards()[:3] == ["quick", "music", "gpu"] and page.evaluate(apart), cards()
+    grab("gpu", "quick"); page.keyboard.press("Escape"); page.mouse.up(); assert cards()[1:3] == ["music", "gpu"], "Esc cancels a drag"
+    # resizing, and undo
+    corner = page.locator('[data-card="music"] .size').bounding_box(); page.mouse.move(corner["x"] + 30, corner["y"] + 30); page.mouse.down()
+    page.mouse.move(corner["x"] - 200, corner["y"] + 130, steps=4); page.mouse.up(); page.wait_for_timeout(250); assert size("music") == [1, 4] and page.evaluate(apart), size("music")
+    page.mouse.move(corner["x"], corner["y"]); page.keyboard.press("Control+z"); assert size("music") == [2, 3]
+    page.click("#hb-undo"); assert cards() == everyday; expect("key: home, value: }", "the first Home again")
+    # by keyboard
+    page.focus('[data-card="gpu"]'); page.keyboard.press("ArrowRight"); assert cards()[1:3] == ["music", "gpu"]
+    page.keyboard.press("Shift+ArrowLeft"); page.keyboard.press("Shift+ArrowDown"); assert size("gpu") == [1, 4], size("gpu")
+    page.keyboard.press("Shift+ArrowLeft"); assert size("gpu") == [1, 4], "not smaller than it can show"
+    page.keyboard.press("Delete"); assert "gpu" not in cards() and "removed" in page.inner_text("#toast"); page.keyboard.press("Control+z"); assert "gpu" in cards()
+    # adding: only what isn't there yet; a free place gives its size
+    page.click("#hb-add"); assert page.is_disabled('[data-new="gpu"]') and page.is_visible('[data-new="mic"]')
+    page.keyboard.press("Control+2"); assert page.is_visible("#page-home"), "shortcuts wait for the list"
+    page.keyboard.press("Escape"); assert page.is_hidden("#adder") and page.evaluate("() => document.activeElement.id") == "hb-add"
+    for name in ("mic", "internet", "storage", "clip", "git", "wish", "capture", "awake"):
+        page.click("#hb-add"); page.click(f'[data-new="{name}"]'); assert cards()[-1] == name and page.is_hidden("#adder")
+    page.click("#hb-done"); page.wait_for_timeout(300)
+    assert page.evaluate(apart) and page.is_hidden("#hb-done") and page.locator(".hole").count() == 0
+    # what the cards show and do
+    text = lambda name: page.inner_text(f'[data-card="{name}"]')
+    assert "Down today" in text("internet") and page.locator(".vbars i").count() == 7 and "Windows (C:)" in text("storage") and "Lowest price ever" in text("wish"), text("internet")
+    assert "Flight to Istanbul" in text("countdowns") and "6 changed files" in text("git") and "<b>Racer</b>" in text("wish")
+    page.click("#hc-mic"); expect("micToggle", "mute"); page.click('[data-hcap="shot"]'); expect("cpShoot {whole: false}", "screenshot"); page.click('[data-hcap="record"]'); expect("cpRecord {whole: false}", "record")
+    page.evaluate("() => onMessage({ ...cp, phase: 'on' })"); page.click('[data-hcap="stop"]'); expect("cpStop", "stop recording"); page.evaluate("() => onMessage({ ...cp, phase: 'off' })")
+    page.click("[data-hclip] >> nth=0"); expect("clipCopy {id: a}", "copy again")
+    page.evaluate("() => onMessage({ ...library, games: library.games.map((g) => ({ ...g, playing: false })) })"); page.click("[data-hplay]"); expect("gamesPlay {key: ", "play the last game")
+    page.click("[data-hwish] >> nth=0"); assert page.is_visible("#wl-list"); page.click('[data-page="home"]')
+    page.click('[data-card="git"] .hc-go'); assert page.is_visible("#page-git"); page.click('[data-page="home"]')
+    if shots: page.wait_for_timeout(250); page.screenshot(path=os.path.join(shots, "home-all.png"))
+    # narrow windows have two columns and their own sizes; it is all there again after a restart
+    page.set_viewport_size({"width": 800, "height": 1500}); page.wait_for_timeout(300); assert page.evaluate("() => hb.cols") == 2 and page.evaluate(apart)
+    page.set_viewport_size({"width": 1240, "height": 1500}); kept = cards()
+    page.reload(); page.wait_for_timeout(300); assert cards() == kept and len(kept) == 17
+    # what Grim has saved wins; an old state on its way doesn't undo a change; bad data is repaired
+    page.evaluate("""() => { const items = [{ id: "music", w: 9, h: 0, nw: "x", nh: 2 }, { id: "music" }, { id: "gone" }, null, 5, { id: "constructor" }, { id: "gpu", w: 2, h: 3, nw: 2, nh: 3 }];
+        onMessage({ ...state, home: JSON.stringify({ v: 1, items }) }); }""")
+    assert cards() == ["music", "gpu"] and size("music") == [4, 2], (cards(), size("music"))
+    before = page.evaluate("() => hb.fromApp"); page.click("#hb-edit"); page.click('[data-rm="gpu"]'); page.evaluate("t => onMessage({ ...state, home: t })", before); assert cards() == ["music"]
+    page.click('[data-rm="music"]'); assert page.is_visible(".empty-home"); page.click(".empty-home button"); page.click('[data-ready="Gaming"]'); assert cards()[0] == "game" and size("game") == [2, 4]
+    page.click("#hb-add"); page.click('[data-ready="Everyday"]'); expect("key: home, value: }", "ready Home"); page.click('[data-page="music"]'); page.click('[data-page="home"]'); assert page.is_hidden("#hb-done"), "leaving ends editing"
+    page.evaluate("() => onMessage({ ...state, home: '{broken' })"); assert cards() == everyday
+    # the graphics card and the PC are only measured for a card you can see
+    page.click('[data-page="git"]'); assert any("watchStats {on: false}" in x for x in sent[-6:]), sent[-6:]
+    page.set_viewport_size({"width": 1240, "height": 800})
+
+    # Music on this PC: search, queue, playlists
+    quiet = io.BytesIO()
+    with wave.open(quiet, "wb") as w: w.setnchannels(1); w.setsampwidth(1); w.setframerate(8000); w.writeframes(b"\x80" * 8000 * 30)
+    page.route("https://files.grim.invalid/raw/*", lambda r: r.fulfill(status=200, content_type="audio/wav", body=quiet.getvalue()))
+    page.click('[data-page="music"]'); page.click('[data-place-to="pc"]'); page.wait_for_timeout(80)
+    assert page.locator("#mu-albums .album").count() == 4 and page.is_hidden("#mu-power") and page.is_disabled("#mu-lsave")
+    page.fill("#mu-q", "nora"); page.wait_for_timeout(300); assert page.locator("#mu-found .q-row").count() == 3, page.inner_text("#mu-found")
+    page.fill("#mu-q", "desert"); page.wait_for_timeout(300)
+    page.keyboard.press("Enter"); page.wait_for_timeout(60); assert page.inner_text("#mu-title") == "Desert Lights" and page.input_value("#mu-q") == ""
+    page.click("#mu-albums .album:has-text('Night Bus')"); page.wait_for_timeout(80); assert page.inner_text("#mu-title") == "Copper Sky" and "1 song" in page.inner_text("#mu-queue-label")
+    for word in ("tin roof", "planets"): page.fill("#mu-q", word); page.wait_for_timeout(300); page.click("[data-found] >> nth=0")
+    queue = lambda: page.locator("#mu-queue .app-name").all_inner_texts()
+    assert queue() == ["Two Stops Left", "Tin Roof", "Paper Planets"], queue()
+    page.fill("#mu-lname", "Road <b>trip</b>"); page.keyboard.press("Enter"); assert "4 songs" in page.inner_text("#mu-lists") and "<b>" in page.inner_text("#mu-lists")
+    page.click('[data-drop="0"]'); assert queue() == ["Tin Roof", "Paper Planets"]; page.click('[data-jump="1"]'); assert page.inner_text("#mu-title") == "Paper Planets" and queue() == []
+    page.click('[data-mu="prev"]'); assert page.inner_text("#mu-title") == "Tin Roof"
+    page.evaluate("() => { const r = $('mu-volume'); r.value = 30; r.dispatchEvent(new Event('input', { bubbles: true })); }"); assert page.evaluate("() => [flpAudio.volume, $('fp-volume').value]") == [0.3, "30"]
+    page.fill("#mu-q", "https://example.com/a"); assert "Links work in the party" in page.inner_text("#mu-found"); page.fill("#mu-q", "")
+    page.click('[data-list="0"]'); page.wait_for_timeout(80); assert page.inner_text("#mu-title") == "Copper Sky" and len(queue()) == 3
+    if shots: page.screenshot(path=os.path.join(shots, "music-pc.png"))
+    # its bar is on every other page, and on Home only without the Music card
+    assert page.is_hidden("#fl-player"); page.click('[data-page="git"]'); assert page.is_visible("#fl-player"); page.click('[data-page="home"]'); assert page.is_hidden("#fl-player") and "Copper Sky" in page.inner_text("#hm-body")
+    page.evaluate("() => hbRemove('music')"); assert page.is_visible("#fl-player") and page.is_hidden("#mu-mini")
+    page.click('[data-page="music"]'); page.click('[data-mu="stop"]'); page.click("#ask-yes"); page.wait_for_timeout(50); assert page.inner_text("#mu-title") == "Nothing playing"
+    page.click('[data-dellist="0"]'); page.click("#ask-yes"); page.wait_for_timeout(50); assert "No playlists yet" in page.inner_text("#mu-lists")
+    # a bot's song has a small player there
+    page.click('[data-place-to="party"]'); page.click('[data-page="home"]'); assert page.is_visible("#mu-mini") and "Midnight Drive" in page.inner_text("#mu-mini")
+    page.click('#mu-mini [data-mu="next"]'); expect("text: skip", "skip from the small player"); page.click("#mu-mini .mu-open"); assert page.is_visible("#page-music")
+    page.evaluate("() => { hbUndo(); }")
+
+    # the PlayStation party: player
+    page.click("#mu-pp"); expect("text: pause", "pause")
+    page.click('#mu-player [data-mu="stop"]')
     before = len(sent)
     page.keyboard.press("Escape")
     assert len(sent) == before and not page.is_visible("#ask"), "Esc must cancel"
-    page.click('[data-mb="stop"]'); page.click("#ask-yes"); expect("text: stop", "stop")
-    page.click('[data-mb="jump 2"]'); expect("jump 2", "play now")
-    page.fill("#mb-q", "fairuz"); page.keyboard.press("Enter"); expect("play fairuz", "add")
-    page.evaluate("() => { const r = document.getElementById('mb-volr'); r.value = 40; r.dispatchEvent(new Event('input', { bubbles: true })); }")
+    page.click('#mu-player [data-mu="stop"]'); page.click("#ask-yes"); expect("text: stop", "stop")
+    page.click('[data-jump="1"]'); expect("jump 2", "play now")
+    page.fill("#mu-q", "fairuz"); page.keyboard.press("Enter"); expect("play fairuz", "add")
+    page.fill("#mu-q", "fairuz"); page.click("#mu-add-next"); expect("playnext fairuz", "play next")
+    page.evaluate("() => { const r = $('mu-volume'); r.value = 40; r.dispatchEvent(new Event('input', { bubbles: true })); }")
     page.wait_for_timeout(350); expect("vol 40", "volume")
     # playlists
-    page.fill("#mb-lname", "road trip"); page.click("#mb-lsave"); expect("save road trip", "save playlist")
-    page.click('[data-mblist="load"] >> nth=0'); expect("load gaming", "load playlist")
-    page.click('[data-mblist="dellist"] >> nth=0'); page.click("#ask-yes"); expect("dellist gaming", "delete playlist")
+    page.fill("#mu-lname", "road trip"); page.click("#mu-lsave"); expect("save road trip", "save playlist")
+    page.click('[data-list="0"]'); expect("load gaming", "load playlist")
+    page.click('[data-dellist="0"]'); page.click("#ask-yes"); expect("dellist gaming", "delete playlist")
     page.click('label:has([data-rule="radio"])'); expect("mbRules", "radio")
     assert page.locator("#mb-checks .check").count() == 6
     # friends and setup
-    page.click('#mb-tabs [data-tab="friends"]')
+    page.click("#mu-limits summary")
     page.select_option('[data-rule="perUser"]', "5"); expect("mbRules", "limit")
     page.click('[data-mbprof="delete"] >> nth=0'); page.click("#ask-yes"); expect("mbProfiles", "remove friend")
-    page.click('#mb-tabs [data-tab="setup"]')
+    page.click("#mu-setup summary")
     page.click("label:has(#mb-awake)"); expect("mbAwake {on: false}", "keep awake")
     page.click("#mb-new-link"); page.click("#ask-no")
     assert "mbNewLink" not in sent[-1], "Cancel must not make a new link"
@@ -361,7 +458,7 @@ with sync_playwright() as p:
     assert page.is_disabled("#mb-fetch") and page.inner_text("#mb-fetch") == "Fetching…"
     # a PC without the bot: fetch first, then the folder to set up in
     page.evaluate("() => { window.full = { ...mb, fetching: false }; onMessage({ ...full, configured: false, cloud: false, folder: null }); }")
-    assert page.is_hidden("#mb-main") and page.is_hidden("#mb-setup-folder")
+    assert page.is_hidden("#mu-main") and page.is_hidden("#mb-setup-folder")
     page.click("#mb-setup [data-mbfetch]"); expect("mbFetch", "fetch on a new PC")
     if shots:
         page.screenshot(path=os.path.join(shots, "music-setup.png"))
@@ -376,8 +473,8 @@ with sync_playwright() as p:
     page.click("#mb-update"); expect("mbUpdate", "update")
     # everything off
     page.evaluate("() => onMessage({ ...mb, online: false, running: false, outdated: false, health: {}, state: { queue: [], requests: [] } })")
-    page.click('#mb-tabs [data-tab="player"]')
-    assert page.is_visible("#mb-start") and not page.is_visible("#mb-stop")
+    assert page.inner_text("#mu-power") == "Turn on" and page.inner_text("#mu-title") == "The bot is off"
+    page.click("#mu-power"); expect("mbStart", "turn on")
 
     # status bar: the bot's own keep-awake leads to its switch, the user's is turned off there
     page.click("#sb-awake"); expect("awake {mode: off}", "awake off")
@@ -387,19 +484,34 @@ with sync_playwright() as p:
     page.click("#sb-mic"); expect("micToggle", "mic")
 
     # Discord bot
-    page.click('[data-page="discord"]')
-    assert page.inner_text("#dm-title") == "Desert Lights" and not page.is_visible("#dm-setup")
+    page.evaluate("() => goTo('discord')")                 # its own page until 4.0
+    assert page.inner_text("#mu-title") == "Desert Lights" and not page.is_visible("#dm-setup") and page.is_hidden("#mu-add-next") and page.is_hidden("#mu-save-row")
+    assert "4 songs" in page.inner_text("#mu-queue-label") and "And 1 more" in page.inner_text("#mu-queue") and "General" in page.inner_text("#mu-status")
+    page.click("#mu-pp"); expect("dmCmd {ask: ", "pause")
+    page.evaluate("() => { window.asks = []; const real = send; send = (c, x) => { if (c === 'dmCmd') asks.push(x.ask); real(c, x); }; }")
+    asked = lambda: page.evaluate("() => asks.at(-1)")
+    page.click("#mu-pp"); assert asked() == {"do": "pause", "guild": "10", "on": True}, asked()
+    page.click('[data-jump="1"]'); assert asked() == {"do": "jump", "guild": "10", "n": 2, "title": "Paper Planets"}
+    page.click('[data-drop="0"]'); assert asked() == {"do": "remove", "guild": "10", "n": 1, "title": "Slow Tide (Live Session)"}
+    page.fill("#mu-q", "fairuz"); page.keyboard.press("Enter"); assert asked() == {"do": "play", "guild": "10", "channel": "101", "text": "fairuz"}, asked()
+    page.click('[data-list="1"]'); assert asked() == {"do": "list", "guild": "10", "channel": "101", "id": 2}
+    page.click('#mu-player [data-mu="loop"]'); assert asked() == {"do": "loop", "guild": "10", "on": True}
+    page.evaluate("() => { const r = $('mu-volume'); r.value = 25; r.dispatchEvent(new Event('input', { bubbles: true })); }"); page.wait_for_timeout(350); assert asked() == {"do": "volume", "guild": "10", "to": 25}
+    # nothing plays: the fullest channel, or the one you choose
+    page.evaluate("() => { window.dmFull = dm; onMessage({ ...dm, state: { ...dm.state, playing: [] } }); }"); assert page.inner_text("#mu-title") == "Nothing playing"
+    page.select_option("#mu-room", "10:102"); page.fill("#mu-q", "abc"); page.keyboard.press("Enter"); assert asked()["channel"] == "102"
+    page.evaluate("() => onMessage(dmFull)"); page.click("#mu-dsetup summary")
     assert "Connected" in page.inner_text("#dm-helper-sub")
     page.click("#dm-helper-off"); page.click("#ask-yes"); expect('dmHelper {link: }', "unlink")
     page.fill("#dm-helper", "https://x/grim/1?k=secret"); page.click("#dm-helper-save"); expect("dmHelper", "link")
     assert "secret" not in "".join(sent) and page.input_value("#dm-helper") == ""
-    page.click("#dm-on"); expect("dmOn {on: false}", "turn off")
+    page.click("#mu-power"); expect("dmOn {on: false}", "turn off")
     page.click("label:has(#dm-awake)"); expect("dmAwake {on: true}", "keep awake")
     page.evaluate("() => onMessage({ ...dm, on: true, phase: 'setup', state: null, detail: 'Getting ready' })")
-    assert page.inner_text("#dm-status") == "Setting up…" and page.is_hidden("#nav-discord")
+    assert page.inner_text("#mu-status") == "Setting up…" and page.is_hidden("#nav-bot")
     page.evaluate("() => onMessage({ ...dm, on: false, phase: 'off', failed: true, detail: 'Discord refused the token.' })")
-    assert "refused" in page.inner_text("#dm-sub")
-    page.click("#dm-on"); expect("dmOn {on: true}", "turn on")
+    assert "refused" in page.inner_text("#mu-by")
+    page.click("#mu-power"); expect("dmOn {on: true}", "turn on")
     page.click("#dm-forget"); page.click("#ask-yes"); expect("dmForget", "remove the token")
     page.evaluate("() => onMessage({ ...dm, token: false, failed: false })")
     page.click("#dm-import"); expect("dmImport", "import")

@@ -88,7 +88,8 @@ $("shelf-clear").onclick = async () => { if (await ask("Clear the Shelf?", "Your
 let spk = null;
 function renderSpeaker(m) {
   spk = m;
-  $("speaker-card").classList.toggle("hidden", m.supported === false);
+  $("mu-iphone").classList.toggle("hidden", m.supported === false);
+  $("mu-iphone-note").textContent = m.connected ? "Connected" : "";
   const devs = m.devices || [];
   const chosen = $("spk-device").value || m.connected || m.last || devs[0]?.id || "";
   $("spk-device").innerHTML = devs.length
@@ -147,6 +148,7 @@ function render(s) {
   }
   if (s.accent) applyAccent(s.accent);
   layoutFromApp(s.sidebar);
+  homeFromApp(s.home);
   $("reset-folder").classList.toggle("hidden", s.receiveDefault !== false);
 
   const alertValue = String(s.tempAlert ?? 0);
@@ -233,8 +235,9 @@ function renderAwake(a) {
   $("awake-dot").className = "awake-dot" + (a.on || a.hold ? " on" : "");
   $("awake-text").textContent = a.text;
   statusItem("sb-awake", a.on || a.hold ? a.text : "");
-  $("sb-awake").title = a.on ? "Click to let Windows sleep again" : "Because the music bot is on. Click to change it.";
-  awakeByBot = !a.on && !!a.hold;
+  $("sb-awake").title = a.on ? "Click to let Windows sleep again" : "Because a music bot is on. Click to change it.";
+  awakeByBot = a.on || !a.hold ? "" : /discord/i.test(a.text) ? "discord" : "party";
+  $("hc-awake-r").textContent = a.on ? "On" : a.hold ? "On for the bot" : "Off";
   $("awake-off").classList.toggle("hidden", !a.on);
   $("awake-screen").checked = !!a.screen;
 }

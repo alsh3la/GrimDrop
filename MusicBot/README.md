@@ -89,9 +89,9 @@ Members can't `/stop` or `/clear`. The owner has no limits.
 - **PlayStation App**: checked every 30 s in the emulator; reopened if it closed (3 times in 30 min at most).
 - **A stuck song** is started again after 45 s, then skipped.
 - The owner gets a private Telegram message for each of these (send `/owner <token>` to the bot once).
-- Grim keeps the PC awake while the bot is on (Music Bot › Setup).
+- Grim keeps the PC awake while the bot is on (Music › PlayStation party › Setup).
 - **Updating the bot on Cloudflare**: Grim shows "Update" when it's needed, or run `cloud\update.bat`.
-- **Newest bot files**: Music Bot › Setup › *Fetch files* gets this folder from GitHub's `main` (a Git clone is pulled
+- **Newest bot files**: Music › PlayStation party › Setup › *Fetch files* gets this folder from GitHub's `main` (a Git clone is pulled
   instead). `config.json` stays; replaced files are kept in `previous`. On a PC without the bot, Fetch files puts it in
   `%LOCALAPPDATA%\Grim\MusicBot`; run `setup.bat` and `cloud\deploy.bat` there.
-- **New owner link** (Music Bot › Setup) replaces the owner token; the old link stops working.
+- **New owner link** (Music › PlayStation party › Setup) replaces the owner token; the old link stops working.

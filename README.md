@@ -390,8 +390,21 @@ Grim version when it connects and every minute. Home shows it live, and keeps th
 the iPhone isn't around (`%LOCALAPPDATA%\Grim\device-status.json`). Spotlight also searches Grim on iPhone's Library
 (when "Let my PC browse Library" is on there): Enter downloads the file.
 
-## Discord Bot
-Your Discord music bot (`DiscordBot`) runs inside Grim, hidden. *Discord Bot › Choose folder…* takes the token and playlists from
+## Home
+Home is made of cards: *Edit Home* lets you drag them, resize them at the corner, remove them and add others from a list of 17 (or
+start from a ready Home: Everyday, Gaming, Simple). By keyboard: arrows move a card, Shift + arrows resize it, Delete removes it,
+Ctrl+Z undoes. The layout is part of the setup backup and sync. Narrow windows show two columns, with sizes of their own.
+
+## Music
+One page for everything that plays, each place with its own song, queue and playlists:
+- **This PC**: the songs Grim's Files page knows. Search, albums, a queue you can save as a playlist, and iPhone audio on this PC.
+- **PlayStation party**: the PS Music Bot (`MusicBot`), with friends, limits, checks and setup below it.
+- **Discord**: your Discord music bot. Add songs, skip, pause, loop, change the queue and play the playlists its owner can see.
+
+A song on this PC goes on while you use other pages: a small player stays at the bottom, or Home's Music card shows it.
+
+### The Discord bot
+The bot (`DiscordBot`) runs inside Grim, hidden. *Music › Discord › Choose folder…* takes the token and playlists from
 the folder it ran in before, or paste the token. The first time, Grim downloads what it needs (about 150 MB: its own Python, FFmpeg,
 yt-dlp) into `%LOCALAPPDATA%\Grim\DiscordMusic`; nothing is installed on the PC.
 - A waiting bot is one small process. YouTube's part loads when someone joins a voice channel, its helpers run below normal

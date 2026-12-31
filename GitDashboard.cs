@@ -237,7 +237,7 @@ public sealed class GitDashboard
         Set(() => repo.Busy = null);
     }
 
-    /// Pulls one folder's repository for another page (Music Bot › Fetch), only when it's on that branch. null when it worked.
+    /// Pulls one folder's repository for another page (Music › Fetch files), only when it's on that branch. null when it worked.
     public async Task<string?> PullFolderAsync(string path, string branch)
     {
         if (!await EnsureGitAsync()) return "Git isn't installed. Install Git for Windows (git-scm.com), then try again.";

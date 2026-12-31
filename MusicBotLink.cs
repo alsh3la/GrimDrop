@@ -8,7 +8,7 @@ using Microsoft.UI.Dispatching;
 
 namespace Drop;
 
-/// PS Music Bot inside Grim (the "Music Bot" page, tray item and notifications).
+/// PS Music Bot inside Grim (Music › PlayStation party, tray item and notifications).
 /// The bot's brain is the Cloudflare Worker (MusicBot\cloud); its audio side is MusicBot\launcher.py, which Grim runs
 /// hidden (no console): BlueStacks + PlayStation App + agent, with its output on the page. Grim talks to the Worker
 /// with the owner token for state, queue, profiles and friends' start requests ("Start the bot" pressed by the owner in
@@ -385,7 +385,7 @@ public sealed class MusicBotLink : IDisposable
     public async Task<string> UpdateCloudAsync()
     {
         if (Updating) return "";
-        if (Folder is not { } f || !File.Exists(Path.Combine(f, "cloud", "update.bat"))) return "cloud\\update.bat not found: fetch the bot files first (Music Bot › Setup).";
+        if (Folder is not { } f || !File.Exists(Path.Combine(f, "cloud", "update.bat"))) return "cloud\\update.bat not found: fetch the bot files first (Music › PlayStation party › Setup).";
         Updating = true;
         Changed?.Invoke();
         try
