@@ -46,13 +46,15 @@ public sealed partial class DiscordMusic : IDisposable
 
     public event Action? Changed;
     public event Action<string, string>? Notice;
+    /// What the bot answers to something pressed on Grim's page.
+    public event Action<string>? Said;
 
     /// "off", "setup", "starting", "on" or "waiting" (tries again by itself).
     public string Phase { get; private set; } = "off";
     /// What it's doing or what went wrong, for the page.
     public string? Detail { get; private set; }
     public bool Failed { get; private set; }
-    /// bot.py's last "@grim" line: { name, servers, playing: [{ server, title, paused, queue }] }.
+    /// bot.py's last "@grim" line: { name, servers, helper, at, playing: [{ guild, server, title, paused, position, queue, next… }], rooms: [{ guild, server, channels, lists }] }.
     public JsonNode? State { get; private set; }
     public bool IsOn => Phase != "off";
     public bool Playing => Phase == "on" && State?["playing"] is JsonArray { Count: > 0 };
@@ -381,6 +383,8 @@ public sealed partial class DiscordMusic : IDisposable
         start.Environment["GRIM_STOP"] = name;
         if (Unlock(HelperFile) is { } helper) start.Environment["HELPER_LINK"] = helper;
         using var job = new Job();                                       // closing it (or Grim crashing) ends the bot and its helpers
+        start.RedirectStandardInput = true;                              // what is pressed on Grim's page (Tell)
+        start.StandardInputEncoding = new UTF8Encoding(false);
         using var proc = new Process { StartInfo = start };
         proc.OutputDataReceived += (_, e) => Hear(e.Data);
         proc.ErrorDataReceived += (_, e) => Hear(e.Data);
@@ -408,9 +412,27 @@ public sealed partial class DiscordMusic : IDisposable
         finally { _proc = null; }
     }
 
+    /// Asks the running bot for something: { do: "pause", guild, … }, as bot.py's _do lists them. False: it isn't on.
+    public bool Tell(JsonNode ask)
+    {
+        if (Phase != "on" || _proc is not { } proc) return false;
+        try
+        {
+            lock (_lock) { proc.StandardInput.WriteLine(ask.ToJsonString()); proc.StandardInput.Flush(); }
+            return true;
+        }
+        catch (Exception ex) { Log.Quiet(ex); return false; }            // it ended this very moment
+    }
+
     private void Hear(string? line)
     {
         if (string.IsNullOrWhiteSpace(line)) return;
+        if (line.StartsWith("@grim-said ", StringComparison.Ordinal))
+        {
+            try { if (JsonNode.Parse(line[11..])?["text"]?.GetValue<string>() is { Length: > 0 } text) _ui(() => Said?.Invoke(text)); }
+            catch (Exception ex) { Log.Quiet(ex); }
+            return;
+        }
         if (!line.StartsWith("@grim ", StringComparison.Ordinal)) { AddLog(line); return; }
         try
         {

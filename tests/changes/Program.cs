@@ -150,7 +150,8 @@ var seen = new ManualResetEventSlim();
 ops.Changed += () => { if (ops.Progress is { Done: > 10_000_000 }) seen.Set(); };
 ops.At = (when, _) => { if (when == "started") ops.Pause(true); };                 // paused before the first byte, whatever the speed
 r = ops.Do(new("copy", [big], P("far")));
-Thread.Sleep(150);
+SpinWait.SpinUntil(() => ops.Progress is { Paused: true, Total: > 0 }, 10_000);   // a busy PC takes a while to begin
+Thread.Sleep(150);                                                                 // and then nothing goes on
 Check("paused", ops.Progress is { Paused: true, Total: 209_715_200 } && !File.Exists(P("far", "big.bin")), ops.Progress);
 ops.At = null; ops.Pause(false); seen.Wait(5000); ops.Stop(); Wait();
 Check("stopped: no half copy", last is { State: JobState.Stopped } or { State: JobState.Done } && In("far").All(n => n == "big.bin" && new FileInfo(P("far", n)).Length == 209_715_200), string.Join(",", In("far")));

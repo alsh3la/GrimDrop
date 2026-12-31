@@ -146,6 +146,7 @@ function flLoad(again = false) {
 
 function renderFileList(m) {
   const l = flList;
+  if (m.token < 0) { musicList(m); return; }
   if (m.token >= FL2_TOKEN) { renderFl2List(m); return; }
   if (!l.view || m.token !== l.token) return;
   // The first answer to a new question replaces everything; more parts are added to it.

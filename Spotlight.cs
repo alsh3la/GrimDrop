@@ -648,7 +648,7 @@ public sealed class Spotlight : IDisposable
             new("grim.shelf", "Open the Shelf", "Collect files, then drag them out or send them", "shelf drop collect stash files basket", "shelf", () => _main.Shelf.Show()),
             new("grim.shelfClip", "Put the clipboard on the Shelf", "Copied text or picture becomes a file", "shelf clipboard paste save", "shelf", () => _ = _main.Shelf.AddClipboardAsync()),
             new("grim.speaker", "Play iPhone audio on this PC", "Experimental · the PC becomes a Bluetooth speaker", "speaker bluetooth iphone audio music headset a50", "sound",
-                () => { if (_main.Speaker.LastDevice is { } id) _ = _main.Speaker.ConnectAsync(id); else Page("home"); }),
+                () => { if (_main.Speaker.LastDevice is { } id) _ = _main.Speaker.ConnectAsync(id); else Page("music"); }),
             new("grim.speakerOff", "Stop iPhone audio on this PC", "Experimental", "speaker bluetooth stop audio", "sound", () => _main.Speaker.Disconnect()),
             new("grim.grab", "Grab text from the screen", "Drag over text to copy it (OCR)", "ocr text screenshot copy read", "grab", () => _ = _main.Grab.GrabAsync()),
             new("grim.shot", "Take a screenshot", "An area or a window", "screenshot capture picture snip print screen area window", "grab", () => _ = _main.Capture.ShootAsync()),

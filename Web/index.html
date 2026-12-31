@@ -70,11 +70,7 @@
         </button>
         <button class="nav-item" data-page="music">
           <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
-          <span>Music Bot</span><i class="nav-dot hidden" id="nav-bot" title="The bot is on"></i>
-        </button>
-        <button class="nav-item" data-page="discord">
-          <svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4.5" height="7" rx="2"/><rect x="16.5" y="13" width="4.5" height="7" rx="2"/></svg>
-          <span>Discord Bot</span><i class="nav-dot hidden" id="nav-discord" title="The bot is on"></i>
+          <span>Music</span><i class="nav-dot hidden" id="nav-bot" title="A bot is on"></i>
         </button>
         <button class="nav-item" data-page="countdowns">
           <svg viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M7 3v3.5a5 5 0 0 0 10 0V3M7 21v-3.5a5 5 0 0 1 10 0V21"/></svg>
@@ -155,29 +151,13 @@
         <header class="page-head head-row">
           <div>
             <h1 id="home-title">This PC</h1>
-            <p id="home-sub">The last two minutes, your devices and recent files.</p>
+            <p id="home-sub"></p>
           </div>
-          <div class="quick">
-            <button class="btn primary" id="q-send">
-              <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-              <span>Send files</span>
-            </button>
-            <button class="btn" id="q-boost">
-              <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
-              <span>Boost</span>
-            </button>
-            <button class="btn" id="q-mic">
-              <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-              <span id="q-mic-label">Mute mic</span>
-            </button>
-            <button class="btn" id="q-shelf">
-              <svg viewBox="0 0 24 24"><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 9l2-4h12l2 4M9 13h6"/></svg>
-              <span id="q-shelf-label">Shelf</span>
-            </button>
-            <button class="btn" id="q-folder">
-              <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-              <span>Received</span>
-            </button>
+          <div class="btn-row" id="home-tools">
+            <button class="btn hidden" id="hb-add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add card</span></button>
+            <button class="btn hidden" id="hb-undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2"/></svg><span>Undo</span></button>
+            <button class="btn primary hidden" id="hb-done">Done</button>
+            <button class="btn" id="hb-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="7" height="9" rx="1.5"/><rect x="13.5" y="4" width="7" height="5" rx="1.5"/><rect x="13.5" y="12" width="7" height="8" rx="1.5"/><rect x="3.5" y="16" width="7" height="4" rx="1.5"/></svg><span>Edit Home</span></button>
           </div>
         </header>
 
@@ -197,10 +177,39 @@
           <pre class="update-notes hidden" id="update-notes-text"></pre>
         </div>
 
-        <!-- Live load: one sample every 2 s, newest on the right. Everything here is read from the driver and Windows (SystemMonitor.cs). -->
-        <div class="rigs">
-        <div class="card rig">
-          <div class="rig-head"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg><span id="r-gpu-name">GPU</span><span class="rig-state hidden" id="r-state"></span></div>
+        <!-- Every card there is; js/board.js shows the ones you chose, where you put them. Titles and icons are in its list, js/cards.js fills most of them.
+             The numbers for the graphics card and the PC are read from the driver and Windows (SystemMonitor.cs), one sample every 2 s, newest on the right. -->
+        <div class="board" id="board">
+          <article class="card hc hidden" data-card="quick" aria-label="Quick buttons"><div class="hc-b">
+<div class="quick">
+            <button class="btn primary" id="q-send">
+              <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+              <span>Send files</span>
+            </button>
+            <button class="btn" id="q-boost">
+              <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+              <span>Boost</span>
+            </button>
+            <button class="btn" id="q-mic">
+              <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+              <span id="q-mic-label">Mute mic</span>
+            </button>
+            <button class="btn" id="q-shot">
+              <svg viewBox="0 0 24 24"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              <span>Screenshot</span>
+            </button>
+            <button class="btn" id="q-shelf">
+              <svg viewBox="0 0 24 24"><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 9l2-4h12l2 4M9 13h6"/></svg>
+              <span id="q-shelf-label">Shelf</span>
+            </button>
+            <button class="btn" id="q-folder">
+              <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+              <span>Received</span>
+            </button>
+          </div>
+          </div></article>
+          <article class="card hc hidden" data-card="gpu" aria-label="Graphics card"><div class="hc-b">
+            <div class="nums">
           <div class="reads">
             <div class="read" id="r-gpu">
               <div class="read-value"><span id="r-gpu-v">–</span></div>
@@ -209,7 +218,7 @@
             </div>
             <div class="read" id="r-temp">
               <div class="read-value"><span id="r-temp-v">–</span></div>
-              <div class="read-label">GPU temperature<span class="read-sub" id="r-temp-sub"></span></div>
+              <div class="read-label">Temperature<span class="read-sub" id="r-temp-sub"></span></div>
               <svg class="wave" id="r-temp-wave" viewBox="0 0 240 60" preserveAspectRatio="none" aria-hidden="true"></svg>
             </div>
           </div>
@@ -218,9 +227,35 @@
             <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M12 10c-3-3-2-7 1-7s3 4-1 7M14 12c3-3 7-2 7 1s-4 3-7-1M12 14c3 3 2 7-1 7s-3-4 1-7M10 12c-3 3-7 2-7-1s4-3 7 1"/></svg><b id="f-fan">–</b>Fan speed</span>
             <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="9" rx="1.5"/><path d="M7 10v3M12 10v3M17 10v3M6 16v3M10 16v3M14 16v3M18 16v3"/></svg><b id="f-vram">–</b>VRAM in use</span>
           </div>
-        </div>
-        <div class="card rig pc">
-          <div class="rig-head"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span>This PC</span></div>
+            </div>
+          </div></article>
+          <article class="card hc hidden" data-card="music" aria-label="Music"><div class="hc-b">
+            <div id="hm-body"></div>
+          </div></article>
+          <article class="card hc hidden" data-card="devices" aria-label="Devices"><div class="hc-b">
+            <div class="scrolls">
+              <div id="home-devices"></div>
+              <div class="hc-none" id="home-devices-empty">No devices yet. Open Grim on your iPhone or Grim Finder on your Mac, on the same Wi-Fi.</div>
+            </div>
+          </div></article>
+          <article class="card hc hidden" data-card="displays" aria-label="Displays"><div class="hc-b">
+            <div class="scrolls">
+              <div id="displays"></div>
+              <div class="hc-chips">
+                <button class="chip" data-preset="night">Night</button>
+                <button class="chip" data-preset="day">Day</button>
+                <button class="chip" data-preset="game">Game</button>
+              </div>
+            </div>
+          </div></article>
+          <article class="card hc hidden" data-card="game" aria-label="Keep playing"><div class="hc-b">
+            <div id="hc-game"></div>
+          </div></article>
+          <article class="card hc hidden" data-card="countdowns" aria-label="Countdowns"><div class="hc-b">
+            <div class="rows" id="hc-countdowns"></div>
+          </div></article>
+          <article class="card hc hidden" data-card="pc" aria-label="Processor and memory"><div class="hc-b">
+            <div class="nums">
           <div class="reads">
             <div class="read" id="r-cpu">
               <div class="read-value"><span id="r-cpu-v">–</span></div>
@@ -237,30 +272,16 @@
             <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="9" rx="1.5"/><path d="M7 10v3M12 10v3M17 10v3M6 16v3M10 16v3M14 16v3M18 16v3"/></svg><b id="f-ram">–</b>Memory in use</span>
             <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b id="f-up">–</b>Uptime</span>
           </div>
-        </div>
-        </div>
-
-        <div class="split flow-wide">
-          <div>
-            <div class="section-label">Devices</div>
-            <div class="card list cells" id="home-devices"></div>
-            <div class="card clip-empty" id="home-devices-empty">No devices yet. Open Grim on your iPhone or Grim Finder on your Mac, on the same Wi-Fi.</div>
-            <div class="section-label">Recent files</div>
-            <div class="card list cells" id="home-recent"></div>
-            <div class="card clip-empty" id="home-recent-empty">Files you send or receive show up here.</div>
-          </div>
-          <div>
-            <div class="section-row">
-              <div class="section-label">Displays</div>
-              <div class="btn-row presets">
-                <button class="chip" data-preset="night">Night</button>
-                <button class="chip" data-preset="day">Day</button>
-                <button class="chip" data-preset="game">Game</button>
-              </div>
             </div>
-            <div class="card" id="displays"></div>
-            <div class="section-label">Keep awake</div>
-            <div class="card awake">
+          </div></article>
+          <article class="card hc hidden" data-card="recent" aria-label="Recent files"><div class="hc-b">
+            <div class="rows-box">
+              <div class="rows" id="home-recent"></div>
+              <div class="hc-none" id="home-recent-empty">Files you send or receive show up here.</div>
+            </div>
+          </div></article>
+          <article class="card hc hidden" data-card="awake" aria-label="Keep awake"><div class="hc-b">
+            <div class="scrolls awake">
               <div class="awake-state"><span class="awake-dot" id="awake-dot"></span><span id="awake-text">Off — Windows sleeps as usual</span><button class="btn small hidden" id="awake-off">Turn off</button></div>
               <div class="awake-grid">
                 <button class="chip" data-awake="timer" data-min="30">30 min</button>
@@ -277,21 +298,28 @@
                 <input type="checkbox" class="switch" id="awake-screen">
               </label>
             </div>
-            <div class="section-label">iPhone audio on this PC <span class="exp-tag">Experimental</span></div>
-            <div class="card speaker-card" id="speaker-card">
-              <div class="row-sub">Your phone's music, videos and Discord play through this PC (your headset), mixed with the game. Calls don't come through.</div>
-              <div class="speaker-row">
-                <select class="select" id="spk-device"></select>
-                <button class="btn small primary" id="spk-go">Connect</button>
-              </div>
-              <label class="row switch-row compact">
-                <div class="row-title">Connect automatically when the phone is near</div>
-                <input type="checkbox" class="switch" id="spk-auto">
-              </label>
-              <div class="row-sub" id="spk-status"></div>
-            </div>
-
-          </div>
+          </div></article>
+          <article class="card hc hidden" data-card="internet" aria-label="Internet"><div class="hc-b">
+            <div id="hc-internet"></div>
+          </div></article>
+          <article class="card hc hidden" data-card="storage" aria-label="Storage"><div class="hc-b">
+            <div class="rows" id="hc-storage"></div>
+          </div></article>
+          <article class="card hc hidden" data-card="clip" aria-label="Clipboard"><div class="hc-b">
+            <div class="rows" id="hc-clip"></div>
+          </div></article>
+          <article class="card hc hidden" data-card="git" aria-label="Git"><div class="hc-b">
+            <div class="rows" id="hc-git"></div>
+          </div></article>
+          <article class="card hc hidden" data-card="wish" aria-label="Wishlist"><div class="hc-b">
+            <div class="rows" id="hc-wish"></div>
+          </div></article>
+          <article class="card hc hidden" data-card="mic" aria-label="Microphone"><div class="hc-b">
+            <div class="hc-mid"><span id="hc-mic-text"></span><button class="btn" id="hc-mic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span></span></button></div>
+          </div></article>
+          <article class="card hc hidden" data-card="capture" aria-label="Capture"><div class="hc-b">
+            <div class="hc-mid" id="hc-capture"></div>
+          </div></article>
         </div>
       </section>
 
@@ -945,13 +973,16 @@
         </div>
       </section>
 
-      <!-- Music Bot (MusicBotLink.cs) -->
+      <!-- Music (js/music.js): this PC (the player in js/fileview.js), the PlayStation party (MusicBotLink.cs), Discord (DiscordMusic.cs) -->
       <section class="page hidden" id="page-music">
         <header class="page-head">
-          <h1>Music Bot</h1>
-          <p>Plays music in your PlayStation party. Friends add songs from Telegram or their own links.</p>
+          <h1>Music</h1>
+          <p>Choose where it plays. Each place has its own song and queue.</p>
         </header>
 
+        <div class="places" id="mu-places" role="group" aria-label="Where it plays"></div>
+
+        <!-- What a place needs before it can play -->
         <div class="card hidden" id="mb-setup">
           <div class="row">
             <div>
@@ -965,11 +996,6 @@
           </div>
         </div>
 
-        <div class="tabs" id="mb-tabs" role="tablist">
-          <button class="tab active" data-tab="player" role="tab">Player</button>
-          <button class="tab" data-tab="friends" role="tab">Friends</button>
-          <button class="tab" data-tab="setup" role="tab">Setup</button>
-        </div>
         <div class="card update-card hidden" id="mb-update-card">
           <div class="update-head">
             <div class="update-text">
@@ -979,75 +1005,97 @@
             <button class="btn small primary" id="mb-update">Update</button>
           </div>
         </div>
-        <div id="mb-main">
-          <div class="tab-panel" data-panel="player">
-          <div class="split">
-          <div>
-          <div class="card player" id="mb-player">
+        <div id="dm-setup">
+          <div class="card">
+            <div class="row">
+              <div>
+                <div class="row-title">Bring the bot you already have</div>
+                <div class="row-sub">Choose its GrimMusic folder. Grim takes the token and the playlists from it.</div>
+              </div>
+              <button class="btn small primary" id="dm-import">Choose folder…</button>
+            </div>
+            <div class="row">
+              <div><div class="row-title">Or paste its token</div><div class="row-sub">It stays on this PC, encrypted. Never send it to anyone.</div></div>
+              <div class="btn-row">
+                <input class="search" type="password" id="dm-token" placeholder="Bot token" autocomplete="off" spellcheck="false" aria-label="Bot token">
+                <button class="btn small" id="dm-save">Save</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mu" id="mu-main">
+        <div>
+          <div class="card player mu-player" id="mu-player">
+            <span class="cover" id="mu-cover"></span>
             <div class="player-top">
               <div class="player-info">
-                <div class="player-status"><span class="dot" id="mb-dot"></span><span id="mb-status">Off</span></div>
-                <div class="player-title" id="mb-now">Nothing playing</div>
-                <div class="player-by" id="mb-by"></div>
-                <div class="player-req" id="mb-requests"></div>
+                <div class="player-status"><span class="dot" id="mu-dot"></span><span id="mu-status"></span></div>
+                <div class="player-title" id="mu-title" dir="auto"></div>
+                <div class="player-by" id="mu-by"></div>
+                <div class="player-req" id="mu-note"></div>
               </div>
-              <button class="btn primary" id="mb-start">
-                <svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 7.5a8 8 0 1 0 11.4 0"/></svg><span>Start bot</span>
-              </button>
-              <button class="btn danger hidden" id="mb-stop">
-                <svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 7.5a8 8 0 1 0 11.4 0"/></svg><span>Turn off</span>
-              </button>
+              <button class="btn" id="mu-power"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7.5a8 8 0 1 0 11.4 0"/></svg><span></span></button>
             </div>
-            <div class="player-time"><span id="mb-pos"></span><div class="bar big"><i id="mb-bar"></i></div><span id="mb-dur"></span></div>
-            <div class="transport">
-              <button class="icon-btn play" data-mb="pause" id="mb-pp" title="Pause"></button>
-              <button class="icon-btn" data-mb="skip" title="Skip"><svg viewBox="0 0 24 24"><path d="M6 5v14l10-7zM19 5v14"/></svg></button>
-              <button class="icon-btn" data-mb="shuffle" title="Shuffle the queue"><svg viewBox="0 0 24 24"><path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18.5 4.5 21 7l-2.5 2.500M18.5 14.5 21 17l-2.5 2.5"/></svg></button>
-              <button class="icon-btn" data-mb="loop" id="mb-loop" title="Loop this song"><svg viewBox="0 0 24 24"><path d="M4 12V9a3 3 0 0 1 3-3h12m0 0-3-3m3 3-3 3M20 12v3a3 3 0 0 1-3 3H5m0 0 3-3m-3 3 3 3"/></svg></button>
-              <button class="icon-btn" data-mb="stop" title="Stop and clear the queue"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg></button>
-              <label class="volume" title="Volume (100 is normal, up to 130)">
-                <svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>
-                <input type="range" id="mb-volr" min="0" max="130" value="70" aria-label="Volume"><b id="mb-vol">70</b>
-              </label>
+            <div class="mu-ctl">
+              <div class="player-time"><span id="mu-pos"></span><div class="bar big" id="mu-bar"><i></i></div><input type="range" id="mu-seek" min="0" max="1000" value="0" aria-label="Position"><span id="mu-dur"></span></div>
+              <div class="transport">
+                <button class="icon-btn" data-mu="shuffle" title="Shuffle the queue" aria-label="Shuffle the queue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/></svg></button>
+                <button class="icon-btn" data-mu="prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6v12l-9-6zM6 6v12"/></svg></button>
+                <button class="icon-btn play" data-mu="pp" id="mu-pp" title="Play" aria-label="Play"></button>
+                <button class="icon-btn" data-mu="next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6v12l9-6zM18 6v12"/></svg></button>
+                <button class="icon-btn" data-mu="loop" title="Loop this song" aria-label="Loop this song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12V9a3 3 0 0 1 3-3h12m0 0-3-3m3 3-3 3M20 12v3a3 3 0 0 1-3 3H5m0 0 3-3m-3 3 3 3"/></svg></button>
+                <button class="icon-btn" data-mu="stop" title="Stop and clear the queue" aria-label="Stop and clear the queue"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg></button>
+                <label class="volume" title="Volume">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>
+                  <input type="range" id="mu-volume" min="0" max="100" value="70" aria-label="Volume"><b id="mu-vol">70</b>
+                </label>
+              </div>
             </div>
           </div>
 
-          <div class="section-row"><div class="section-label" id="mb-queue-label">Queue</div></div>
+          <div class="section-row"><div class="section-label" id="mu-queue-label">Up next</div><select class="select hidden" id="mu-room" aria-label="Voice channel"></select></div>
           <div class="add-song">
-            <input class="search grow" id="mb-q" placeholder="Song name, link or playlist link" spellcheck="false">
-            <button class="btn primary" id="mb-add">Add</button>
-            <button class="btn" id="mb-next">Play next</button>
+            <input class="search grow" id="mu-q" spellcheck="false" autocomplete="off">
+            <button class="btn primary" id="mu-add">Add</button>
+            <button class="btn" id="mu-add-next">Play next</button>
           </div>
-          <div class="card list" id="mb-queue"></div>
-          </div>
-          <div>
+          <div class="card list hidden" id="mu-found"></div>
+          <div class="card list" id="mu-queue"></div>
+        </div>
+
+        <div class="mu-side">
           <div class="section-label">Playlists</div>
           <div class="card">
-            <div class="list" id="mb-lists"></div>
-            <div class="row">
-              <input class="search grow" id="mb-lname" placeholder="Name for the current queue" maxlength="30" spellcheck="false">
-              <button class="btn small primary" id="mb-lsave">Save queue</button>
+            <div class="list" id="mu-lists"></div>
+            <div class="row" id="mu-save-row">
+              <input class="search grow" id="mu-lname" placeholder="Name for the current queue" maxlength="30" spellcheck="false">
+              <button class="btn small primary" id="mu-lsave">Save queue</button>
             </div>
           </div>
 
-          <div class="section-label">When the queue ends</div>
-          <div class="card">
-            <label class="row switch-row">
-              <div><div class="row-title">Keep going with related songs</div><div class="row-sub">A friend's song always comes first.</div></div>
-              <input type="checkbox" class="switch" data-rule="radio">
-            </label>
+          <div data-for="pc">
+          <div class="section-row"><div class="section-label">Your albums</div><button class="link" id="mu-all">All your songs</button></div>
+          <div class="albums" id="mu-albums"></div>
+          <div class="card clip-empty hidden" id="mu-albums-none"></div>
+          <details class="card fold" id="mu-iphone"><summary>iPhone audio on this PC <em class="exp-tag">Experimental</em><span id="mu-iphone-note"></span><svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+            <div class="speaker-card" id="speaker-card">
+              <div class="row-sub">Your phone's music, videos and Discord play through this PC (your headset), mixed with the game. Calls don't come through.</div>
+              <div class="speaker-row">
+                <select class="select" id="spk-device"></select>
+                <button class="btn small primary" id="spk-go">Connect</button>
+              </div>
+              <label class="row switch-row compact">
+                <div class="row-title">Connect automatically when the phone is near</div>
+                <input type="checkbox" class="switch" id="spk-auto">
+              </label>
+              <div class="row-sub" id="spk-status"></div>
+            </div>
+          </details>
           </div>
 
-          <div class="section-label">Checks</div>
-          <div class="card list checks" id="mb-checks"></div>
-          </div>
-          </div>
-          </div>
-
-          <div class="tab-panel hidden" data-panel="friends">
-          <div class="split even flow-wide">
-          <div>
-          <div class="section-label">Friends</div>
+          <div data-for="party">
+          <div class="section-label">Friends who can add songs</div>
           <div class="card">
             <div class="list" id="mb-profiles"></div>
             <div class="row">
@@ -1055,10 +1103,13 @@
               <button class="btn small primary" id="mb-padd">Add friend</button>
             </div>
           </div>
+          <div class="card mu-gap">
+            <label class="row switch-row">
+              <div><div class="row-title">Keep going with related songs</div><div class="row-sub">A friend's song always comes first.</div></div>
+              <input type="checkbox" class="switch" data-rule="radio">
+            </label>
           </div>
-          <div>
-          <div class="section-label">Limits for friends</div>
-          <div class="card">
+          <details class="card fold" id="mu-limits"><summary>Limits for friends<span id="mu-limits-note"></span><svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
             <div class="row">
               <div><div class="row-title">Songs waiting per friend</div><div class="row-sub">You have no limits.</div></div>
               <select class="select" data-rule="perUser"><option value="1">1 song</option><option value="2">2 songs</option><option value="3">3 songs</option><option value="5">5 songs</option><option value="10">10 songs</option><option value="0">No limit</option></select>
@@ -1071,10 +1122,8 @@
               <div><div class="row-title">Votes to skip a song</div><div class="row-sub">Friends can always skip their own.</div></div>
               <select class="select" data-rule="voteNeed"><option value="1">1 vote</option><option value="2">2 votes</option><option value="3">3 votes</option><option value="4">4 votes</option><option value="5">5 votes</option></select>
             </div>
-          </div>
-
-          <div class="section-label">Telegram group</div>
-          <div class="card">
+          </details>
+          <details class="card fold" id="mu-telegram"><summary>Telegram group<span id="mu-telegram-note"></span><svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
             <div class="row">
               <div><div class="row-title">Delete commands and replies</div><div class="row-sub">The bot needs the “Delete messages” right in the group.</div></div>
               <select class="select" data-rule="autoDelete"><option value="0">Keep them</option><option value="30">After 30 seconds</option><option value="120">After 2 minutes</option><option value="600">After 10 minutes</option></select>
@@ -1083,16 +1132,11 @@
               <div><div class="row-title">Post a message for every song</div></div>
               <input type="checkbox" class="switch" data-rule="announce">
             </label>
-          </div>
-          </div>
-          </div>
-          </div>
-
-          <div class="tab-panel hidden" data-panel="setup">
-          <div class="split even flow-wide">
-          <div>
-          <div class="section-label">Device</div>
-          <div class="card">
+          </details>
+          <details class="card fold" id="mu-checks"><summary>Checks<span id="mu-checks-note"></span><svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+            <div class="list checks" id="mb-checks"></div>
+          </details>
+          <details class="card fold" id="mu-setup"><summary>Setup<span id="mu-setup-note"></span><svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
             <div class="row">
               <div>
                 <div class="row-title">Emulator</div>
@@ -1128,10 +1172,6 @@
               </div>
               <input class="search ip" id="mb-iphone" placeholder="192.168.1.50" spellcheck="false">
             </div>
-          </div>
-
-          <div class="section-label">On and off</div>
-          <div class="card">
             <label class="row switch-row">
               <div><div class="row-title">Start by itself when a friend asks</div><div class="row-sub">Otherwise Grim shows a notification and you click it. “Start the bot” in Telegram always starts it.</div></div>
               <input type="checkbox" class="switch" id="mb-auto">
@@ -1144,11 +1184,6 @@
               <div><div class="row-title">Turn off when nobody asks for songs</div><div class="row-sub">Closes the emulator too, and tells you on Telegram.</div></div>
               <select class="select" data-rule="idleMinutes"><option value="0">Never</option><option value="10">After 10 minutes</option><option value="20">After 20 minutes</option><option value="30">After 30 minutes</option><option value="60">After 1 hour</option><option value="120">After 2 hours</option></select>
             </div>
-          </div>
-          </div>
-          <div>
-          <div class="section-label">Your access</div>
-          <div class="card">
             <div class="row">
               <div><div class="row-title">Owner panel</div><div class="row-sub">Full control from any browser. Keep the link private.</div></div>
               <div class="btn-row"><button class="btn small" id="mb-copy-panel">Copy link</button><button class="btn small" id="mb-open-panel">Open</button></div>
@@ -1161,10 +1196,6 @@
               <div><div class="row-title">Alerts on Telegram</div><div class="row-sub"><span id="mb-tg">–</span></div></div>
               
             </div>
-          </div>
-
-          <div class="section-label">Bot files</div>
-          <div class="card">
             <div class="row">
               <div><div class="row-title">MusicBot folder</div><div class="row-sub mono" id="mb-folder">–</div></div>
               <button class="btn small" id="mb-open-folder">Open</button>
@@ -1173,56 +1204,14 @@
               <div><div class="row-title">Fetch from GitHub</div><div class="row-sub">Gets the newest bot files. Your settings stay, and replaced files are kept in “previous”.</div></div>
               <button class="btn small" id="mb-fetch" data-mbfetch>Fetch files</button>
             </div>
+          </details>
+          <details class="card fold" id="mu-log"><summary>Log<span id="mu-log-note"></span><svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+            <pre class="mono log" id="mb-log">Not started from Grim yet.</pre>
+          </details>
           </div>
 
-          <div class="section-label">Log</div>
-          <div class="card"><pre class="mono log" id="mb-log">Not started from Grim yet.</pre></div>
-          </div>
-          </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Discord music bot (DiscordMusic.cs) -->
-      <section class="page hidden" id="page-discord">
-        <header class="page-head">
-          <h1>Discord Bot</h1>
-          <p>Your music bot runs inside Grim, with no window. It turns off when Grim or the PC does.</p>
-        </header>
-
-        <div class="card player hidden" id="dm-main">
-          <div class="player-top">
-            <div class="player-info">
-              <div class="player-status"><span class="dot" id="dm-dot"></span><span id="dm-status">Off</span></div>
-              <div class="player-title" id="dm-title">Nothing playing</div>
-              <div class="player-by" id="dm-sub"></div>
-            </div>
-            <button class="btn primary" id="dm-on">Turn on</button>
-          </div>
-        </div>
-
-        <div id="dm-setup">
-          <div class="card">
-            <div class="row">
-              <div>
-                <div class="row-title">Bring the bot you already have</div>
-                <div class="row-sub">Choose its GrimMusic folder. Grim takes the token and the playlists from it.</div>
-              </div>
-              <button class="btn small primary" id="dm-import">Choose folder…</button>
-            </div>
-            <div class="row">
-              <div><div class="row-title">Or paste its token</div><div class="row-sub">It stays on this PC, encrypted. Never send it to anyone.</div></div>
-              <div class="btn-row">
-                <input class="search" type="password" id="dm-token" placeholder="Bot token" autocomplete="off" spellcheck="false" aria-label="Bot token">
-                <button class="btn small" id="dm-save">Save</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div id="dm-more" class="flow cols-2">
-          <div class="section-label">Options</div>
-          <div class="card">
+          <div data-for="discord">
+          <details class="card fold" id="mu-dsetup"><summary>Setup<span id="mu-dsetup-note"></span><svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
             <label class="row switch-row">
               <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg><div><div class="row-title">Keep the PC awake while the bot is on</div><div class="row-sub">So friends can use it while you're away. Off: the PC only stays awake while music plays.</div></div>
               <input type="checkbox" class="switch" id="dm-awake">
@@ -1239,9 +1228,12 @@
               <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 12l8-8M16 7l3 3"/></svg><div><div class="row-title">Bot token</div><div class="row-sub">Run the bot in one place only: close its old window, and stop any copy on a hosting site.</div></div>
               <button class="btn small danger" id="dm-forget">Remove</button>
             </div>
+          </details>
+          <details class="card fold" id="mu-dlog"><summary>Log<span id="mu-dlog-note"></span><svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+            <pre class="mono log" id="dm-log" dir="auto"></pre>
+          </details>
           </div>
-          <div class="section-label">Log</div>
-          <div class="card"><pre class="mono log" id="dm-log" dir="auto"></pre></div>
+        </div>
         </div>
       </section>
 
@@ -2125,7 +2117,7 @@
       <span id="status-text">Not connected</span>
       <span class="spacer"></span>
       <button class="sb-item live hidden" id="sb-game" title="Open Game Boost"><svg viewBox="0 0 24 24"><path d="M6 11h4M8 9v4"/><path d="M15 12h.01M18 10h.01"/><rect x="2.5" y="5.5" width="19" height="12" rx="5"/></svg><span></span></button>
-      <button class="sb-item live hidden" id="sb-bot" title="Open Music Bot"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span></span></button>
+      <button class="sb-item live hidden" id="sb-bot" title="Open Music"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span></span></button>
       <button class="sb-item warn hidden" id="sb-awake" title="Click to let Windows sleep again"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span></span></button>
       <button class="sb-item hidden" id="sb-mic" title="Mute or unmute the microphone"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span></span></button>
     </footer>
@@ -2541,6 +2533,16 @@
     <button class="icon-btn" id="fp-close" title="Stop and close" aria-label="Stop and close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     <audio id="fp-audio" preload="auto"></audio>
   </div>
+  <!-- The bots' song at the bottom of Home, when it has no Music card (js/music.js) -->
+  <div class="fl-player hidden" id="mu-mini" role="region" aria-label="Music"></div>
+
+  <!-- Home: a new card (js/board.js) -->
+  <div class="scrim hidden" id="adder">
+    <div class="dialog adder" role="dialog" aria-modal="true" aria-labelledby="adder-title">
+      <div class="adder-top"><h2 id="adder-title">Add a card</h2><button class="icon-btn" id="adder-close" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="adder-body" id="adder-body"></div>
+    </div>
+  </div>
   <div class="scrim hidden" id="fl-name">
     <form class="dialog" role="dialog" aria-labelledby="fln-title">
       <h2 id="fln-title"></h2>
@@ -2656,6 +2658,7 @@
   <script src="js/render.js"></script>
   <script src="js/sidebar.js"></script>
   <script src="js/welcome.js"></script>
+  <script src="js/board.js"></script>
   <script src="js/home.js"></script>
   <script src="js/musicbot.js"></script>
   <script src="js/discordmusic.js"></script>
@@ -2684,6 +2687,8 @@
   <script src="js/internet.js"></script>
   <script src="js/convert.js"></script>
   <script src="js/capture.js"></script>
+  <script src="js/music.js"></script>
+  <script src="js/cards.js"></script>
   <script src="js/remote.js"></script>
   <script src="js/main.js"></script>
   <script src="js/preview.js"></script>

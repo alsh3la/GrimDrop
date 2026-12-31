@@ -246,7 +246,7 @@ class CloudAgent:
         if self.chat:
             threading.Thread(target=self.chat.run_forever, args=(lambda: self.stopping,), daemon=True).start()
         self.log(f"Audio → {self.cfg['audio_output']}  ({self.player.device})")
-        self.log(f"Panel → {self.cfg['cloud']['url'].rstrip('/')} (your private link is in Grim › Music Bot › Setup)")
+        self.log(f"Panel → {self.cfg['cloud']['url'].rstrip('/')} (your private link is in Grim › Music › PlayStation party › Setup)")
         self.log("Agent running. Ctrl+C to quit.")
         if on_ready:
             on_ready()

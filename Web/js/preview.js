@@ -120,7 +120,9 @@ if (!wv) {
     { path: "C:\\Tools\\updater.exe", name: "updater.exe", programs: 1, folder: false, grim: false }] });
   onMessage({ type: "discordmusic", token: true, on: true, phase: "on", detail: null, failed: false, awake: false, helper: true, memory: 71 * 2 ** 20,
     log: ["INFO bot: ready", "INFO bot.music: ready in 1.4 s: Desert Lights"],
-    state: { name: "Grim-Music#0001", servers: 1, helper: true, playing: [{ server: "RS Lounge", title: "Desert Lights", paused: false, queue: 4 }] } });
+    state: { name: "Grim-Music#0001", servers: 1, helper: true, at: Date.now(), playing: [{ guild: "10", channel: "101", server: "RS Lounge", title: "Desert Lights", duration: 201, position: 42, by: "Omar", paused: false, loading: false, loop: false, volume: 50, queue: 4,
+        next: [["Slow Tide (Live Session)", 318, "RS"], ["Paper Planets", 187, "Ali"], ["أغنية المساء", 243, "RS"]].map(([title, duration, by]) => ({ title, duration, by })) }],
+      rooms: [{ guild: "10", server: "RS Lounge", channels: [{ id: "101", name: "General", people: 3 }, { id: "102", name: "Gaming", people: 0 }], lists: [{ id: 1, name: "Chill", count: 18 }, { id: 2, name: "Road trip", count: 32 }] }] } });
   {
     // A made-up PC with 1,240 pictures; answers flList like Grim does.
     const at = (h) => Date.now() - h * 3600e3, home = "C:\\Users\\rs\\";
@@ -133,10 +135,14 @@ if (!wv) {
       file(9, "save.dat", "Documents", 4e3, 400, "other"),
       ...Array.from({ length: 1237 }, (_, i) => file(100 + i, `Photo ${String(i + 1).padStart(4, "0")}.jpg`, "Pictures\\Trips", 2e6 + (i * 7919) % 5e6, 500 + i * 5, "picture")),
     ];
+    // Songs only for the Music page, so the counts on Files stay what they are.
+    const songs = [files[4], ...[["Glass Harbor", "Nora Vale", "Low Sun", 233], ["Tin Roof", "Nora Vale", "Low Sun", 189], ["Copper Sky", "The Late Ferries", "Night Bus", 261], ["Two Stops Left", "The Late Ferries", "Night Bus", 224], ["Rain on Muharraq", "Salt & Cedar", "Causeway", 305], ["Slow Tide", "Salt & Cedar", "Causeway", 318], ["Paper Planets", "Juno Park", "Small Orbits", 187]]
+      .map(([title, artist, album, seconds], i) => file(5000 + i, `${title}.mp3`, `Music\\${album}`, 9e6, 100 + i, "audio", { title, artist, album, seconds }))];
     const inView = (v) => files.filter((f) => v === "all" || (v === "shots" ? f.shot : v === "received" ? f.device : f.kind === v));
     const total = (l) => ({ count: l.length, bytes: l.reduce((a, f) => a + f.size, 0) });
     const folders = (path, names) => names.map((name, i) => ({ id: -1000 - i - path.length * 50, name, folder: path, size: 0, date: at(30 + i * 40), kind: "folder", dir: true, tags: [] }));
     const listed = (x) => {
+      if (x.token < 0) return songs;
       if (x.view === "dir" || x.view === "beside") {
         const sub = { [home + "Downloads"]: ["Grim", "Old"], [home + "Pictures"]: ["Screenshots", "Trips"] }[x.folder] || [];
         return [...folders(x.folder, sub), ...files.filter((f) => f.folder === x.folder)];
@@ -147,8 +153,8 @@ if (!wv) {
       return x.view.startsWith("c:") ? files.slice(0, 5) : inView(x.view);
     };
     const answer = (x) => {
-      const words = x.text.toLowerCase().split(" ").filter(Boolean), key = { name: "name", size: "size" }[x.sort] || "date", head = { day: (f) => new Date(f.date).toLocaleDateString("sv"), game: (f) => f.game || "", artist: (f) => f.artist || "", album: (f) => f.album || "" }[x.group];
-      const l = listed(x).filter((f) => words.every((w) => f.name.toLowerCase().includes(w)) && (["dir", "beside"].includes(x.view) || f.folder.startsWith(x.folder)) && (x.tag === undefined || (x.tag ? f.tags.includes(x.tag) : f.star)))
+      const words = x.text.toLowerCase().split(" ").filter(Boolean), key = { name: "name", size: "size", ...(x.token < 0 ? { title: "title" } : {}) }[x.sort] || "date", head = { day: (f) => new Date(f.date).toLocaleDateString("sv"), game: (f) => f.game || "", artist: (f) => f.artist || "", album: (f) => f.album || "" }[x.group];
+      const l = listed(x).filter((f) => words.every((w) => `${f.name} ${x.token < 0 ? `${f.artist} ${f.album}` : ""}`.toLowerCase().includes(w)) && (["dir", "beside"].includes(x.view) || f.folder.startsWith(x.folder)) && (x.tag === undefined || (x.tag ? f.tags.includes(x.tag) : f.star)))
         .sort((a, b) => !!b.dir - !!a.dir || (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0) * (x.desc ? -1 : 1));
       const groups = new Map();
       if (head) { l.sort((a, b) => (x.group === "day" ? b.date - a.date : (head(a) === "") - (head(b) === "") || head(a).localeCompare(head(b)))); l.forEach((f) => groups.set(head(f), (groups.get(head(f)) || 0) + 1)); }
@@ -182,6 +188,9 @@ if (!wv) {
       real(cmd, x);
       const say = (m) => setTimeout(() => onMessage(m), 10);
       if (cmd === "flList") { const { l, groups } = answer(x); say({ type: "fileList", token: x.token, revision: 1, offset: x.offset, ...total(l), rows: l.slice(x.offset, x.offset + 100), groups: x.heads ? groups : null, error: x.folder.endsWith("Old") ? "Windows doesn't let you open this folder." : null }); }
+      else if (cmd === "flSongs") say({ type: "songs", token: x.token, rows: x.paths.map((p) => songs.find((f) => flJoin(f) === p)).filter(Boolean) });
+      else if (cmd === "flDrives") say({ type: "drives", drives: [{ name: "C:", label: "Windows", free: 212e9, total: 1e12 }, { name: "D:", label: "Games", free: 90e9, total: 2e12 }] });
+      else if (cmd === "inWeek") say({ type: "internetWeek", days: [8.1, 13.4, 5.2, 16.9, 10.3, 6.6, 12.4].map((n, i) => ({ day: Date.now() - (6 - i) * 864e5, received: n * 1e9, sent: n * 1.4e8 })) });
       else if (cmd === "flIds") say({ type: "fileIds", token: x.token, ids: answer(x).l.slice(x.from, x.from + x.count).map((f) => f.id) });
       else if (cmd === "flFind") { const { l } = answer(x); say({ type: "fileFound", token: x.token, at: l.findIndex((f) => f.name.toLowerCase().startsWith(x.start.toLowerCase())) }); }
       else if (cmd === "flTree") say({ type: "fileTree", path: x.path, folders: x.path.endsWith("Pictures") ? ["Screenshots", "Trips"].map((n) => `${x.path}\\${n}`) : [] });

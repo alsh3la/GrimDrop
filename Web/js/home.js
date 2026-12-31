@@ -6,14 +6,17 @@
 const hist = { cpu: [], gpu: [], ram: [], temp: [] };
 const HISTORY = 60;                 // 2 minutes at one sample per 2 s
 
-function goTo(page) { document.querySelector(`[data-page="${page}"]`)?.click(); }
+function goTo(page) {
+  if (page === "discord") { muOpen("discord"); return; }     // its own page until 4.0
+  document.querySelector(`[data-page="${page}"]`)?.click();
+}
 
+let statsWatched = null;
 function watchStats() {
-  const onHome = !$("page-home").classList.contains("hidden");
-  send("watchStats", { on: onHome && !document.hidden });
+  const on = hbShows("gpu", "pc");
+  if (on !== statsWatched) send("watchStats", { on: (statsWatched = on) });
 }
 document.addEventListener("visibilitychange", watchStats);
-document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", watchStats));
 
 /** A smooth line through the samples, newest at the right, with a soft fill under it. */
 function wave(id, values) {
@@ -72,10 +75,10 @@ function statusItem(id, text, cls) {
   if (cls !== undefined) b.classList.toggle("bad", cls);
 }
 $("sb-game").onclick = () => goTo("boost");
-$("sb-bot").onclick = () => goTo("music");
+$("sb-bot").onclick = () => muOpen("party");
 $("sb-mic").onclick = () => send("micToggle");
-let awakeByBot = false;
-$("sb-awake").onclick = () => { if (awakeByBot) { goTo("music"); mbTab("setup"); } else send("awake", { mode: "off" }); };
+let awakeByBot = "";                 // which bot keeps the PC awake
+$("sb-awake").onclick = () => { if (awakeByBot) muOpen(awakeByBot, awakeByBot === "discord" ? "mu-dsetup" : "mu-setup"); else send("awake", { mode: "off" }); };
 
 /** Fills a slider's track up to its thumb. */
 function paintRange(r) { r.style.setProperty("--v", ((r.value - r.min) / (r.max - r.min)) * 100 + "%"); }
@@ -154,12 +157,14 @@ function renderHome(s) {
       </div>`;
     })
     .join("");
+  hbFit("recent");
 }
 
 // MARK: Controls
 
 $("q-send").onclick = () => send("pickFiles");
 $("q-boost").onclick = () => goTo("boost");
+$("q-shot").onclick = () => send("cpShoot", { whole: false });
 $("q-folder").onclick = () => send("openFolder");
 $("q-shelf").onclick = () => send("shelfOpen");
 $("shelf-edge").addEventListener("change", (e) => send("shelfEdge", { on: e.target.checked }));

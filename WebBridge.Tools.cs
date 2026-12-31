@@ -164,6 +164,10 @@ public sealed partial class WebBridge
 
             // Watched only while the page shows.
             case "inWatch": net.Watch(_internetShown = Yes(msg, "on")); PushInternet(); break;
+            case "inWeek":                                               // Home's Internet card
+                var week = await NetUsage.WeekAsync();
+                Post(new { type = "internetWeek", days = week?.Select(d => new { day = new DateTimeOffset(d.Day).ToUnixTimeMilliseconds(), received = d.Received, sent = d.Sent }) });
+                break;
             case "inShow": await net.LookAsync(Int(msg, "days")); break;
             case "inLive": if (Yes(msg, "on")) _ = net.StartLiveAsync(); else net.StopLive(); break;
             case "inBlock": await _window.NetBlock.BlockAsync(Str(msg, "path")); break;

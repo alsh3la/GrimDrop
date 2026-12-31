@@ -194,9 +194,39 @@ const FP_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>', 
 /** Plays a song, and what follows it in the list. */
 function flPlay(f) {
   const songs = [...flList.rows.entries()].sort((a, b) => a[0] - b[0]).map(([, x]) => x).filter((x) => x.kind === "audio" && !x.cloud);
-  flp.queue = songs.some((x) => x.id === f.id) ? songs : [f];
-  flpOrder(flp.queue.findIndex((x) => x.id === f.id));
+  flpQueue(songs.some((x) => x.id === f.id) ? songs : [f], f);
+}
+/** These songs instead of the ones before, from `first` on (a shuffled queue without one starts anywhere). */
+function flpQueue(songs, first) {
+  flp.queue = songs;
+  flpOrder(first ? songs.findIndex((x) => x.id === first.id) : flp.shuffle ? Math.floor(Math.random() * songs.length) : 0);
   flpStart(0);
+}
+/** One more song at the end; it starts at once when nothing plays any more. */
+function flpAdd(f) {
+  if (!flpNow()) { flpQueue([f]); return; }
+  flp.order.push(flp.queue.push(f) - 1);
+  if (flpAudio.ended) flpNext(); else renderPlayer();
+}
+function flpPlayNow(f) {
+  if (!flpNow()) { flpQueue([f]); return; }
+  flp.order.splice(flp.at + 1, 0, flp.queue.push(f) - 1);
+  flpNext();
+}
+/** Takes a song that waits out of the queue. */
+function flpDrop(at) {
+  const gone = flp.order[at];
+  if (gone === undefined || at === flp.at) return;
+  flp.queue = flp.queue.filter((_, i) => i !== gone);
+  flp.order = flp.order.filter((i) => i !== gone).map((i) => (i > gone ? i - 1 : i));
+  if (at < flp.at) flp.at--;
+  renderPlayer();
+}
+function flpSetVolume(percent) {
+  flStore("fl-volume", percent / 100);
+  flpAudio.volume = flpVolume();
+  $("fp-volume").value = percent;
+  paintRange($("fp-volume"));
 }
 /** The button beside a song: plays it, or pauses and goes on when it is the one in the player. */
 const flpIs = (f) => { const now = flpNow(); return !!now && now.name === f.name && now.folder === f.folder; };
@@ -218,8 +248,6 @@ function flpStart(step) {
   flp.shift = 0;
   const f = flpNow();
   if (!f) { flpStop(); return; }
-  $("fl-player").classList.remove("hidden");
-  document.documentElement.classList.add("playing");
   flpAudio.volume = flpVolume();
   flpAudio.src = flUrl("raw", f);
   flpAudio.play().catch(() => {});
@@ -229,10 +257,10 @@ function flpStop() {
   flpAudio.pause();
   flpAudio.removeAttribute("src");
   flp.at = -1;
-  $("fl-player").classList.add("hidden");
-  document.documentElement.classList.remove("playing");
   if (navigator.mediaSession) navigator.mediaSession.metadata = null;
   flpButtons();
+  musicShown();
+  if (mu.place !== "pc") musicCame("pc");
 }
 function renderPlayer() {
   const f = flpNow();
@@ -247,6 +275,8 @@ function renderPlayer() {
   // Windows' media keys, and its own volume panel.
   if (navigator.mediaSession && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: f.title || f.name, artist: f.artist || "", album: f.album || "" });
   flpTime();
+  musicShown();
+  if (mu.place !== "pc") musicCame("pc");
 }
 function flpTime() {
   const d = flpAudio.duration || flpNow()?.seconds || 0, t = flpAudio.currentTime || 0;
@@ -254,6 +284,7 @@ function flpTime() {
   flpButtons();
   $("fp-time").textContent = flTime(t);
   $("fp-length").textContent = flTime(d);
+  if (flp.wasPaused !== flpAudio.paused) { flp.wasPaused = flpAudio.paused; musicCame("pc"); } else if (mu.place === "pc") muTick();
   if (!flp.seeking) { $("fp-seek").value = d ? Math.round((t / d) * 1000) : 0; paintRange($("fp-seek")); }
 }
 const flpPrev = () => { if (flpAudio.currentTime > 4 || flp.at <= 0) flpAudio.currentTime = 0; else flpStart(flp.at - 1); };
@@ -286,7 +317,7 @@ $("fp-seek").addEventListener("input", () => { flp.seeking = true; });
 $("fp-seek").addEventListener("change", () => { flp.seeking = false; if (flpAudio.duration) flpAudio.currentTime = ($("fp-seek").value / 1000) * flpAudio.duration; });
 $("fp-volume").value = Math.round(flpVolume() * 100);
 paintRange($("fp-volume"));
-$("fp-volume").addEventListener("input", (e) => { flStore("fl-volume", e.target.value / 100); flpAudio.volume = flpVolume(); });
+$("fp-volume").addEventListener("input", (e) => flpSetVolume(Number(e.target.value)));
 $("fp-queue").onclick = (e) => {
   const from = Math.max(0, flp.at - 2);
   flMenuAt(e.currentTarget, flp.order.slice(from, from + 14).map((q, i) => ({ text: flp.queue[q].title || flp.queue[q].name, on: from + i === flp.at, note: flp.queue[q].artist || "", run: () => flpStart(from + i) })));

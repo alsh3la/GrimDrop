@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 
 namespace Drop;
 
-/// Music Bot › Fetch bot files: the MusicBot folder of alsh3la/GrimDrop's main branch, straight from GitHub.
+/// Music › PlayStation party › Fetch files: the MusicBot folder of alsh3la/GrimDrop's main branch, straight from GitHub.
 /// Only files that differ are downloaded. All of them come from one commit and are checked against Git's own hash
 /// before the first one is put in place, so a lost connection leaves the folder as it was. Replaced files are kept in
 /// "previous". What isn't in the repository (config.json, python_path.txt, tools, node_modules) is never touched.

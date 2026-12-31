@@ -72,6 +72,7 @@ public sealed partial class WebBridge : IDisposable
         _window.Speaker.Changed += PushSpeaker;
         _window.MusicBot.Changed += PushMusicBot;
         _window.DiscordMusic.Changed += PushDiscordMusic;
+        _window.DiscordMusic.Said += Say;
         _window.Mic.Changed += PushMic;
         _window.Grab.Changed += PushGrab;
         _window.Awake.Changed += PushAwake;
@@ -287,7 +288,13 @@ public sealed partial class WebBridge : IDisposable
                 case "shelfOpen": _window.Shelf.Show(); break;
                 case "spkConnect": await _window.Speaker.ConnectAsync(Str(msg, "id")); break;
                 case "spkStop": _window.Speaker.Disconnect(); break;
-                case "dmShow": PushDiscordMusic(); break;
+                case "dmShow":
+                    PushDiscordMusic();
+                    _window.DiscordMusic.Tell(new JsonObject { ["do"] = "look" });
+                    break;
+                case "dmCmd":
+                    if (msg?["ask"] is JsonObject ask && !_window.DiscordMusic.Tell(ask)) Say("Turn the Discord bot on first.");
+                    break;
                 case "dmOn":
                     if (msg?["on"]?.GetValue<bool>() ?? false) _window.DiscordMusic.Start(); else await _window.DiscordMusic.StopAsync();
                     break;
@@ -573,6 +580,12 @@ public sealed partial class WebBridge : IDisposable
                         Schedule();
                         break;
                     }
+                    if (key == "home")
+                    {
+                        _session.Home = SidebarLayout.Known(value?.ToString());
+                        Schedule();
+                        break;
+                    }
                     if (key == "tempAlert")
                     {
                         _session.TempAlert = int.TryParse(value?.ToString(), out var limit) ? Math.Clamp(limit, 0, 100) : 0;
@@ -664,6 +677,7 @@ public sealed partial class WebBridge : IDisposable
             theme = s.Theme,
             accent = s.Accent,
             sidebar = s.Sidebar,
+            home = s.Home,
             version = Log.Version,
             onboarded = s.Onboarded,
             clips = s.ClipHistory.Select(c => new { id = c.Id, text = c.Text.Length > 2000 ? c.Text[..2000] : c.Text, from = c.From, time = c.Time.ToString("t"), pinned = c.Pinned }),

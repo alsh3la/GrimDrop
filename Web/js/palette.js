@@ -11,7 +11,7 @@ let paletteSel = 0;
 function commands() {
   const c = [];
   const add = (group, title, run, hint = "") => c.push({ group, title, run, hint });
-  [["home", "Home"], ["send", "Send"], ["files", "Files"], ["clipboard", "Clipboard"], ["games", "Games"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music Bot"], ["discord", "Discord Bot"], ["countdowns", "Countdowns"], ["shortcuts", "Text shortcuts"], ["apps", "Apps"], ["internet", "Internet"], ["convert", "Converter"], ["capture", "Capture"], ["remote", "Remote"], ["settings", "Settings"]]
+  [["home", "Home"], ["send", "Send"], ["files", "Files"], ["clipboard", "Clipboard"], ["games", "Games"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music"], ["countdowns", "Countdowns"], ["shortcuts", "Text shortcuts"], ["apps", "Apps"], ["internet", "Internet"], ["convert", "Converter"], ["capture", "Capture"], ["remote", "Remote"], ["settings", "Settings"]]
     .forEach(([id, name]) => { const n = navOrder().indexOf(id) + 1; add("Pages", name, () => goTo(id), id === "settings" ? "Ctrl ," : n < 10 ? `Ctrl ${n}` : ""); });
   [["general", "General"], ["devices", "Devices & access"], ["mic", "Microphone"], ["shortcuts", "Shortcuts"]]
     .forEach(([id, name]) => add("Pages", `Settings › ${name}`, () => { goTo("settings"); openTab(id); }));
@@ -64,14 +64,17 @@ function commands() {
   add("Actions", "Stop keeping awake", () => send("awake", { mode: "off" }));
   ["night", "day", "game"].forEach((p) => add("Actions", `Display preset: ${p[0].toUpperCase() + p.slice(1)}`, () => send("dispPreset", { name: p })));
   add("Actions", "Open Spotlight", () => send("spotOpen"), spot?.hotkey || "");
-  add("Actions", "Play iPhone audio on this PC", () => goTo("home"), "Experimental");
+  add("Actions", "Play iPhone audio on this PC", () => muOpen("pc", "mu-iphone"), "Experimental");
   add("Actions", "Open the Shelf", () => send("shelfOpen"), spot?.shelfCount ? `${spot.shelfCount} items` : "");
   if (mb?.configured && mb.cloud) {
-    add("Music Bot", mb.online || mb.running ? "Turn the music bot off" : "Start the music bot", () => $(mb.online || mb.running ? "mb-stop" : "mb-start").click());
+    add("Music Bot", mb.online || mb.running ? "Turn the music bot off" : "Start the music bot", () => muPower("party"));
     if (mb.online) add("Music Bot", "Skip this song", () => send("mbCmd", { text: "skip" }));
-    [["friends", "Friends and limits"], ["setup", "Setup"]].forEach(([id, name]) => add("Music Bot", `Music Bot › ${name}`, () => { goTo("music"); mbTab(id); }));
+    [["mu-limits", "Limits for friends"], ["mu-telegram", "Telegram group"], ["mu-setup", "Setup"]].forEach(([id, name]) => add("Music Bot", `PlayStation party › ${name}`, () => muOpen("party", id)));
     (mb.state?.lists || []).forEach((l) => add("Music Bot", `Queue the playlist “${l.name}”`, () => send("mbCmd", { text: "load " + l.name }), `${l.count} songs`));
   }
+  Object.entries(MU_PLACES).forEach(([id, p]) => add("Pages", `Music › ${p.name}`, () => muOpen(id)));
+  mu.lists.forEach((l) => add("Music", `Play “${l.name}” on this PC`, () => send("flSongs", { token: 0, paths: l.songs.map((x) => x.path) }), `${l.songs.length} songs`));
+  add("Actions", "Edit Home: add, move and resize cards", () => { goTo("home"); hbEdit(true); });
   if (dm?.token) add("Actions", dm.on ? "Turn the Discord bot off" : "Turn the Discord bot on", () => send("dmOn", { on: !dm.on }));
   if (account) add("Actions", account.signedIn ? "Sync my setup now" : "Sign in to your account…", () => { $("account").click(); if (account.signedIn) send("accSync"); else accountOpen(); });
   add("Actions", "Back up my setup…", backUp);

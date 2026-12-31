@@ -131,7 +131,7 @@ def js_runtimes() -> dict:
         log.warning("deno package: %s", e)
     for name, options in runtimes.items():
         try:
-            r = subprocess.run([options.get("path") or name, "--version"], capture_output=True, text=True, timeout=30,
+            r = subprocess.run([options.get("path") or name, "--version"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             log.info("%s: exit %s %s", name, r.returncode, (r.stdout or r.stderr).strip()[:200])
         except (OSError, subprocess.SubprocessError) as e:
@@ -349,6 +349,16 @@ class GuildPlayer:
     @property
     def paused(self) -> bool:
         return bool(self.voice and self.voice.is_paused())
+
+    @property
+    def sounding(self) -> bool:
+        """The song itself has begun: it isn't still on its way."""
+        return self._playing
+
+    @property
+    def position(self) -> float:
+        """Seconds of this song that were played; each frame is 20 ms."""
+        return getattr(self.voice.source, "frames", 0) * 0.02 if self._playing and self.voice and self.voice.source else 0.0
 
     async def connect(self, channel) -> None:
         if self.voice and self.voice.is_connected():
