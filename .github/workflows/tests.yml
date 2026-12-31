@@ -178,6 +178,8 @@ jobs:
       - run: dotnet run --project tests/changes
       - name: Downloads that sort themselves
         run: dotnet run --project tests/sorter
+      - name: The vault
+        run: dotnet run --project tests/vault
 
   # Maintenance › Internet access against the real Windows Firewall: a program goes offline and comes back.
   netblock:

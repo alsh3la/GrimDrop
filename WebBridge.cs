@@ -67,6 +67,7 @@ public sealed partial class WebBridge : IDisposable
         ListenToCapture(true);
         _window.Remote.Changed += PushRemote;
         _window.Translate.Changed += PushTranslate;
+        ListenToVault(true);
         _window.Updater.Changed += PushUpdate;
         _window.Spotlight.Changed += PushSpotlight;
         _window.Shelf.Changed += PushSpotlight;
@@ -187,6 +188,7 @@ public sealed partial class WebBridge : IDisposable
                     PushCapture();
                     PushRemote();
                     PushTranslate();
+                    PushVault();
                     PushAwake();
                     PushPowerTimer();
                     _ = _window.Displays.RefreshAsync();
@@ -418,6 +420,7 @@ public sealed partial class WebBridge : IDisposable
                 case { } capture when capture.StartsWith("cp"): await OnCaptureAsync(capture, msg); break;
                 case { } translate when translate.StartsWith("tr"): await OnTranslateAsync(translate, msg); break;
                 case { } remote when remote.StartsWith("rc"): await OnRemoteAsync(remote, msg); break;
+                case { } vault when vault.StartsWith("vt"): await OnVaultAsync(vault, msg); break;
                 case { } info when info is "giOpen" or "giClose" or "giFind" or "giStop" or "giChoose" or "giSkip" or "giAuto" or "giShot" or "giLink": await OnGameInfoAsync(info, msg); break;
                 case { } convert when convert.StartsWith("cv"): await OnConvertAsync(convert, msg); break;
                 case { } wish when wish.StartsWith("wl"): await OnWishlistAsync(wish, msg); break;
@@ -1080,6 +1083,7 @@ public sealed partial class WebBridge : IDisposable
         ListenToCapture(false);
         _window.Remote.Changed -= PushRemote;
         _window.Translate.Changed -= PushTranslate;
+        ListenToVault(false);
         _window.Updater.Changed -= PushUpdate;
         _window.Spotlight.Changed -= PushSpotlight;
         _window.Shelf.Changed -= PushSpotlight;

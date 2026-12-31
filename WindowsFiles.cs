@@ -43,6 +43,11 @@ public static class WindowsFiles
     public static async Task<byte[]> JpegAsync(string path, uint longest = 2400)
     {
         using var stream = Open(path);
+        return await JpegAsync(stream, longest);
+    }
+
+    public static async Task<byte[]> JpegAsync(IRandomAccessStream stream, uint longest)
+    {
         var decoder = await BitmapDecoder.CreateAsync(stream);
         var scale = Math.Min(1.0, (double)longest / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
         var how = new BitmapTransform { ScaledWidth = (uint)Math.Max(1, decoder.PixelWidth * scale), ScaledHeight = (uint)Math.Max(1, decoder.PixelHeight * scale), InterpolationMode = BitmapInterpolationMode.Fant };
@@ -81,19 +86,37 @@ public static class WindowsFiles
         return document;
     }
 
-    public static async Task<int> PdfPagesAsync(string path)
+    /// One that isn't a file on the drive (Vault.cs). `key` says which.
+    private static async Task<PdfDocument> PdfAsync(string key, Func<IRandomAccessStream> open)
+    {
+        if (_pdf is { } now && now.Key == key) return now.Document;
+        var document = await PdfDocument.LoadFromStreamAsync(open());
+        _pdf = (key, document);
+        return document;
+    }
+
+    /// Lets go of a document whose key begins like this.
+    public static void ForgetPdf(string start) { if (_pdf?.Key.StartsWith(start, StringComparison.Ordinal) == true) _pdf = null; }
+
+    public static Task<int> PdfPagesAsync(string path) => PdfPagesAsync(() => PdfAsync(path));
+    public static Task<int> PdfPagesAsync(string key, Func<IRandomAccessStream> open) => PdfPagesAsync(() => PdfAsync(key, open));
+
+    private static async Task<int> PdfPagesAsync(Func<Task<PdfDocument>> open)
     {
         await PdfTurn.WaitAsync();
-        try { return (int)(await PdfAsync(path)).PageCount; }
+        try { return (int)(await open()).PageCount; }
         finally { PdfTurn.Release(); }
     }
 
-    public static async Task<byte[]?> PdfPageAsync(string path, uint page, uint width)
+    public static Task<byte[]?> PdfPageAsync(string path, uint page, uint width) => PdfPageAsync(() => PdfAsync(path), page, width);
+    public static Task<byte[]?> PdfPageAsync(string key, Func<IRandomAccessStream> open, uint page, uint width) => PdfPageAsync(() => PdfAsync(key, open), page, width);
+
+    private static async Task<byte[]?> PdfPageAsync(Func<Task<PdfDocument>> open, uint page, uint width)
     {
         await PdfTurn.WaitAsync();
         try
         {
-            var document = await PdfAsync(path);
+            var document = await open();
             if (page >= document.PageCount) return null;
             using var p = document.GetPage(page);
             using var memory = new InMemoryRandomAccessStream();

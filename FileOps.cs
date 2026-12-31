@@ -136,6 +136,8 @@ public sealed class FileOps : IDisposable
         if (path.Contains(@"\$Recycle.Bin\", StringComparison.OrdinalIgnoreCase)) return "It is in the Recycle Bin already.";
         // pagefile.sys, System Volume Information and the like.
         try { if ((File.GetAttributes(path) & (FileAttributes.Hidden | FileAttributes.System)) == (FileAttributes.Hidden | FileAttributes.System)) return $"Windows needs “{name}”."; } catch { }
+        // The vault's locked files (Vault.cs), and the folder they are in.
+        if (name.EndsWith(".grimlock", StringComparison.OrdinalIgnoreCase) || name.StartsWith("grim-vault", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".json") || File.Exists(Path.Combine(path, "grim-vault.json"))) return $"“{name}” belongs to your vault. Change it on the Vault page.";
         if (_system.Any(s => Inside(path, s))) return $"“{name}” belongs to Windows or a program. Grim leaves those alone.";
         if (_system.Any(s => Inside(s, path)) || _kept().Any(k => Inside(k, path))) return $"Windows or Grim needs the folder “{name}”.";
         return null;

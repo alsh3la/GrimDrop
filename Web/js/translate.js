@@ -47,7 +47,7 @@ function renderTranslate(m) {
 
   $("tr-langs").innerHTML = m.languages.map((l) => {
     const adding = !!m.adding && m.adding.split(" and ").includes(l.name), id = esc(l.code);
-    const about = !l.here ? `${l.megabytes} MB` : l.reads ? "Ready" : "Only typed text: Windows can't read it on the screen yet";
+    const about = !l.here ? `${l.megabytes} MB` : l.reads ? "Ready" : "Only for text you type: Windows can't read it on the screen yet";
     const act = adding ? '<button class="btn small" data-stop>Stop</button>'
       : !l.here ? `<button class="btn small" data-add="${id}"${m.adding ? " disabled" : ""}>Download</button>`
       : (l.reads ? "" : `<button class="btn small" data-reader="${id}">Read it on the screen</button>`) + (l.code === "en" ? "" : `<button class="icon-btn" data-remove="${id}" title="Remove ${esc(l.name)}" aria-label="Remove ${esc(l.name)}"${m.adding ? " disabled" : ""}>${icons.trash}</button>`);
