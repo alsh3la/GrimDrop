@@ -343,7 +343,10 @@ try:
         page.click("#vv-next"); wait("the text", "() => document.querySelector('#vv-stage .lines')?.textContent.includes('<b>second</b> سطر')"); page.click("#vv-close")
         if shots:
             page.screenshot(path=str(shots / "vault.png"))
-        page.click("#vt-lock"); wait("it is locked", "() => vt.phase === 'locked' && !vtItems.length && !document.documentElement.outerHTML.includes('Grim vault.txt')")
+        page.click("#vt-lock"); wait("it is locked", "() => vt.phase === 'locked' && !vtItems.length && !['page-vault', 'vt-view', 'fl-name', 'fl-menu'].some((id) => $(id).outerHTML.includes('Grim vault'))")
+        page.evaluate("() => goTo('files')")
+        wait("Files doesn't list them any more", "() => !flList.fresh && ![...flList.rows.values()].some((f) => f.name.startsWith('Grim vault')) && !$('page-files').outerHTML.includes('Grim vault')")
+        page.click('[data-page="vault"]')
         page.fill("#vt-pin", "wrong 1"); page.click("#vt-open-yes"); wait("a wrong PIN", "() => $('vt-open-problem').textContent.includes(\"isn't your PIN\")")
         page.fill("#vt-pin", "grim 246"); page.click("#vt-open-yes"); wait("open again", "() => vt.phase === 'open' && vtItems.length === 2")
         page.evaluate("() => vtTakeOut(vtItems.map((f) => f.id), { back: true })")
