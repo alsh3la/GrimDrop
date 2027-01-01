@@ -73,6 +73,8 @@ public sealed partial class WebBridge : IDisposable
         _window.Shelf.Changed += PushSpotlight;
         _window.Speaker.Changed += PushSpeaker;
         _window.MusicBot.Changed += PushMusicBot;
+        _window.MusicBot.Party.Talking += PushTalking;
+        _window.MusicBot.Party.Picture += PushPicture;
         _window.DiscordMusic.Changed += PushDiscordMusic;
         _window.DiscordMusic.Said += Say;
         _window.Mic.Changed += PushMic;
@@ -166,6 +168,7 @@ public sealed partial class WebBridge : IDisposable
                     if (SetupBackup.TakePage(AppPaths.Data) is { } page) { Post(new { type = "restored", page }); break; }
                     _ready = true;
                     PushState();
+                    foreach (var (who, picture) in _window.MusicBot.Party.Pictures) if (picture.Length > 0) Post(new { type = "partyPicture", id = who, picture });
                     PushBoost();
                     PushGames();
                     PushWishlist();
@@ -810,6 +813,9 @@ public sealed partial class WebBridge : IDisposable
     /// Switches the page (Spotlight's "Open Grim › …" actions).
     public void Navigate(string page) => Post(new { type = "go", page });
 
+    private void PushTalking(IReadOnlyList<string>? who) => _window.DispatcherQueue.TryEnqueue(() => { if (_ready) Post(new { type = "partyTalk", ids = who }); });
+    private void PushPicture(string id, string picture) => _window.DispatcherQueue.TryEnqueue(() => { if (_ready) Post(new { type = "partyPicture", id, picture }); });
+
     private void PushMusicBot()
     {
         if (!_ready) return;
@@ -828,6 +834,7 @@ public sealed partial class WebBridge : IDisposable
             party = new
             {
                 signedIn = m.Party.SignedIn, name = m.Party.Name, auto = m.Party.Auto, follow = m.Party.Follow, wake = m.Party.Wake, state = m.Party.Now.State, text = m.Party.Now.Text,
+                people = m.Party.People.Select(p => new { id = p.Id, name = p.Name, platform = p.Platform, hears = p.Hears, me = p.Me }),
                 rooms = m.Party.Now.Rooms.Select(r => new { id = r.Id, title = r.Title, members = r.Members }),
             },
         });
@@ -1110,6 +1117,8 @@ public sealed partial class WebBridge : IDisposable
         _window.Shelf.Changed -= PushSpotlight;
         _window.Speaker.Changed -= PushSpeaker;
         _window.MusicBot.Changed -= PushMusicBot;
+        _window.MusicBot.Party.Talking -= PushTalking;
+        _window.MusicBot.Party.Picture -= PushPicture;
         _window.DiscordMusic.Changed -= PushDiscordMusic;
         _window.Mic.Changed -= PushMic;
         _window.Grab.Changed -= PushGrab;

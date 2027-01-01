@@ -62,6 +62,16 @@ Is(await Until(() => console.Hears), "the console hears the tone");
 Is(console.Offers == 1, "one call for one console");
 Is(await Until(() => bot.Now.Reached == 1 && bot.Now.Text.Contains("Everyone hears")) && checks["psapp"] == "ok", "the page says so");
 await console.HelloAsync(Until, Is);
+IReadOnlyList<string>? talks = [];
+bot.Talking += who => talks = who;
+Is(bot.People is [{ Me: true, Name: "MusicBot" }, { Name: "RS", Platform: "PS5", Hears: true }], "shows who is there");
+console.Say(true);
+await Task.Delay(1500);
+Is(talks!.Count == 0, "nobody is measured while the page is closed");
+bot.Watched = true;
+Is(await Until(() => talks is ["1001"]), "shows who talks");
+console.Say(false);
+Is(await Until(() => talks is []), "and when they stop, also while they send silence");
 
 sony.Enter("p1", phone);
 await phone.CallAsync();
@@ -231,6 +241,24 @@ sealed class Member(Sony sony, string id, string name, string platform)
         await PartyVoice.GatherAsync(line, default);
         await line.setLocalDescription(line.createOffer(null));
         Tell("offer", line.localDescription.sdp.ToString(), (++_number).ToString());
+    }
+
+    private Timer? _voice;
+    private bool _loud;
+    /// Talks (a tone), or sends silence like a quiet microphone.
+    public void Say(bool loud)
+    {
+        _loud = loud;
+        if (_voice is not null) return;
+        var (encoder, at, pcm) = (new PartyEncoder(), 0, new byte[PartyEncoder.Samples * 2]);
+        _voice = new Timer(_ =>
+        {
+            lock (encoder)
+            {
+                for (var i = 0; i < PartyEncoder.Samples; i++) BitConverter.TryWriteBytes(pcm.AsSpan(i * 2), (short)((_loud ? 6000 : 30) * Math.Sin(2 * Math.PI * 300 * at++ / PartyEncoder.Rate)));
+                encoder.Add(pcm, p => { if (_line is { connectionState: RTCPeerConnectionState.connected } l) l.SendAudio(PartyEncoder.Samples, p); });
+            }
+        }, null, 0, 40);
     }
 
     public void HangUp() => _line?.Close("gone");

@@ -70,6 +70,8 @@ function onMessage(msg) {
   else if (msg.type === "speaker") renderSpeaker(msg);
   else if (msg.type === "musicbot") renderMusicBot(msg);
   else if (msg.type === "discordmusic") renderDiscordMusic(msg);
+  else if (msg.type === "partyTalk") partyTalk(msg);
+  else if (msg.type === "partyPicture") partyPicture(msg);
   else if (msg.type === "mbReply") { if (msg.text) mbToast(msg.text); }
   else if (msg.type === "account") { renderAccountSync(msg); drDraw(); }
   else if (msg.type === "accountIn") accountIn(msg);

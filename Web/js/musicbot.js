@@ -169,7 +169,6 @@ function renderMbDevice(d) {
 /** Grim in the party by itself, without an emulator (Party\PartyBot.cs). */
 function renderParty(m) {
   const p = m.party, on = m.dev?.emulator === "none" && p;
-  $("py-card").classList.toggle("hidden", !on);
   document.querySelectorAll("[data-py]").forEach((el) => el.classList.toggle("hidden", !on));
   if (!on) return;
   const inside = p.state === "in" || p.state === "joining";
@@ -178,6 +177,7 @@ function renderParty(m) {
     : p.state === "off" ? `Turn the bot on, then invite ${p.name || "its account"} to your party.` : p.state === "in" ? "Songs come from Telegram, the panel and Grim." : "";
   $("py-in").classList.toggle("hidden", p.signedIn);
   $("py-leave").classList.toggle("hidden", !inside);
+  drawPeople(p);
   $("py-rooms").innerHTML = inside ? "" : (p.rooms || []).map((r) => `<div class="row"><div><div class="row-title">${esc(r.title)}</div><div class="row-sub">${esc(r.members)}</div></div>
     <button class="btn small" data-pyjoin="${esc(r.id)}">Join</button></div>`).join("");
   $("py-auto").checked = !!p.auto;
@@ -186,6 +186,27 @@ function renderParty(m) {
   $("py-name").textContent = p.signedIn ? p.name || "Signed in" : "Not signed in";
   $("py-out").classList.toggle("hidden", !p.signedIn);
 }
+const pyPictures = new Map();
+let pyTalk = [];
+/** Everyone in the party, like a voice channel. The bot's own tile lights up while it plays. */
+function drawPeople(p = mb?.party) {
+  const all = p?.people || [], box = $("py-people");
+  box.classList.toggle("hidden", !all.length);
+  const device = (x) => (x.me ? "Music bot" : !x.hears ? "Connecting…" : /^PS/i.test(x.platform) ? x.platform.toUpperCase() : x.platform ? "Phone or PC" : "");
+  muHtml(box, all.map((x) => {
+    const hue = [...x.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7), pic = pyPictures.get(x.id);
+    return `<div class="vc-tile${x.me || x.hears ? "" : " away"}" role="listitem" data-person="${esc(x.id)}"><span class="vc-face">${pic ? `<img src="${esc(pic)}" alt="">` : `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="hsl(${hue} 45% 38%)"/><text x="20" y="26.5" text-anchor="middle">${esc([...x.name || "?"][0].toUpperCase())}</text></svg>`}</span>
+      <b dir="auto" title="${esc(x.name)}">${esc(x.name || "Player")}</b><small>${esc(device(x))}</small></div>`;
+  }).join(""));
+  lightPeople();
+}
+function lightPeople() {
+  const playing = muPlaying(muState("party")) && !mb?.state?.stalled, me = (mb?.party?.people || []).find((x) => x.me)?.id;
+  document.querySelectorAll("#py-people [data-person]").forEach((e) => e.classList.toggle("talks", e.dataset.person === me ? playing : !!pyTalk?.includes(e.dataset.person)));
+}
+function partyTalk(m) { pyTalk = m.ids; lightPeople(); }
+function partyPicture(m) { pyPictures.set(m.id, m.picture); drawPeople(); }
+
 $("py-in").addEventListener("click", async () => {
   if (await ask("Sign in with a spare account?", "Grim talks to PlayStation the way the PlayStation App does. Sony doesn't allow that and can suspend or ban the account, so never use your main one. You type the password on Sony's own page.", "Open Sony's page")) send("pySignIn");
 });

@@ -134,6 +134,18 @@ public sealed class PartyApi(HttpClient http, PartyHosts hosts, Func<Cancellatio
     public async Task<string> NameAsync(string account, CancellationToken ct) =>
         (await SendAsync(HttpMethod.Get, $"{hosts.Api}/userProfile/v1/internal/users/{account}/profiles", null, ct))["onlineId"]?.ToString() ?? "";
 
+    /// The account's picture as a data: address, or "" when there's none. Only from Sony's own servers, and not with the account's key.
+    public async Task<string> PictureAsync(string account, CancellationToken ct)
+    {
+        var all = (await SendAsync(HttpMethod.Get, $"{hosts.Api}/userProfile/v1/internal/users/{account}/profiles", null, ct))["avatars"] as JsonArray;
+        var url = (all?.FirstOrDefault(a => a?["size"]?.ToString() == "m") ?? all?.FirstOrDefault())?["url"]?.ToString().Replace("http://", "https://");
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var from) || from.Scheme != "https"
+            || !new[] { ".playstation.net", ".playstation.com" }.Any(h => from.Host.EndsWith(h, StringComparison.OrdinalIgnoreCase))) return "";
+        using var res = await http.GetAsync(from, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!res.IsSuccessStatusCode || res.Content.Headers.ContentType?.MediaType is not ("image/png" or "image/jpeg" or "image/webp") || res.Content.Headers.ContentLength is not (> 0 and < 400_000)) return "";
+        return $"data:{res.Content.Headers.ContentType!.MediaType};base64,{Convert.ToBase64String(await res.Content.ReadAsByteArrayAsync(ct))}";
+    }
+
     /// What the PlayStation App says about itself; the ninth part is where it is on the relay.
     public static string Data4(string relay = "") => Convert.ToBase64String(Encoding.UTF8.GetBytes(
         new JsonArray("", "AQAAAA==", "1", "0", "6.2.0", "0", "0", "0", relay, "").ToJsonString()));

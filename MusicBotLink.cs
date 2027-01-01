@@ -81,7 +81,7 @@ public sealed class MusicBotLink : IDisposable
     public bool Watching
     {
         get => _watching;
-        set { _watching = value; if (value) _wake.Release(); }
+        set { _watching = value; Party.Watched = value; if (value) _wake.Release(); }
     }
 
     public MusicBotLink(DispatcherQueue ui)

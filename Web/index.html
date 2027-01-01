@@ -1055,6 +1055,15 @@
 
         <div class="mu" id="mu-main">
         <div>
+          <section class="card vc hidden" id="py-card" aria-label="PlayStation party">
+            <div class="vc-head">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>
+              <div><div class="row-title" id="py-title"></div><div class="row-sub" id="py-sub"></div></div>
+              <div class="btn-row"><button class="btn small primary" id="py-in">Sign in</button><button class="btn small danger" id="py-leave">Leave</button></div>
+            </div>
+            <div class="vc-people" id="py-people" role="list"></div>
+            <div class="list" id="py-rooms"></div>
+          </section>
           <div class="card player mu-player" id="mu-player">
             <span class="cover" id="mu-cover"></span>
             <div class="player-top">
@@ -1115,6 +1124,7 @@
           <div class="transport" id="ly-ctl"></div>
           </section>
 
+          <div id="mu-queue-part">
           <div class="section-row"><div class="section-label" id="mu-queue-label">Up next</div><button class="link hidden" id="mu-clear">Clear all</button><select class="select hidden" id="mu-room" aria-label="Voice channel"></select></div>
           <div class="add-song">
             <input class="search grow" id="mu-q" spellcheck="false" autocomplete="off">
@@ -1123,6 +1133,7 @@
           </div>
           <div class="card list hidden" id="mu-found"></div>
           <div class="card list" id="mu-queue"></div>
+          </div>
         </div>
 
         <div class="mu-side">
@@ -1189,14 +1200,6 @@
           </div>
 
           <div data-for="party">
-          <div class="hidden" id="py-card">
-          <div class="section-label">In the party without an emulator</div>
-          <div class="card" id="py">
-            <div class="row"><div><div class="row-title" id="py-title"></div><div class="row-sub" id="py-sub"></div></div>
-              <div class="btn-row"><button class="btn small primary" id="py-in">Sign in</button><button class="btn small" id="py-leave">Leave</button></div></div>
-            <div class="list" id="py-rooms"></div>
-          </div>
-          </div>
           <div class="section-label">Friends who can add songs</div>
           <div class="card">
             <div class="list" id="mb-profiles"></div>
