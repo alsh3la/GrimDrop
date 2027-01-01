@@ -541,7 +541,14 @@ with sync_playwright() as p:
     assert page.is_hidden("#py-in") and page.is_hidden("#mb-mumu-row") and page.inner_text("#py-name") == "GrimBot"
     page.evaluate("() => document.activeElement.blur()"); page.evaluate("() => party({})"); assert page.input_value("#mb-emu") == "none"
     page.click("#py-rooms button"); expect("pyJoin {id: p1}", "join")
-    page.evaluate("() => party({ state: 'in', text: \"In RS's party. Everyone hears the music\", rooms: [] })")
+    page.evaluate("() => party({ state: 'in', text: \"In RS's party. Everyone hears the music\", rooms: [], people: [{ id: '42', name: 'GrimBot', platform: 'MOBILE_APP', hears: false, me: true }, { id: '1', name: 'RS', platform: 'PS5', hears: true }, { id: '2', name: '<b>Omar</b>', platform: 'PS4', hears: true }, { id: '3', name: 'Ali', platform: 'MOBILE_APP', hears: false }] })")
+    talks = lambda: page.evaluate("[...document.querySelectorAll('#py-people .talks')].map((e) => e.dataset.person)")
+    assert page.locator("#py-people .vc-tile").count() == 4 and "<b>Omar</b>" in page.inner_text("#py-people") and "Connecting" in page.inner_text('[data-person="3"]') and talks() == ["42"], talks()
+    page.evaluate("() => onMessage({ type: 'partyTalk', ids: ['1'] })"); assert talks() == ["42", "1"]; page.evaluate("() => onMessage({ type: 'partyTalk', ids: null })"); assert talks() == ["42"]
+    page.evaluate("() => { onMessage({ type: 'partyTalk', ids: ['1'] }); onMessage({ type: 'partyPicture', id: '2', picture: document.querySelector('link[rel=icon]')?.href?.startsWith('data:') ? document.querySelector('link[rel=icon]').href : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==' }); }")
+    assert page.locator('[data-person="2"] img').count() == 1 and talks() == ["42", "1"]
+    assert page.evaluate("document.getElementById('mu-queue').getBoundingClientRect().top < document.getElementById('ly').getBoundingClientRect().top"), "the queue comes before the words"
+    page.click('[data-place-to="pc"]'); assert page.is_hidden("#py-card"); page.evaluate("() => party({})"); assert page.is_hidden("#py-card"); page.click('[data-place-to="party"]'); assert page.is_visible("#py-card")
     if shots: page.screenshot(path=os.path.join(shots, "music-no-emulator.png"), full_page=True)
     page.click("#py-leave"); expect("pyLeave", "leave")
     page.click("label:has(#py-auto)"); expect("pyAuto {on: false}", "joining by itself")

@@ -11,6 +11,8 @@ public sealed class PartyBot : IDisposable
     public sealed record Room(string Id, string Title, string Members);
     /// State: off, waiting (for an invitation), joining, in, bad.
     public sealed record Look(string State, string Text, string RoomId, int Members, int Reached, IReadOnlyList<Room> Rooms);
+    /// Someone in the party. Hears: the music gets to them. Me: the bot.
+    public sealed record Person(string Id, string Name, string Platform, bool Hears, bool Me);
     private sealed class Options { public bool Auto { get; set; } = true; public string Follow { get; set; } = ""; public bool Wake { get; set; } }
 
     private readonly HttpClient _http;
@@ -28,6 +30,17 @@ public sealed class PartyBot : IDisposable
     private volatile bool _leave;
 
     public event Action? Changed;
+    /// While Watched: who talks now (null: can't be told), each time that changes.
+    public event Action<IReadOnlyList<string>?>? Talking;
+    /// Someone's picture came (account, data: address).
+    public event Action<string, string>? Picture;
+    public IReadOnlyList<Person> People { get; private set; } = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _pictures = new();
+    public IReadOnlyDictionary<string, string> Pictures => _pictures;
+    private volatile bool _watched;
+    private volatile PartyVoice? _voice;
+    /// The party page is open. Grim only measures voices then.
+    public bool Watched { get => _watched; set { _watched = value; if (_voice is { } v) v.Watched = value; } }
     /// The checks on the page: name, ok/warn/bad/unknown, text.
     public event Action<string, string, string>? Check;
     public Look Now { get; private set; } = new("off", "", "", 0, 0, []);
@@ -133,10 +146,40 @@ public sealed class PartyBot : IDisposable
     public void Leave() { _leave = true; Nudge(); }
     private void Nudge() => _line.Writer.TryWrite(new JsonObject());
 
+    private IReadOnlyList<Person> _shown = [];
+
+    /// Looks at who talks, five times a second, as long as this voice is in the party.
+    private async Task TellTalkingAsync(PartyVoice voice)
+    {
+        IReadOnlyList<string>? was = [];
+        for (; _voice == voice; await Task.Delay(200))
+        {
+            if (!_watched) { was = []; await Task.Delay(800); continue; }
+            var now = voice.Talking;
+            if (now is null == was is null && (now is null || now.SequenceEqual(was!))) continue;
+            Talking?.Invoke(was = now);
+        }
+    }
+
+    private async Task GetPicturesAsync(IReadOnlyList<PartyMember> members, CancellationToken ct)
+    {
+        foreach (var m in members)
+        {
+            if (m.Account.Length == 0 || !_pictures.TryAdd(m.Account, "")) continue;
+            try { if (await _api.PictureAsync(m.Account, ct) is { Length: > 0 } p) { _pictures[m.Account] = p; Picture?.Invoke(m.Account, p); } }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { Log.Quiet(ex); }
+            catch (OperationCanceledException) { _pictures.TryRemove(m.Account, out _); return; }
+        }
+    }
+
     private void Show(string state, string text, PartyRoom? room = null, int reached = 0, IReadOnlyList<Room>? rooms = null)
     {
+        People = state == "in" && room is not null && _voice is { } voice
+            ? [.. room.Members.Where(m => m.Account.Length > 0).DistinctBy(m => m.Account).Select(m => new Person(m.Account, m.Name, m.Platform, voice.Reaches(m.Account), m.Account == _signIn.AccountId)).OrderByDescending(p => p.Me)] : [];
+        var same = People.SequenceEqual(_shown);
+        _shown = People;
         var now = new Look(state, text, room?.Id ?? "", room?.Members.Count ?? 0, reached, rooms ?? []);
-        if (now with { Rooms = [] } == Now with { Rooms = [] } && now.Rooms.SequenceEqual(Now.Rooms)) return;
+        if (now with { Rooms = [] } == Now with { Rooms = [] } && now.Rooms.SequenceEqual(Now.Rooms) && same) return;
         Now = now;
         Check?.Invoke("psapp", state switch { "in" => reached > 0 ? "ok" : "warn", "bad" => "bad", "off" => "unknown", _ => "warn" }, text);
         Changed?.Invoke();
@@ -182,7 +225,7 @@ public sealed class PartyBot : IDisposable
         async Task OutAsync(bool tell)
         {
             var (v, r) = (voice, room);
-            (voice, room) = (null, null);
+            (voice, room, _voice) = (null, null, null);
             if (v is not null) await v.DisposeAsync();
             if (!tell || r is null) return;
             using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -250,7 +293,9 @@ public sealed class PartyBot : IDisposable
                             Log.Info("party", "joined a party");
                             dropped = false;
                             room = next;
-                            voice = new PartyVoice(_api, _hosts, next.Id, _signIn.AccountId, music);
+                            voice = new PartyVoice(_api, _hosts, next.Id, _signIn.AccountId, music) { Watched = _watched };
+                            _voice = voice;
+                            _ = TellTalkingAsync(voice);
                             lock (_done) _done.Remove(next.Id);
                             changed = true;
                         }
@@ -279,6 +324,7 @@ public sealed class PartyBot : IDisposable
                         room = now;
                     }
                     await voice.UpdateAsync(room.Members, ct);
+                    if (room.Members.Any(m => m.Account.Length > 0 && !_pictures.ContainsKey(m.Account))) _ = GetPicturesAsync(room.Members, ct);
                     var (others, reached) = (room.Members.Count - 1, voice.Reached);
                     Show("in", others == 0 ? $"In {room.Title}, alone" : reached == 0 ? $"In {room.Title}, connecting the sound…"
                         : $"In {room.Title}. {(reached >= others ? "Everyone hears" : $"{reached} of {others} hear")} the music{(voice.OnRelay ? " (through Sony's relay)" : "")}", room, reached);

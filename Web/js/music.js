@@ -53,7 +53,7 @@ function muState(place) {
       note: !on && asked.length ? `${asked.join(", ")} asked to start the bot` : "",
       song: c ? { title: c.title, by: s.stalled ? "Getting the song…" : c.auto ? "From your playlist" : c.requested_by ? `Asked for by ${c.requested_by}` : "", duration: c.duration || 0 } : null,
       position: (s.position || 0) + (s.paused || s.stalled || !c ? 0 : (Date.now() - mb.got) / 1000), paused: !!s.paused || !c, loop: !!s.loop, volume: s.volume ?? 70,
-      queue: (s.queue || []).map((t) => ({ title: t.title, by: t.requested_by || "", duration: t.duration })) };
+      queue: (s.queue || []).map((t) => ({ title: t.title, by: t.requested_by ? `Added by ${t.requested_by}` : "", duration: t.duration })) };
   }
   const on = dm?.phase === "on", p = on ? dmNow() : null, room = on ? dmRoom() : null;
   return { ...none, ready: !!dm?.token, on, working: !on && !!dm?.on, failed: !!dm?.failed, canStop: !!dm?.on, volume: p?.volume ?? 50,
@@ -130,6 +130,11 @@ function muRow(t, i, buttons) {
 function muDraw() {
   muDrawPlaces();
   const place = mu.place, s = muState(place), bot = place !== "pc";
+  // In the party without an emulator the page is laid out like a voice channel: people, song, queue, and then the words.
+  const channel = place === "party" && mb?.dev?.emulator === "none";
+  $("mu-main").classList.toggle("channel", channel);
+  $("py-card").classList.toggle("hidden", !channel);
+  if ($("ly").previousElementSibling?.id === (channel ? "mu-player" : "mu-queue-part")) $(channel ? "mu-queue-part" : "mu-player").after($("ly"));
   $("mb-setup").classList.toggle("hidden", place !== "party" || s.ready);
   $("mb-update-card").classList.toggle("hidden", place !== "party" || !s.ready || (!mb.outdated && !mb.updating));
   $("dm-setup").classList.toggle("hidden", place !== "discord" || s.ready);

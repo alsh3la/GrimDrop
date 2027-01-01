@@ -1159,6 +1159,23 @@ button.art-item { cursor: pointer; }
 .mu-player .volume input { min-width: 0; flex: 1; }
 .mu-ctl { align-self: start; }
 .player-time input { flex: 1; min-width: 0; }
+/* The party like a voice channel (js/musicbot.js) */
+.vc { margin-bottom: 14px; }
+.vc-head { display: flex; align-items: center; gap: 12px; padding: 14px var(--pad); }
+.vc-head > svg { flex: none; width: 22px; height: 22px; color: var(--ok); }
+.vc-head > div:first-of-type { flex: 1; min-width: 0; }
+.vc-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; padding: 0 var(--pad) var(--pad); }
+.vc-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 16px 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); text-align: center; }
+.vc-tile b { max-width: 100%; margin-top: 8px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vc-tile small { color: var(--text-3); font-size: 12px; min-height: 16px; }
+.vc-face { width: 64px; height: 64px; border-radius: 50%; outline: 3px solid transparent; outline-offset: 3px; transition: outline-color .12s; }
+.vc-face img, .vc-face svg { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; stroke: none; }
+.vc-face text { fill: #fff; font: 700 18px var(--display); }
+.vc-tile.talks .vc-face { outline-color: var(--ok); }
+.vc-tile.away { opacity: .55; }
+.channel .transport .icon-btn { width: 44px; height: 44px; }
+.channel .transport .icon-btn svg { width: 24px; height: 24px; }
+.channel .transport .icon-btn.play { width: 56px; height: 56px; }
 .mu .q-row > .cover { width: 40px; border-radius: 8px; }
 .mu .q-row .app-body { flex: 1; min-width: 0; text-align: left; }
 .mu .q-row .t-actions { align-items: center; gap: 4px; }

@@ -1,12 +1,13 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using Concentus;
 using SIPSorcery.Net;
 using SIPSorceryMedia.Abstractions;
 
 namespace Drop;
 
 /// The bot's voice in one party: a direct connection to every member, or Sony's relay when a member's app asks for it. It only sends:
-/// what the members say is thrown away undecoded. Everything here is called from one place at a time (PartyBot's loop).
+/// what the members say is never played or kept. Only while the party page is open, Grim measures how loud it is, to show who talks. Everything here is called from one place at a time (PartyBot's loop).
 /// From CrossParty (https://github.com/npanu420/CrossParty, MIT, see LICENSE.CrossParty.txt), changed for Grim: music only, members who come
 /// back or reconnect, retries, and long parties.
 public sealed class PartyVoice : IAsyncDisposable
@@ -16,14 +17,33 @@ public sealed class PartyVoice : IAsyncDisposable
     /// A phone makes the first move itself; if it doesn't, Grim does after this long.
     private static readonly TimeSpan PhoneFirst = TimeSpan.FromSeconds(8), GiveUp = TimeSpan.FromSeconds(25);
 
-    private sealed class Peer(string platform, RTCPeerConnection line, bool asked, int number)
+    private sealed class Peer(string who, string platform, RTCPeerConnection line, bool asked, int number)
     {
-        public readonly string Platform = platform;
+        public readonly string Who = who, Platform = platform;
         public readonly RTCPeerConnection Line = line;
         public readonly bool Asked = asked;                  // Grim made the offer
         public readonly int Number = number;
         public readonly DateTime Since = DateTime.UtcNow;
         public bool Listening;
+        public long Talked;                                  // when they last said something, on Environment.TickCount64
+        private IOpusDecoder? _ear;
+        private readonly short[] _sound = new short[PartyEncoder.Rate * 120 / 1000];
+        private int _heard;
+
+        /// Every third packet is enough to see whether someone talks.
+        public void Hear(byte[] packet)
+        {
+            if (packet.Length < 3 || _heard++ % 3 != 0) return;
+            try
+            {
+                _ear ??= OpusCodecFactory.CreateDecoder(PartyEncoder.Rate, 1);
+                var n = _ear.Decode(packet, _sound, _sound.Length, false);
+                long all = 0;
+                for (var i = 0; i < n; i++) all += _sound[i] * _sound[i];
+                if (n > 0 && Math.Sqrt((double)all / n) > 350) Talked = Environment.TickCount64;       // about -40 dB: a voice, not a room
+            }
+            catch (Exception ex) { Log.Quiet(ex); }
+        }
         public string Their = "";                            // which of their offers this answers
         public bool Answered;
         public double Lost = -1;                             // part of the sound that doesn't get there, as their app says; -1: it doesn't say
@@ -54,6 +74,13 @@ public sealed class PartyVoice : IAsyncDisposable
     public bool OnRelay => _relay is not null;
     /// How many members the music reaches. On the relay Sony passes it on to everyone there.
     public int Reached => _relay is { } r ? r.Others : _sendTo.Count(p => p.On);
+
+    /// Someone looks at the party page.
+    public volatile bool Watched;
+    /// Who talks right now. null: on the relay everyone comes as one sound, so nobody can tell.
+    public IReadOnlyList<string>? Talking => OnRelay ? null : [.. _sendTo.Where(p => p.On && Environment.TickCount64 - Volatile.Read(ref p.Talked) < 450 && p.Talked > 0).Select(p => p.Who)];
+    /// Whether the music reaches this member.
+    public bool Reaches(string who) => OnRelay ? Reached > 0 : _sendTo.Any(p => p.Who == who && p.On);
 
     /// Who gets the music worst, and how much of it is lost on the way. null: nobody's app says.
     public (string Who, double Lost)? Worst
@@ -98,6 +125,7 @@ public sealed class PartyVoice : IAsyncDisposable
         foreach (var p in _peers.Values.Where(p => !p.Listening))
         {
             p.Listening = true;
+            p.Line.OnRtpPacketReceived += (_, media, said) => { if (Watched && media == SDPMediaTypesEnum.audio) p.Hear(said.Payload); };
             p.Line.OnReceiveReport += (_, _, said) =>
             {
                 var about = said.ReceiverReport?.ReceptionReports?.FirstOrDefault() ?? said.SenderReport?.ReceptionReports?.FirstOrDefault();
@@ -123,7 +151,7 @@ public sealed class PartyVoice : IAsyncDisposable
     private async Task OfferAsync(string who, string platform, CancellationToken ct)
     {
         var number = _numbers[who] = _numbers.GetValueOrDefault(who) + 1;
-        var peer = _peers[who] = new Peer(platform, Open(true), true, number);
+        var peer = _peers[who] = new Peer(who, platform, Open(true), true, number);
         Refresh();
         try
         {
@@ -167,7 +195,7 @@ public sealed class PartyVoice : IAsyncDisposable
         Drop(said.From);
         var platform = said.Platform switch { 5 => "PS5", 3 => "PS4", _ => "MOBILE_APP" };
         if (int.TryParse(number, out var n)) _numbers[said.From] = Math.Max(n, _numbers.GetValueOrDefault(said.From));
-        var peer = _peers[said.From] = new Peer(platform, Open(false), false, n) { Their = their };
+        var peer = _peers[said.From] = new Peer(said.From, platform, Open(false), false, n) { Their = their };
         Refresh();
         try
         {
