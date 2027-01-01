@@ -89,7 +89,7 @@ your bot › Bot Settings › Configure Mini App. Without that the button opens 
 
 | Command | Default | What |
 |---|---|---|
-| `/limit <songs> <sec> <votes>` | 3 10 2 | Songs waiting per person, seconds between adds, votes to skip someone else's song |
+| `/limit <songs> <sec> <votes>` | 3 10 2 | Songs waiting per person, seconds between adds, votes to skip someone else's song (0: no voting, anyone can skip) |
 | `/voteskip` | | `/skip` on someone else's song counts as a vote; your own song skips at once |
 | `/idle <min\|off>` | 20 | No requests for that long → bot and emulator turn off; you get a Telegram alert |
 | `/autoplay <playlist link>` | off | Your playlist plays by itself when nothing else does; `/autoplay on\|off\|shuffle\|order`. A person's song always comes first. Without an emulator it only plays while someone in the party hears it |

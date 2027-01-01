@@ -242,8 +242,8 @@ test("rules from Grim: owner only, kept inside sane limits; friends don't see ow
   const [r, h] = await room();
   r.s.profiles = [{ id: "1", name: "Ali", token: "friend-token-12345678" }];
   assert.equal((await h.http("/api/settings", "friend-token-12345678", { perUser: 50 })).status, 403);
-  const { rules } = await (await h.http("/api/settings", "first-owner-token", { perUser: 5, voteNeed: 0, autoDelete: 3, radio: true, cooldown: "x", owner: "hack" })).json();
-  assert.deepEqual([rules.perUser, rules.voteNeed, rules.autoDelete, rules.radio, rules.cooldown], [5, 1, 15, true, 10]);
+  const { rules } = await (await h.http("/api/settings", "first-owner-token", { perUser: 5, voteNeed: -2, autoDelete: 3, radio: true, cooldown: "x", owner: "hack" })).json();
+  assert.deepEqual([rules.perUser, rules.voteNeed, rules.autoDelete, rules.radio, rules.cooldown], [5, 0, 15, true, 10]);
   assert.equal(r.s.owner, null);
   const mine = await (await h.http("/api/state", "first-owner-token")).json(), theirs = await (await h.http("/api/state", "friend-token-12345678")).json();
   assert.ok(mine.version >= 3 && mine.rules && mine.lists);
@@ -603,4 +603,24 @@ test("a group that gets a new id stays enabled; one that isn't enabled says so",
   assert.match(g.last(), /Wrong token/);
   await g.say("/claim", OWNER, "RS", -1008888888888);
   assert.match(g.last(), /enabled for/);
+});
+
+test("voting off: any friend skips at once, and two taps skip one song", async () => {
+  const [r, h] = await room({ pages: { getChatMember: { ok: true, result: { status: "member" } } } });
+  r.s.cooldown = 0;
+  const go = async (who, what, body) => (await page(r, who, what, body)).json();
+  const ali = signed(2), sara = signed(4, "Sara");
+  for (const n of "abc") await h.say(`/p ${n}`, 3, "Omar");
+  assert.equal((await go(signed(OWNER, "RS"), "set", { voteNeed: 0 })).rules.voteNeed, 0);
+  const st = await go(ali, "state"), id = st.current.id;
+  assert.equal(st.votes.need, 0);
+  assert.match((await go(ali, "skip", { id })).say, /Skipped a/);
+  await h.ended({ skipped: true });
+  assert.match((await go(sara, "skip", { id })).say, /already over/);   // her page still showed the first song
+  assert.equal(r.s.current.title, "b - Song");
+  await h.say("/skip", 4, "Sara");
+  assert.match(h.last(), /Skipped b/);
+  await h.say("/limit 3 10 off", OWNER, "RS");
+  assert.match(h.last(), /no voting/);
+  assert.equal(r.s.voteNeed, 0);
 });

@@ -92,7 +92,7 @@ now(){const c=S.current;
   return`<section class="now">${art(c.title,c.url)}<div><h1 dir="auto">${esc(c.title)}</h1><small>${S.stalled?'Getting the song…':c.auto?'Plays by itself':`Added by ${mine?'you':esc(c.by||'someone')}`}</small></div>
   <div class="bar"><span id="pos"></span><i><b id="fill"></b></i><span>${c.duration?time(c.duration):''}</span></div>
   <div class="acts">${ib('fav',keep(c),I.heart,isFav(c)?'Remove from favorites':'Keep in favorites',isFav(c)?'on':'')}${S.owner?`${ib('pause',0,S.paused?I.play:I.pause,S.paused?'Play':'Pause','play')}${ib('skip',0,I.skip,'Skip')}${ib('stop',0,I.stop,'Stop and clear the queue')}`
-    :mine||c.auto?`<button class="btn wide" data-do="skip">${I.skip}Skip${mine?' my song':''}</button>`:`<button class="btn wide" data-do="skip" ${v.mine?'disabled':''}>${I.skip}${v.mine?'You voted':'Vote to skip'}, ${v.have} of ${v.need}</button>`}</div></section>${next()}`},
+    :mine||c.auto||!v.need?`<button class="btn wide" data-do="skip">${I.skip}Skip${mine?' my song':''}</button>`:`<button class="btn wide" data-do="skip" ${v.mine?'disabled':''}>${I.skip}${v.mine?'You voted':'Vote to skip'}, ${v.have} of ${v.need}</button>`}</div></section>${next()}`},
 add(){const q=u.q.trim(),l=q?u.found:S.top;
   return`<section><h1>Add a song</h1><label class="find">${I.find}<input id="q" type="search" placeholder="Song name, artist or link" autocomplete="off" aria-label="Search"></label>
   <small>${S.owner?'You have no limit.':S.left===null?'Add as many as you like.':S.left?`You can add ${many(S.left)} now.`:`Your ${S.limit} spots are full. Add more when one has played.`}</small></section>
@@ -106,7 +106,7 @@ ctl(){const opt=(k,o)=>`<select id="set-${k}" data-set="${k}" aria-label="${k}">
   <div class="row set"><b>Volume</b><input type="range" id="vol" max="130" value="${S.volume}" aria-label="Volume"><span id="voln">${S.volume}</span></div></div></section>
   <section><h2>Playlists</h2><div class="list">${(u.lists||[]).map(l=>row(l,many(l.count)+(l.pc?' · Your PC':''),ib('list',keep(l),I.plus,`Add ${l.name}`,'add'))).join('')}
   ${set('Play my playlist by itself',S.auto.count?`${many(S.auto.count)}, when nobody has added one`:'Choose one in Grim first',`<input type="checkbox" class="sw" id="set-auto" data-flag="auto" ${S.auto.on?'checked':''} ${S.auto.count?'':'disabled'} aria-label="Play my playlist by itself">`)}</div></section>
-  <section><h2>Friends</h2><div class="list">${set('Songs on my PC','Who can find them',opt('own',[['all','Everyone'],['me','Only me'],['off','Nobody']]))}${set('Songs waiting','For each friend',opt('perUser',per))}</div></section>`}};
+  <section><h2>Friends</h2><div class="list">${set('Songs on my PC','Who can find them',opt('own',[['all','Everyone'],['me','Only me'],['off','Nobody']]))}${set('Songs waiting','For each friend',opt('perUser',per))}${set('Skipping',"Someone else's song",opt('voteNeed',[[0,'No voting'],[1,'1 vote'],[2,'2 votes'],[3,'3 votes'],[4,'4 votes'],[5,'5 votes']]))}</div></section>`}};
 const next=()=>`<section><div class="head"><h2>Up next</h2><small>${many(S.queue.length)}</small></div><div class="list">${S.queue.map(x=>row(x,x.auto?'Plays by itself':x.by===S.me?'<span class="mine">Added by you</span>':`Added by ${esc(x.by||'someone')}`,(S.owner&&S.queue.length>1?ib('first',keep(x),I.next,`Play ${x.title} next`):'')+(S.owner||x.by===S.me?ib('drop',keep(x),I.x,`Remove ${x.title}`):''))).join('')||'<div class="none">Nothing waiting. Add a song.</div>'}</div></section>`;
 const tick=()=>{const c=S?.current;if(!$('fill')||!c)return;let p=S.position+(S.paused||S.stalled?0:(Date.now()-u.got)/1000);if(c.duration)p=Math.min(p,c.duration);$('pos').textContent=time(p);$('fill').style.width=(c.duration?p/c.duration*100:0)+'%'};
 let was='';
@@ -144,7 +144,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-do],[data-
   if(d.do==='fav')return ask('fav',{...x,on:!isFav(x)});
   if(d.do==='stop'&&tg?.showConfirm&&S.queue.length)return tg.showConfirm('Stop and clear the queue?',y=>y&&ask('stop'));
   if(d.do==='add')b.disabled=true;
-  ask(d.do,{add:x,drop:{id:x?.id},first:{id:x?.id},list:{name:x?.name,pc:x?.pc},power:{on:true}}[d.do]||{})});
+  ask(d.do,{add:x,drop:{id:x?.id},first:{id:x?.id},list:{name:x?.name,pc:x?.pc},power:{on:true},skip:{id:S.current?.id}}[d.do]||{})});
 document.addEventListener('input',e=>{u.touched=Date.now();
   if(e.target.id==='q'){u.q=e.target.value;u.found=null;clearTimeout(typing);const q=u.q.trim();if(q)typing=setTimeout(()=>ask('search',{q}),450);draw()}
   if(e.target.id==='vol'){u.hold='vol';$('voln').textContent=e.target.value}});
