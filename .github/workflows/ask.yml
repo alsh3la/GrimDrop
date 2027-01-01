@@ -32,7 +32,7 @@ jobs:
   # A model that Ollama has, in place of Grim's own.
   ollama:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:

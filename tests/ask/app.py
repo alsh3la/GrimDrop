@@ -155,6 +155,14 @@ try:
         time.sleep(1)
         left = [str(f.relative_to(home)) for f in home.rglob("*") if f.is_file()]
         check(sorted(left) == ["catalog.json", "installed.json"], "removed: nothing of it is left, the model neither", left)
+
+        # The other one, beside what was there before
+        page.evaluate("() => { said = {}; }")
+        page.click('[data-id="bookmarks"] [data-ad="add"]')
+        page.click('[data-page="addon-bookmarks"]', timeout=60000)
+        page.wait_for_function("() => said.all", timeout=30000)
+        check(page.is_visible("#bm-pick") and page.evaluate("said.all.file") is None, "Bookmarks asks for a file", page.evaluate("said.all"))
+        page.screenshot(path=str(shots / "6-bookmarks.png"))
 finally:
     grim.kill()
     grim.wait()
