@@ -225,6 +225,7 @@ function saveMbDevice() {
                      device: $("mb-device").value, iphone: $("mb-iphone").value.trim() });
 }
 ["mb-emu", "mb-mumu", "mb-device", "mb-iphone"].forEach((id) => $(id).addEventListener("change", saveMbDevice));
+$("mb-copy-app").addEventListener("click", () => { if (mb?.panel) send("mbCopy", { text: `${new URL(mb.panel).origin}/app`, label: "the music page's address" }); });
 $("mb-open-panel").addEventListener("click", () => send("mbPanel"));
 $("mb-copy-panel").addEventListener("click", () => mb?.panel && send("mbCopy", { text: mb.panel, label: "your panel link" }));
 $("mb-open-folder").addEventListener("click", () => send("mbFolder"));

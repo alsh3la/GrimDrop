@@ -454,7 +454,7 @@ One page for everything that plays, each place with its own song, queue and play
 - **PlayStation party**: the PS Music Bot (`MusicBot`), with friends, limits, checks and setup below it. With *Setup › Emulator › No emulator*
   Grim joins the party itself (`Party`): no Android, so it suits an old PC. Sign in to a spare PlayStation account, turn the bot on and invite that account.
   *From this PC* picks songs, albums and playlists for the party, and `/pc` does that in Telegram; friends can also send
-  songs as files. It sends only the bot's virtual cable, never a microphone. Sony doesn't allow other apps to do this and can ban the account. The party part comes from
+  songs as files. `/music` opens a page inside Telegram with all of it, so nobody needs the commands (`MusicBot/app.html`). It sends only the bot's virtual cable, never a microphone. Sony doesn't allow other apps to do this and can ban the account. The party part comes from
   [CrossParty](https://github.com/npanu420/CrossParty) by npanu420 (MIT, `Party/LICENSE.CrossParty.txt`).
 - **Discord**: your Discord music bot. Add songs, skip, pause, loop, change the queue and play the playlists its owner can see.
 

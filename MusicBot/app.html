@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Party music</title>
+<!-- The music page that opens inside Telegram (/music). The Worker checks who opened it: worker.js, appUser and appDo. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#050508;--card:#0e0e15;--up:#1d1c26;--line:rgba(214,205,255,.12);--ink:#f3f1f8;--ink2:#bdb8ca;--ink3:#9a95aa;--v:#7c52f0;--v2:#9f80ff;--ok:#45d483;--bad:#ff7469}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color-scheme:dark;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--v2);outline-offset:2px}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;margin:0;line-height:1.05;overflow-wrap:anywhere}
+h1{font-size:34px;font-weight:700}h2{font-size:23px;font-weight:600}
+small{font-size:14px;color:var(--ink3);display:block}
+#app{max-width:520px;min-height:100%;margin:auto;display:flex;flex-direction:column}
+main{flex:1;padding:18px 16px 110px;display:grid;gap:22px;align-content:start}
+section{display:grid;gap:10px}
+.now{gap:14px;justify-items:center;text-align:center}
+.art{position:relative}.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.now .art{width:min(62vw,270px);border-radius:22px;box-shadow:0 20px 60px rgba(124,82,240,.28)}
+.art{aspect-ratio:1;overflow:hidden;flex:none}.art svg{width:100%;height:100%;stroke:none}
+.bar{width:100%;display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.bar i{flex:1;height:6px;border-radius:3px;background:var(--up);overflow:hidden}.bar b{display:block;height:100%;background:var(--v2)}
+.acts{display:flex;gap:10px;width:100%;align-items:center;justify-content:center}
+.btn{min-height:50px;padding:0 18px;border-radius:13px;background:var(--up);font-weight:600;display:flex;align-items:center;justify-content:center;gap:9px}
+.btn.main{background:var(--v);color:#fff}.btn.wide{flex:1}.btn.bad{color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:default}
+.ico{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--ink2)}
+.ico.on{color:var(--v2)}.ico.on svg{fill:currentColor}.ico.play{width:66px;height:66px;background:#fff;color:#111}.ico.add{background:var(--up);color:#fff}.ico.done{color:var(--ok)}
+.list{background:var(--card);border-radius:18px;box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:9px 8px 9px 12px;min-height:66px}
+.row+.row{border-top:1px solid var(--line)}
+.row .art{width:46px;border-radius:10px}.row>div:not(.art){flex:1}
+.row b{display:block;text-align:left;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mine{color:var(--v2)}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.find{display:flex;align-items:center;gap:10px;height:54px;padding:0 14px;border-radius:15px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink3)}
+.find:focus-within{box-shadow:inset 0 0 0 2px var(--v2)}
+.find input{flex:1;height:100%;border:0;background:none;outline:0;color:var(--ink);font-size:17px}
+.none{padding:22px 16px;text-align:center;color:var(--ink2)}
+.set{padding:10px 14px;white-space:normal}.set small{white-space:normal}
+select{height:44px;border:0;border-radius:10px;background:var(--up);padding:0 10px;max-width:46%}
+input[type=range]{flex:1;accent-color:var(--v2);height:44px}
+.sw{appearance:none;width:52px;height:32px;margin:6px;border-radius:16px;background:var(--up);position:relative;flex:none;cursor:pointer;transition:background .15s}
+.sw::after{content:"";position:absolute;inset:4px auto auto 4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:translate .15s}
+.sw:checked{background:var(--v)}.sw:checked::after{translate:20px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#08080c;border-top:1px solid var(--line)}
+nav div{max-width:520px;margin:auto;display:flex;padding:6px 8px calc(10px + var(--tg-safe-area-inset-bottom,0px))}
+nav button{flex:1;min-height:56px;display:grid;justify-items:center;align-content:center;gap:3px;font-size:13px;font-weight:500;color:var(--ink3);border-radius:12px}
+nav [aria-current=page]{color:var(--v2)}
+#toast{position:fixed;left:50%;bottom:94px;translate:-50%;width:max-content;max-width:calc(100vw - 32px);padding:12px 18px;border-radius:13px;background:#f3f1f8;color:#14121c;font-weight:500;opacity:0;pointer-events:none;transition:opacity .15s}
+#toast.show{opacity:1}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.hide{display:none!important}
+</style></head><body>
+<div id="app"><main id="view"></main></div>
+<nav aria-label="Pages"><div id="tabs"></div></nav>
+<div id="toast" role="status"></div>
+<input type="file" id="file" class="hide" accept="audio/*,.mp3,.m4a,.flac,.ogg,.wav" aria-label="Song file">
+<script>
+{
+const tg=window.Telegram?.WebApp;
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I={play:svg('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),pause:svg('<path d="M8 6v12M16 6v12" stroke-width="3.6"/>'),skip:svg('<path d="M6 6v12l9-6zM18 6v12"/>'),stop:svg('<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>'),heart:svg('<path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20z"/>'),plus:svg('<path d="M12 5v14M5 12h14"/>'),check:svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),x:svg('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),find:svg('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>'),note:svg('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),dial:svg('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),up:svg('<path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19h14"/>'),next:svg('<path d="M12 19V6M6.5 11.5 12 6l5.5 5.5"/>')};
+const yt=u=>{const m=/^https:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]{11})/.exec(u);return m?`<img src="https://i.ytimg.com/vi/${m[1]}/mqdefault.jpg" alt="" loading="lazy">`:''};
+const H=[[222,28],[338,42],[268,190],[14,48],[196,340],[288,20],[174,55],[238,310]];
+const art=(n,url="")=>{let h=2166136261;for(const c of n)h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;h=(h^(h>>>15))>>>0;const[a,b]=H[h%8],x=20+(h>>>7)%60,y=25+(h>>>12)%45;
+  const s=[`<circle cx="${x}" cy="${y}" r="24" fill="hsl(${b} 80% 72%)"/><path d="M0 74Q25 60 50 72T100 68V100H0z" fill="hsl(${a} 60% 14%)"/>`,`<path d="M0 100 ${x} 28 100 100z" fill="hsl(${b} 70% 62%)"/><path d="M30 100 78 50 118 100z" fill="hsl(${a} 55% 17%)"/>`,[36,26,16,7].map((r,i)=>`<circle cx="50" cy="50" r="${r}" fill="hsl(${i%2?a:b} 65% ${i%2?18:66}%)"/>`).join('')][(h>>>4)%3];
+  return`<div class="art"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M0 0h100v100H0z" fill="hsl(${a} 55% 34%)"/>${s}</svg>${yt(url)}</div>`};
+const time=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`,many=n=>`${n} ${n===1?'song':'songs'}`;
+// S: what the bot says. u: what this page remembers.
+let S=null,u={tab:'now',q:'',found:null,busy:false,lists:null,got:0,sent:0,bad:''},songs=[];
+let tt;const say=m=>{if(!m)return;$('toast').textContent=m;$('toast').classList.add('show');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('show'),2800)};
+const keep=x=>songs.push(x)-1;                      // buttons carry a number, not the song
+const ib=(act,i,icon,label,c='')=>`<button class="ico ${c}" data-do="${act}" data-i="${i}" aria-label="${esc(label)}">${icon}</button>`;
+const row=(x,sub,btn)=>`<div class="row">${art(x.title||x.name,x.url)}<div><b dir="auto">${esc(x.title||x.name)}</b><small dir="auto">${sub}</small></div>${btn}</div>`;
+const isFav=x=>S.favs.some(f=>f.url===x.url),waits=x=>S.current?.url===x.url||S.queue.some(q=>q.url===x.url);
+const addB=x=>waits(x)?`<span class="ico done" role="img" aria-label="In the queue">${I.check}</span>`:ib('add',keep(x),I.plus,`Add ${x.title}`,'add');
+const pcName=()=>S.ownerName?`${S.owner?'Your':esc(S.ownerName)+"'s"} PC`:'The PC';
+const from=x=>[x.list?'Playlist':x.url.startsWith('local:')?pcName():x.url.startsWith('tg:')?'Sent as a file':'Internet',x.duration?time(x.duration):''].filter(Boolean).join(' · ');
+const views={
+now(){const c=S.current;
+  if(!S.on)return`<section class="now">${art('The bot is off')}<h1>The bot is off</h1>${S.owner?`<button class="btn main" data-do="power" data-on="1">Turn the bot on</button>`:`<small>Songs you add wait until it's on.</small><button class="btn main" data-do="ask" ${S.asked?'disabled':''}>${S.asked?'The owner has been asked':'Ask the owner to start it'}</button>`}</section>${next()}`;
+  if(!c)return`<section class="now">${art('Nothing playing')}<h1>Nothing playing</h1><button class="btn main" data-tab="add">${I.plus}Add a song</button></section>${S.queue.length?next():''}`;
+  const mine=c.by===S.me,v=S.votes;
+  return`<section class="now">${art(c.title,c.url)}<div><h1 dir="auto">${esc(c.title)}</h1><small>${S.stalled?'Getting the song…':c.auto?'Plays by itself':`Added by ${mine?'you':esc(c.by||'someone')}`}</small></div>
+  <div class="bar"><span id="pos"></span><i><b id="fill"></b></i><span>${c.duration?time(c.duration):''}</span></div>
+  <div class="acts">${ib('fav',keep(c),I.heart,isFav(c)?'Remove from favorites':'Keep in favorites',isFav(c)?'on':'')}${S.owner?`${ib('pause',0,S.paused?I.play:I.pause,S.paused?'Play':'Pause','play')}${ib('skip',0,I.skip,'Skip')}${ib('stop',0,I.stop,'Stop and clear the queue')}`
+    :mine||c.auto?`<button class="btn wide" data-do="skip">${I.skip}Skip${mine?' my song':''}</button>`:`<button class="btn wide" data-do="skip" ${v.mine?'disabled':''}>${I.skip}${v.mine?'You voted':'Vote to skip'}, ${v.have} of ${v.need}</button>`}</div></section>${next()}`},
+add(){const q=u.q.trim(),l=q?u.found:S.top;
+  return`<section><h1>Add a song</h1><label class="find">${I.find}<input id="q" type="search" placeholder="Song name, artist or link" autocomplete="off" aria-label="Search"></label>
+  <small>${S.owner?'You have no limit.':S.left===null?'Add as many as you like.':S.left?`You can add ${many(S.left)} now.`:`Your ${S.limit} spots are full. Add more when one has played.`}</small></section>
+  ${q||l.length?`<section><h2>${q?'Results':'Played a lot here'}</h2><div class="list">${!l?'<div class="none">Searching…</div>':l.map(x=>row(x,from(x),addB(x))).join('')||'<div class="none">Nothing found. Try other words.</div>'}</div></section>`:''}
+  ${S.files?`<section><button class="btn" data-do="file" ${u.busy?'disabled':''}>${I.up}${u.busy?'Sending…':'Send a song from your phone'}</button><small>MP3 and other music files, up to 20 MB.</small></section>`:''}`},
+fav(){return`<section><h1>My favorites</h1><small>Tap the heart on a song that plays to keep it here.</small></section><section><div class="list">${[...S.favs].reverse().map(x=>row(x,from(x),ib('fav',keep(x),I.heart,`Remove ${x.title} from favorites`,'on')+addB(x))).join('')||'<div class="none">No favorites yet.</div>'}</div></section>`},
+ctl(){const opt=(k,o)=>`<select id="set-${k}" data-set="${k}" aria-label="${k}">${o.map(([v,n])=>`<option value="${v}" ${String(S.rules[k])===String(v)?'selected':''}>${n}</option>`).join('')}</select>`,set=(t,d,c)=>`<div class="row set"><div><b>${t}</b><small>${d}</small></div>${c}</div>`;
+  const per=[[1,'1 song'],[2,'2 songs'],[3,'3 songs'],[5,'5 songs'],[10,'10 songs'],[0,'No limit']];if(!per.some(([v])=>v===S.rules.perUser))per.push([S.rules.perUser,many(S.rules.perUser)]);
+  return`<section><h1>Your controls</h1><small>Friends don't see this page.</small></section><section><div class="list">
+  ${set('Music bot',S.on?'On':'Off',`<input type="checkbox" class="sw" id="set-on" data-flag="power" ${S.on?'checked':''} aria-label="Music bot">`)}
+  <div class="row set"><b>Volume</b><input type="range" id="vol" max="130" value="${S.volume}" aria-label="Volume"><span id="voln">${S.volume}</span></div></div></section>
+  <section><h2>Playlists</h2><div class="list">${(u.lists||[]).map(l=>row(l,many(l.count)+(l.pc?' · Your PC':''),ib('list',keep(l),I.plus,`Add ${l.name}`,'add'))).join('')}
+  ${set('Play my playlist by itself',S.auto.count?`${many(S.auto.count)}, when nobody has added one`:'Choose one in Grim first',`<input type="checkbox" class="sw" id="set-auto" data-flag="auto" ${S.auto.on?'checked':''} ${S.auto.count?'':'disabled'} aria-label="Play my playlist by itself">`)}</div></section>
+  <section><h2>Friends</h2><div class="list">${set('Songs on my PC','Who can find them',opt('own',[['all','Everyone'],['me','Only me'],['off','Nobody']]))}${set('Songs waiting','For each friend',opt('perUser',per))}</div></section>`}};
+const next=()=>`<section><div class="head"><h2>Up next</h2><small>${many(S.queue.length)}</small></div><div class="list">${S.queue.map(x=>row(x,x.auto?'Plays by itself':x.by===S.me?'<span class="mine">Added by you</span>':`Added by ${esc(x.by||'someone')}`,(S.owner&&S.queue.length>1?ib('first',keep(x),I.next,`Play ${x.title} next`):'')+(S.owner||x.by===S.me?ib('drop',keep(x),I.x,`Remove ${x.title}`):''))).join('')||'<div class="none">Nothing waiting. Add a song.</div>'}</div></section>`;
+const tick=()=>{const c=S?.current;if(!$('fill')||!c)return;let p=S.position+(S.paused||S.stalled?0:(Date.now()-u.got)/1000);if(c.duration)p=Math.min(p,c.duration);$('pos').textContent=time(p);$('fill').style.width=(c.duration?p/c.duration*100:0)+'%'};
+let was='';
+const draw=()=>{
+  if(u.bad){$('tabs').innerHTML='';$('view').innerHTML=`<section class="now">${art(u.bad)}<h1>${esc({member:'This is for the group',expired:'Open it again'}[u.bad]||"Can't reach the bot")}</h1><small>${esc({member:'Join the Telegram group where the bot plays, then open this page from there.',expired:'Close this page and open it from Telegram.'}[u.bad]||'Check your internet. This page tries again by itself.')}</small></section>`;was='';return}
+  if(!S)return;
+  if(u.tab==='ctl'&&!S.owner)u.tab='now';
+  songs=[];
+  const html=views[u.tab]();
+  if(html===was)return tick();
+  const f=document.activeElement?.id,el=f?$(f):null;
+  if(el?.matches('select,#vol')&&u.hold===f)return;          // it's being changed right now
+  const at=f==='q'?$('q').selectionStart:0;
+  $('view').innerHTML=was=html;
+  if($('q'))$('q').value=u.q;
+  if(f&&$(f)){$(f).focus({preventScroll:true});if(f==='q')$('q').setSelectionRange(at,at)}
+  $('tabs').innerHTML=[['now','Playing',I.note],['add','Add',I.plus],['fav','Favorites',I.heart],...(S.owner?[['ctl','Controls',I.dial]]:[])].map(([k,n,i])=>`<button data-tab="${k}" ${k===u.tab?'aria-current="page"':''}>${i}${n}</button>`).join('');
+  tick()};
+const ask=async(what,body={},raw)=>{
+  const n=++u.sent;let r;
+  try{const a=await fetch(`/api/app/${what}`,{method:'POST',headers:{'X-Telegram':tg?.initData||''},body:raw||JSON.stringify(body)});r=await a.json();if(!a.ok&&!r.error)r.error='net'}catch{r={error:'net'}}
+  if(r.error){if(!S||r.error!=='net')u.bad=r.error;else if(what!=='state')say("Can't reach the bot. Try again.");draw();return null}
+  const{say:m,found,q,lists,...st}=r;
+  u.bad='';
+  if(found&&q===u.q.trim())u.found=found;
+  if(lists)u.lists=lists;
+  if(n===u.sent||!S){S=st;u.got=Date.now()}              // an answer that came late is older news
+  if(m){say(m);tg?.HapticFeedback?.impactOccurred?.('light')}
+  draw();return r};
+let typing;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-do],[data-tab]');if(!b)return;u.touched=Date.now();const d=b.dataset;
+  if(d.tab){u.tab=d.tab;scrollTo(0,0);if(d.tab==='ctl'&&!u.lists)ask('lists');draw();return}
+  const x=songs[d.i];
+  if(d.do==='file')return $('file').click();
+  if(d.do==='fav')return ask('fav',{...x,on:!isFav(x)});
+  if(d.do==='stop'&&tg?.showConfirm&&S.queue.length)return tg.showConfirm('Stop and clear the queue?',y=>y&&ask('stop'));
+  if(d.do==='add')b.disabled=true;
+  ask(d.do,{add:x,drop:{id:x?.id},first:{id:x?.id},list:{name:x?.name,pc:x?.pc},power:{on:true}}[d.do]||{})});
+document.addEventListener('input',e=>{u.touched=Date.now();
+  if(e.target.id==='q'){u.q=e.target.value;u.found=null;clearTimeout(typing);const q=u.q.trim();if(q)typing=setTimeout(()=>ask('search',{q}),450);draw()}
+  if(e.target.id==='vol'){u.hold='vol';$('voln').textContent=e.target.value}});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;u.hold='';
+  if(t.id==='vol')ask('volume',{v:+t.value});
+  if(d.set)ask('set',{[d.set]:isNaN(t.value)?t.value:+t.value});
+  if(d.flag){was='';ask(d.flag,{on:t.checked})}
+  if(t.id==='file'&&t.files[0]){const f=t.files[0];t.value='';if(f.size>20*1024*1024)return say('Too big: 20 MB is the limit. Send it as MP3.');u.busy=true;draw();ask(`file?name=${encodeURIComponent(f.name)}`,0,f).finally(()=>{u.busy=false;draw()})}});
+document.addEventListener('error',e=>{if(e.target.matches?.('.art img'))e.target.remove()},true);          // the drawn picture is behind it
+document.addEventListener('focusin',e=>{if(e.target.matches('select'))u.hold=e.target.id});
+document.addEventListener('focusout',()=>{u.hold=''});
+// Often while someone uses the page, seldom when it just lies there, never in the background: Cloudflare's free plan counts requests.
+let last=0;
+const look=()=>{if(document.hidden||u.bad==='member'||u.bad==='expired')return;const every=Date.now()-(u.touched||0)<60000?4000:12000;if(Date.now()-last>=every){last=Date.now();ask('state')}};
+setInterval(()=>{tick();look()},1000);
+document.addEventListener('visibilitychange',()=>{last=0;look()});
+tg?.ready?.();tg?.expand?.();try{tg?.setHeaderColor?.('#050508');tg?.setBackgroundColor?.('#050508')}catch{}
+u.touched=Date.now();look();
+}
+</script></body></html>

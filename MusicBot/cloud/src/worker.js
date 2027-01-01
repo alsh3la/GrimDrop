@@ -15,9 +15,11 @@
 
 import { DurableObject } from "cloudflare:workers";
 import PANEL from "../../panel.html";
+import APP from "../../app.html";
 
 const HELP =
   "🎵 <b>PS Music Bot</b>\n" +
+  "/music — everything on one page, no commands needed\n" +
   "/play &lt;song or link&gt; — pick from 5 results\n" +
   "/p &lt;song&gt; — play the first result\n" +
   "/pc &lt;song&gt; — a song on the owner's PC · /pc — its playlists\n" +
@@ -33,13 +35,16 @@ const HELP =
   "/request — bot off? ask the owner to start it";
 
 /** Goes up with every change Grim needs to know about: Grim offers "Update" when the deployed one is older. */
-const WORKER_VERSION = 5;
+const WORKER_VERSION = 6;
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
 /** A song on the owner's PC: Grim's made-up name for it. Only that PC knows the file. */
 const isLocal = (url) => /^local:[0-9a-f]{16}$/.test(url);
+/** Whether these first bytes are a song's (agent.py looks again). */
+const isSound = (b) => { const t = String.fromCharCode(...b.slice(0, 12)); return /^(ID3|fLaC|OggS|RIFF....WAVE|....ftyp|0&\xb2u)/s.test(t) || b[0] === 0xff && (b[1] & 0xe0) === 0xe0; };
+const CHUNK = 1024 * 1024, UPLOADS = 10;        // songs sent through the music page wait here until the PC has them
 /** A song someone sent in Telegram. Its file is fetched by the PC, through /agent/file. */
 const isSent = (url) => /^tg:[\w-]{4,64}$/.test(url);
 const SENT_MAX = 20 * 1024 * 1024;              // what Telegram lets a bot download
@@ -73,6 +78,9 @@ function defaults() {
     own: "me", files: "keep",        // /pc: "me", "all" or "off" · songs sent as files: "keep", "play" or "off"
     from: "web",                     // /play: "web", or "pc" (a song on the PC first, for whoever may use /pc)
     songs: "download",               // songs from the internet: "download" first, or "stream"
+    members: {},                     // Telegram id → when this person last wrote in the group (the music page lets them in)
+    mainApp: false, origin: "",      // BotFather knows the music page, so a link in the group opens it · this Worker's address
+    ownerName: "",
     agentV: 0,                       // what the PC's bot files can do (5: /pc and files from Telegram)
     left: null,                      // the related song that was cut when the party was over
     party: null,                     // Grim in a PlayStation party: does someone hear the bot? null: nobody tells (emulator)
@@ -183,6 +191,13 @@ export class Room extends DurableObject {
       const key = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
       if (!safeEq(key, this.env.AGENT_KEY)) return new Response("Unauthorized", { status: 401 });
       const sent = await this.ctx.storage.get(`sent:${url.searchParams.get("id")}`);
+      if (sent?.up) {
+        let n = 0;
+        return new Response(new ReadableStream({ pull: async (c) => {
+          const part = n < sent.up && await this.ctx.storage.get(`up:${url.searchParams.get("id")}:${n++}`);
+          part ? c.enqueue(new Uint8Array(part)) : c.close();
+        } }), { headers: { "content-type": "application/octet-stream" } });
+      }
       const file = sent && await this.tg("getFile", { file_id: sent.file });
       if (!file?.file_path) return new Response("Not found", { status: 404 });
       const r = await fetch(`https://api.telegram.org/file/bot${this.env.TELEGRAM_TOKEN}/${file.file_path}`);
@@ -193,11 +208,16 @@ export class Room extends DurableObject {
       if (!safeEq(request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "", this.env.WEBHOOK_SECRET || "-"))
         return new Response("Forbidden", { status: 403 });
       const update = await request.json().catch(() => null);
+      this.s.origin = url.origin;
       if (update) {
         try { await this.onTelegram(update); } catch (e) { console.log("telegram", e.stack || e); }
       }
       return new Response("ok");
     }
+
+    if (path === "/app") return new Response(APP, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer",
+      "content-security-policy": "default-src 'none'; script-src 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://i.ytimg.com; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://web.telegram.org https://*.telegram.org" } });
+    if (path.startsWith("/api/app/") && request.method === "POST") return this.appCall(path.slice(9), request, url);
 
     const token = url.searchParams.get("t") || request.headers.get("X-Token") || "";
     const me = this.actor(token);
@@ -637,9 +657,11 @@ export class Room extends DurableObject {
     await this.ensureAlarm();
   }
 
-  /** Remembers the newest 500 files. */
+  /** Remembers the newest 500 files, and holds the newest few that came through the music page. */
   async tidySent() {
     const all = [...await this.ctx.storage.list({ prefix: "sent:" })];
+    for (const [k, v] of all.filter(([, v]) => v.up).sort((a, b) => b[1].at - a[1].at).slice(UPLOADS))
+      await this.ctx.storage.delete([k, ...Array.from({ length: v.up }, (_, i) => `up:${k.slice(5)}:${i}`)]);
     if (all.length > 500) await this.ctx.storage.delete(all.sort((a, b) => a[1].at - b[1].at).slice(0, Math.min(100, all.length - 500)).map(([k]) => k));
   }
 
@@ -1239,6 +1261,194 @@ export class Room extends DurableObject {
     return "";
   }
 
+  // ---------------------------------------------------------------- the music page in Telegram (app.html)
+
+  /** Who opened the page. Telegram signs that with the bot's token. null: not from Telegram, or older than a day. */
+  async appUser(data) {
+    const p = new URLSearchParams(data), hash = p.get("hash") || "";
+    p.delete("hash");
+    const mac = async (key, text) => new Uint8Array(await crypto.subtle.sign("HMAC", await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), enc(text)));
+    const lines = [...p].map(([k, v]) => `${k}=${v}`).sort().join("\n");
+    const right = [...await mac(await mac(enc("WebAppData"), this.env.TELEGRAM_TOKEN || "-"), lines)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (!this.env.TELEGRAM_TOKEN || !safeEq(hash, right) || Math.abs(Date.now() / 1000 - Number(p.get("auth_date"))) > 24 * 3600) return null;
+    let user;
+    try { user = JSON.parse(p.get("user")); } catch { return null; }
+    return Number.isSafeInteger(user?.id) ? { id: user.id, name: String(user.first_name || "someone").slice(0, 64) } : null;
+  }
+
+  /** In one of the bot's groups. The signature alone only says that someone uses Telegram. */
+  async isMember(id) {
+    if (this.allowed(id)) return true;
+    const known = (this.seen ||= new Map()).get(id);
+    if (known && Date.now() - known.at < 10 * 60 * 1000) return known.yes;
+    let yes = false;
+    for (const chat_id of this.s.allowedChats.filter((c) => Number(c) < 0)) {
+      const m = await this.tg("getChatMember", { chat_id, user_id: id });
+      yes ||= m?.status ? ["creator", "administrator", "member"].includes(m.status) || m.status === "restricted" && !!m.is_member
+        : !!this.s.members[id];                                       // Telegram only answers for sure when the bot is an admin
+    }
+    this.seen.set(id, { yes, at: Date.now() });
+    return yes;
+  }
+
+  noteMember(chatId, id) {
+    const m = this.s.members;
+    if (!(Number(chatId) < 0) || !id || !this.s.allowedChats.includes(chatId)) return;
+    delete m[id];
+    m[id] = Date.now();
+    const ids = Object.keys(m);
+    if (ids.length > 300) for (const x of ids.sort((a, b) => m[a] - m[b]).slice(0, 50)) delete m[x];
+  }
+
+  async appCall(what, request, url) {
+    const user = await this.appUser(request.headers.get("X-Telegram") || "");
+    if (!user) return json({ error: "expired" }, 401);
+    if (!await this.isMember(user.id)) return json({ error: "member" }, 403);
+    const owner = this.s.ownerChats.includes(user.id), me = { role: owner ? "admin" : "user", name: user.name, sure: owner };
+    if (owner) this.s.ownerName = user.name;
+    let more = {};
+    try {
+      if (what === "file") more = await this.appFile(request, url, me);
+      else {
+        const b = await request.json().catch(() => ({}));
+        more = await this.appDo(what, b && typeof b === "object" ? b : {}, me) || {};
+      }
+    } catch (e) { more = { say: e.message }; }
+    if (what !== "state") { await this.save(); await this.refreshPanels(); await this.ensureAlarm(); }
+    return json({ ...this.appState(me), ...more });
+  }
+
+  appState(me) {
+    const s = this.s, st = this.state(), cur = s.current, owner = me.role === "admin", pc = !this.ownLimit(me);
+    const show = (t) => ({ ...this.plain(t), id: t.id, by: t.radio || t.auto ? "" : t.requested_by || "", auto: !!(t.radio || t.auto) });
+    const waiting = s.queue.filter((t) => t.requested_by === me.name && !t.radio).length;
+    return {
+      me: me.name, owner, ownerKnown: s.ownerChats.length > 0, ownerName: s.ownerName, on: this.online(), asked: s.requests.some((r) => r.from === me.name),
+      current: cur && show(cur), position: st.position, stalled: st.stalled, paused: s.paused, queue: s.queue.map(show),
+      votes: { have: s.votes.id === cur?.id ? s.votes.voters.length : 0, need: Math.max(1, s.voteNeed), mine: s.votes.id === cur?.id && s.votes.voters.includes(me.name) },
+      left: owner || !s.perUser ? null : Math.max(0, s.perUser - waiting), limit: s.perUser, files: s.files !== "off" && s.agentV >= 5,
+      favs: (s.favs[me.name] || []).filter((t) => pc || !isLocal(t.url)),
+      top: Object.entries(s.stats.songs).sort((a, b) => b[1].n - a[1].n).filter(([u]) => pc || !isLocal(u)).slice(0, 10).map(([u, t]) => ({ url: u, title: t.title, duration: 0 })),
+      ...(owner ? { volume: s.volume, auto: { on: s.auto.on, count: this.list.tracks.length }, rules: this.rules() } : {}),
+    };
+  }
+
+  /** What the page's buttons do. The same limits as the commands; what only the owner may do comes last. */
+  async appDo(what, b, me) {
+    const s = this.s, who = `telegram:${me.name}`, owner = me.role === "admin";
+    const cmd = async (text) => ({ say: await this.command(text, who, me) });
+    const track = () => {
+      const url = String(b.url || "").slice(0, 500);
+      if (!isLocal(url) && !isSent(url) && !/^(https?:\/\/\S+$|ytdl:\/\/ytsearch1:)/.test(url)) throw new Error("That isn't a song.");
+      const no = isLocal(url) && this.ownLimit(me);
+      if (no) throw new Error(no);
+      return { url, title: String(b.title || "?").slice(0, 200), duration: Math.max(0, Number(b.duration) || 0) };
+    };
+    const at = () => { const i = s.queue.findIndex((t) => t.id === b.id); if (i < 0) throw new Error("Already played or removed."); return i; };
+    switch (what) {
+      case "state": return {};
+      case "search": return this.appSearch(String(b.q || "").trim().slice(0, 300), me);
+      case "add": {
+        if (b.list) return cmd(`playlist ${String(b.url || "").slice(0, 500)}`);
+        const t = track(), wait = this.limitCheck(me.name, me);
+        if (wait) throw new Error(wait);
+        const pos = await this.add({ ...t, requested_by: me.name });
+        s.lastAdd[me.name] = Date.now();
+        if (pos && isSent(t.url)) this.getReady(t);
+        this.log(`${who}: page → ${t.title}`);
+        return { say: pos ? `Added as number ${pos}` : this.online() ? "Playing it now" : "Added. It plays when the bot is on" };
+      }
+      case "drop": {
+        const t = s.queue[at()];
+        if (!owner && t.requested_by !== me.name) throw new Error("You can only remove your own songs.");
+        s.queue.splice(at(), 1);
+        return { say: "Removed" };
+      }
+      case "skip": return cmd(!owner && s.current && s.current.requested_by !== me.name ? "voteskip" : "skip");
+      case "ask": return cmd("request");
+      case "fav": {
+        const t = track(), list = s.favs[me.name] || [], rest = list.filter((x) => x.url !== t.url);
+        if (b.on && rest.length >= 100) throw new Error("Your favorites are full (100).");
+        s.favs[me.name] = b.on ? [...rest, t] : rest;
+        return { say: b.on ? "Kept in your favorites" : "Removed from your favorites" };
+      }
+    }
+    if (!owner) throw new Error("Only the owner can do that.");
+    switch (what) {
+      case "first": { const [t] = s.queue.splice(at(), 1); s.queue.unshift(t); return { say: `${t.title} plays next` }; }
+      case "pause": return cmd(s.paused ? "resume" : "pause");
+      case "stop": return cmd("stop");
+      case "volume": return cmd(`vol ${Number(b.v) || 0}`);
+      case "auto": return cmd(`autoplay ${b.on ? "on" : "off"}`);
+      case "power":
+        if (!b.on) { const ok = this.toAgent({ type: "shutdown" }); return { say: ok ? "Turning the bot off" : "It's already off" }; }
+        if (this.online()) return { say: "It's already on" };
+        s.startRequested = Date.now();
+        return { say: "Your PC starts it in about 20 seconds. Grim must be open there" };
+      case "lists": {
+        const pc = this.ownLimit(me) ? [] : await this.askOwn({}).then((r) => r.lists, () => []);
+        return { lists: [...Object.entries(s.lists).map(([name, t]) => ({ name, count: t.length })), ...pc.map((l) => ({ name: l.name, count: l.count, pc: true }))] };
+      }
+      case "list": {
+        const name = String(b.name || ""), tracks = b.pc ? (await this.askOwn({ list: name })).tracks : s.lists[name] || [];
+        const n = await this.addMany(tracks, me.name, me);
+        return { say: n ? `Added ${n} ${n === 1 ? "song" : "songs"}` : "Nothing to add" };
+      }
+      case "set":
+        if (["me", "all", "off"].includes(b.own)) s.own = b.own;
+        if (Number.isInteger(b.perUser)) s.perUser = Math.max(0, Math.min(50, b.perUser));
+        return { say: "Saved" };
+    }
+    throw new Error("Unknown button. Close the page and open it again.");
+  }
+
+  /** Songs on the PC first, then the internet. Cloudflare asks YouTube itself, so searching costs the PC nothing. */
+  async appSearch(q, me) {
+    if (!q) return { found: [], q };
+    if (/^https?:\/\//i.test(q)) {
+      if (this.playlistKind(q) === "list") return { q, found: [{ url: q, title: "The whole playlist", duration: 0, list: true }] };
+      return { q, found: (await this.search(q, 1)).map((t) => this.plain(t)) };
+    }
+    const own = this.ownLimit(me) ? [] : this.askOwn({ q, n: 5 }).then((r) => r.tracks, () => []);
+    const web = this.youtubeWeb(q, 8).catch(() => this.search(q, 5)).catch(() => []);
+    return { q, found: [...await own, ...await web].map((t) => this.plain(t)) };
+  }
+
+  /** A song file from someone's phone. It waits here in pieces until the PC has fetched it. */
+  async appFile(request, url, me) {
+    const s = this.s;
+    if (s.files === "off" || s.agentV < 5) throw new Error("Sending songs is turned off.");
+    const wait = this.limitCheck(me.name, me, false);
+    if (wait) throw new Error(wait);
+    const big = "Too big: 20 MB is the limit. Send it as MP3.";
+    if (Number(request.headers.get("content-length")) > SENT_MAX) throw new Error(big);
+    const data = new Uint8Array(await request.arrayBuffer());
+    if (data.length > SENT_MAX) throw new Error(big);
+    if (!isSound(data)) throw new Error("That file isn't a song I can play.");
+    const id = `up_${crypto.randomUUID().replace(/-/g, "")}`, parts = Math.ceil(data.length / CHUNK);
+    for (let i = 0; i < parts; i++) await this.ctx.storage.put(`up:${id}:${i}`, data.slice(i * CHUNK, (i + 1) * CHUNK));
+    await this.ctx.storage.put(`sent:${id}`, { up: parts, at: Date.now() });
+    const title = String(url.searchParams.get("name") || "").replace(/\.\w{2,4}$/, "").replace(/_/g, " ").trim().slice(0, 120) || "Song from a phone";
+    const t = { url: `tg:${id}`, title, duration: 0 };
+    const pos = await this.add({ ...t, requested_by: me.name });
+    if (pos) this.getReady(t);
+    await this.tidySent();
+    return { say: `Added ${title}` };
+  }
+
+  /** The button that opens the page. In a group only a link works, and it opens the page at once when BotFather knows it. */
+  async appButton(isPrivate) {
+    const s = this.s;
+    if (isPrivate) return s.origin ? [[{ text: "🎵 Open the music page", web_app: { url: `${s.origin}/app` } }]] : null;
+    if (!s.mainApp || !s.username) {
+      const me = await this.tg("getMe", {});
+      s.username = me?.username || s.username;
+      s.mainApp = !!me?.has_main_web_app;
+    }
+    return s.username ? [[this.appLink()]] : null;
+  }
+  appLink() { return { text: "🎵 Open the music page", url: `https://t.me/${this.s.username}?${this.s.mainApp ? "startapp" : "start"}=music` }; }
+
   // ---------------------------------------------------------------- Telegram
 
   async tg(method, params) {
@@ -1284,21 +1494,17 @@ export class Room extends DurableObject {
     if (!this.env.TELEGRAM_TOKEN) return { ok: false, error: "TELEGRAM_TOKEN secret is missing" };
     const me = await this.tg("getMe", {});
     this.s.username = me?.username || "";
+    this.s.mainApp = !!me?.has_main_web_app;
+    this.s.origin = origin;
+    await this.tg("setChatMenuButton", { menu_button: { type: "web_app", text: "Music", web_app: { url: `${origin}/app` } } });
     const hook = await this.tg("setWebhook", {
       url: `${origin}/telegram`, secret_token: this.env.WEBHOOK_SECRET,
       allowed_updates: ["message", "callback_query"], drop_pending_updates: true,
     });
-    await this.tg("setMyCommands", { commands: [
-      { command: "play", description: "Search and pick a song" }, { command: "p", description: "Play the first result" }, { command: "pc", description: "Songs and playlists on the owner's PC" }, { command: "playlist", description: "Add a whole playlist (link)" },
-      { command: "skip", description: "Next song" }, { command: "voteskip", description: "Vote to skip" },
-      { command: "autoplay", description: "Your playlist, by itself (owner)" }, { command: "radio", description: "Related songs when the queue ends (owner)" },
-      { command: "fav", description: "Save this song to your favourites" }, { command: "myfav", description: "Queue your favourites" },
-      { command: "favs", description: "Your favourites" }, { command: "history", description: "Last played, tap to replay" },
-      { command: "top", description: "Most played and top requesters" }, { command: "load", description: "Play a saved playlist (owner)" }, { command: "pause", description: "Pause / resume" },
-      { command: "stop", description: "Stop and clear the queue" }, { command: "queue", description: "Show the queue (tap to play now)" }, { command: "jump", description: "Play a queued song now: /jump 5" },
-      { command: "np", description: "Now playing" }, { command: "announce", description: "Song messages on/off" }, { command: "vol", description: "Volume 0-130" },
-      { command: "panel", description: "Control buttons" }, { command: "request", description: "Ask the owner to start the bot" },
-      { command: "help", description: "All commands" },
+    await this.tg("setMyCommands", { commands: [            // only the simple ones: the rest still work and are in /help
+      { command: "music", description: "Open the music page" }, { command: "play", description: "Add a song: /play and its name" },
+      { command: "skip", description: "Skip, or vote to skip" }, { command: "queue", description: "What comes next" },
+      { command: "request", description: "Ask the owner to start the bot" }, { command: "help", description: "All commands" },
     ] });
     await this.save();
     return { ok: !!hook, bot: this.s.username, webhook: `${origin}/telegram` };
@@ -1342,6 +1548,16 @@ export class Room extends DurableObject {
     // the owner (sent /owner privately) controls everything; everyone else is a member with limits
     const owner = !this.s.ownerChats.length || this.s.ownerChats.includes(m.from?.id);
     const me = { role: owner ? "admin" : "member", name: who, sure: this.s.ownerChats.includes(m.from?.id) };
+
+    this.noteMember(chatId, m.from?.id);
+    if (["music", "app"].includes(cmd) || cmd === "start" && (arg === "music" || m.chat.type === "private")) {
+      if (this.allowed(chatId) || m.chat.type === "private" && await this.isMember(m.from?.id)) {
+        const r = await this.send(chatId, "🎵 <b>Party music</b>\nSee what plays, add songs and vote, all on one page.", await this.appButton(!group), m.message_id);
+        if (group) this.later(chatId, m.message_id);
+        await this.save(); await this.ensureAlarm();
+        return r;
+      }
+    }
 
     if (cmd === "claim") {
       if (!this.isOwner(arg)) return this.send(chatId, "✖ Wrong token.");
@@ -1479,6 +1695,7 @@ export class Room extends DurableObject {
       return this.tg("answerCallbackQuery", { callback_query_id: q.id });
     }
     if (!chatId || !this.allowed(chatId)) return this.tg("answerCallbackQuery", { callback_query_id: q.id, text: "Not enabled here." });
+    this.noteMember(chatId, q.from?.id);
     const owner = !this.s.ownerChats.length || this.s.ownerChats.includes(q.from?.id);
     const me = { role: owner ? "admin" : "member", name: who, sure: this.s.ownerChats.includes(q.from?.id) };
     let toast = "";
@@ -1597,6 +1814,7 @@ export class Room extends DurableObject {
     return [
       [{ text: "⏯", callback_data: "ctl:pp" }, { text: "⏭", callback_data: "ctl:skip" }, { text: "⏹", callback_data: "ctl:stop" }],
       [{ text: "🔉", callback_data: "ctl:down" }, { text: "🔊", callback_data: "ctl:up" }, { text: "🔀", callback_data: "ctl:shuffle" }],
+      ...(this.s.username ? [[this.appLink()]] : []),
     ];
   }
 
