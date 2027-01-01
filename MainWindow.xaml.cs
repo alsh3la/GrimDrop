@@ -40,6 +40,7 @@ public sealed partial class MainWindow : Window
     public MusicBotLink MusicBot { get; }
     public DiscordMusic DiscordMusic { get; }
     public Spotlight Spotlight { get; }
+    public AskGrim Ask { get; }
     public Shelf Shelf { get; }
     public PhoneSpeaker Speaker { get; }
     public WebBridge Bridge => _bridge;
@@ -198,6 +199,8 @@ public sealed partial class MainWindow : Window
         Speaker.Changed += () => Session.SetQuiet(Speaker.ConnectedId != null);
         Session.IncomingCall += peer => Notify($"Incoming call on {peer}", "Answer on the phone, or in Phone Link if it's set up.", ShowWindow);
         Session.SpeakerRequested += (peer, on) => { if (on) _ = Speaker.ConnectByNameAsync(peer); else Speaker.Disconnect(); };
+        Ask = new AskGrim(this);
+        Ask.Notice += (title, text) => Notify(title, text, () => { ShowWindow(); _bridge?.Navigate("ask"); });
         Spotlight = new Spotlight(this, DispatcherQueue);
         MyApps = new MyApps(Spotlight.Search, AppPaths.File("apps.json"), ui);
 
@@ -226,6 +229,7 @@ public sealed partial class MainWindow : Window
             Grab.Dispose();
             Capture.Dispose();
             Translate.Dispose();
+            Ask.Dispose();
             _tray.Dispose();
             _bridge.Dispose();
             Session.Dispose();
@@ -374,6 +378,7 @@ public sealed partial class MainWindow : Window
         if (DiscordMusic.Playing) return "music plays in Discord";
         if (_bridge?.PlaysSound == true) return "a song or video plays in Grim";
         if (Capture.Now != Capture.Phase.Off) return "the screen is being recorded";
+        if (Ask.Chat.Busy || Ask.Fetching is not null) return "Ask Grim is working";
         if (Remote.Guests.Count > 0 || Remote.Busy is not null) return "this PC is being controlled from another device";
         if (Awake.IsOn) return "Grim keeps the PC awake";
         if (PowerTimer.On) return "the shutdown timer is on";
@@ -522,6 +527,8 @@ public sealed partial class MainWindow : Window
     }
 
     /// Tray notification, only while the window isn't in front (otherwise the page already shows it).
+    public bool InFront => _active && AppWindow.IsVisible;
+
     public void Notify(string title, string text, Action? onClick = null)
     {
         if (Session.Notifications && !(_active && AppWindow.IsVisible)) _tray.Notify(title, text, onClick);

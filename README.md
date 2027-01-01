@@ -306,6 +306,21 @@ stop a recording; a third, for the whole screen at once, has no keys until you c
 - Good to know: a recorded window is its place on the screen, so what is moved over it is recorded too. Screens wider than 4096 pixels are made smaller.
   A recording ends by itself when less than 1 GB is free. Until it is complete the file is called `.part`; one cut off by a crash can't be played.
 
+## Ask Grim
+Sidebar › **Ask Grim**, or Ctrl+Alt+G from anywhere (the small window is Spotlight's). An AI on this PC that answers and does things in Grim. English and Arabic.
+- **The model only understands, Grim acts** (`AskTools.cs`): music on this PC and in the party and Discord bots, the shutdown timer, keep awake, apps, files, countdowns, PC status,
+  Grim's pages. Every tool has fixed choices that are checked before anything happens. It can't delete, type, click or run commands.
+- **Asks first** before shutting down, restarting, sleeping or signing out, and before anything that follows words from the internet (`AskGrim.cs`).
+- **Models** (`AskEngine.cs`): Qwen 3.5 9B (normal), Qwen 3.5 4B (light), Gemma 4 12B, all Apache-2.0. Fetched once from Hugging Face into `%LOCALAPPDATA%\Grim\Ask`, pinned by hash, and run by
+  llama.cpp (MIT, Vulkan, so any graphics card) as a process of its own that only listens on this PC and ends with Grim.
+- **With Ollama** (`AskOllama.cs`): a model that Ollama already has can be used instead, and is chosen by itself when Grim has none of its own. Models in Ollama's cloud aren't listed, because they send the questions away.
+- **Memory**: loaded at the first question, freed after 10 minutes (adjustable) and when a game starts.
+- **Thinking first** is only for hard questions by default (`AskChat.Hard`); commands are answered straight away.
+- **Your rules** (`AskRules.cs`, `AskStart.cs`): Markdown files in `%LOCALAPPDATA%\Grim\Ask\Rules`, edited in Grim or any editor. `coding.md` and its kind are only sent with questions about code. What it learned (facts,
+  corrections, habits) is a list you can edit. The model itself isn't trained. All of it is in the backup, except the habits.
+- **The internet** (`AskWeb.cs`): a search without a key or account; only the search words and the address of an opened page leave the PC. The sources are shown. Can be turned off.
+- Tests: `tests/ask` (a fake model), `tests/ask/models` (the real ones) and `tests/ask/app.py` (the real app), the last two in the *Ask Grim* workflow.
+
 ## Translate
 Sidebar › **Translate** reads text and codes on the screen (`ScreenTranslate.cs`). Default shortcuts: Ctrl+Alt+L for text, Ctrl+Alt+Q for a QR code. Also in Spotlight.
 - **Text**: drag over an area or click a window. Windows OCR reads it (`ScreenText.cs`), lines become whole sentences (`TranslateRules.cs`), and a small window beside it
@@ -518,6 +533,9 @@ dotnet run --project tests/categories  # your own app categories: what is allowe
 dotnet run --project tests/shortcutkeys # typing them into a real text box (Windows)
 dotnet run --project tests/apps        # installed apps, uninstalling one, updates (Windows, a build machine: it updates an app)
 dotnet run --project tests/capture     # a screenshot and two recordings of a real window (Windows, with a desktop)
+dotnet run --project tests/ask         # Ask Grim with a fake model: the talk, the rules, the tools, searching
+dotnet run --project tests/ask/models -- qwen4  # the same questions to a real model (downloads 3 to 7 GB)
+python tests/ask/app.py Grim.exe       # Ask Grim in the real app (Windows, a build machine)
 dotnet run --project tests/translate   # translating and codes: the rules, codes, a real download
 python tests/translate/app.py Grim.exe  # text and a code on the screen in the real app (Windows, a build machine)
 dotnet run --project tests/remote      # the Remote page with the real TailRemote (Windows, a build machine: it installs it; only the rules: -- --rules)

@@ -7,6 +7,7 @@
   <title>Grim</title>
   <link rel="stylesheet" href="accents.css">
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="askview.css">
 </head>
 <body>
   <div class="shell">
@@ -107,6 +108,10 @@
         <button class="nav-item" data-page="vault">
           <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
           <span>Vault</span><i class="nav-dot hidden" id="nav-vault" title="The vault is open"></i>
+        </button>
+        <button class="nav-item" data-page="ask">
+          <svg viewBox="0 0 24 24"><path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 19 17h-7l-4.500 3.500V17H5a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 5z"/><path d="m12 7.500.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9z"/></svg>
+          <span>Ask Grim</span><i class="nav-dot hidden" id="nav-ask" title="Ask Grim waits for your answer"></i>
         </button>
         <button class="nav-item" data-page="settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -2213,6 +2218,134 @@
         </div>
       </section>
 
+      <!-- Ask Grim -->
+      <section class="page hidden" id="page-ask">
+        <header class="page-head head-row">
+          <div>
+            <h1>Ask Grim</h1>
+            <p>Say what you want in your own words. The AI runs on this PC, free and private. <span class="ak-from">From anywhere: <kbd class="hotkey" id="ak-key"></kbd></span></p>
+          </div>
+          <button class="btn hidden" id="ak-new">New talk</button>
+        </header>
+        <div class="tabs" id="ak-tabs" role="tablist">
+          <button class="tab active" role="tab" aria-selected="true" data-tab="talk">Ask</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="try">What it can do</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="rules">Your rules</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="options">Model and options</button>
+        </div>
+
+        <div data-akpanel="talk">
+          <div id="ak-problem" class="av-problem hidden" role="alert"></div>
+          <div id="ak-get" class="hidden">
+            <div class="section-label">Choose the AI to download</div>
+            <p class="ak-note">You need one. It is downloaded once, then works without internet. You can change it later.</p>
+            <div class="ak-models" id="ak-get-models"></div>
+          </div>
+          <div id="ak-empty" class="ak-empty hidden">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 19 17h-7l-4.500 3.500V17H5a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 5z"/><path d="m12 7.500.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9z"/></svg>
+            <h2>What should Grim do?</h2>
+            <p>The first answer takes a few seconds longer, while the AI is loaded.</p>
+            <div class="ak-chips" id="ak-first"></div>
+          </div>
+          <div id="ak-talk" aria-live="polite"></div>
+          <div id="ak-wrong" class="card ak-wrong hidden">
+            <label for="ak-wrong-text">What should it do next time?</label>
+            <div><input type="text" class="search" id="ak-wrong-text" dir="auto" maxlength="300" placeholder="When I say “party”, I mean the PlayStation party"><button class="btn primary" id="ak-wrong-save">Keep as a rule</button><button class="btn" id="ak-wrong-no">Not now</button></div>
+          </div>
+          <div id="ak-bar" class="card ak-bar hidden">
+            <textarea id="ak-q" rows="1" dir="auto" maxlength="8000" placeholder="Ask, or tell Grim what to do" aria-label="Your question" spellcheck="false"></textarea>
+            <button class="btn primary" id="ak-send">Ask</button>
+            <button class="btn hidden" id="ak-stop">Stop</button>
+          </div>
+        </div>
+
+        <div data-akpanel="try" class="hidden">
+          <div class="section-label">Press one to try it</div>
+          <div class="ak-kinds" id="ak-tries"></div>
+          <div class="ak-honest">
+            <div class="card"><h3>What it does well</h3><ul id="ak-can"></ul></div>
+            <div class="card"><h3>What it can't do</h3><ul id="ak-cant"></ul></div>
+          </div>
+          <p class="ak-note">It asks you before it shuts down, restarts or puts the PC to sleep, turns a music bot off, changes remote control or empties the Recycle Bin. After it read something from the internet, it asks before doing anything at all, because a page could try to give it orders.</p>
+        </div>
+
+        <div data-akpanel="rules" class="hidden">
+          <p class="ak-note">These are Markdown files on this PC. Ask Grim reads them with your questions, so what you write here is how it learns to work for you.</p>
+          <div class="ak-files">
+            <div>
+              <div id="ak-rules" class="ak-rules"></div>
+              <div class="btn-row"><button class="btn small" id="ak-rule-new">New file</button><button class="btn small" id="ak-rule-folder">Open the folder</button></div>
+            </div>
+            <div class="card ak-edit">
+              <div id="ak-edit-none" class="ak-edit-none">Choose a file to read or change it.</div>
+              <div id="ak-edit" class="hidden">
+                <div class="ak-fields">
+                  <label>Name<input type="text" class="search" id="ak-rule-name" maxlength="60" placeholder="work.md" spellcheck="false"></label>
+                  <label>Used<select class="select" id="ak-rule-use"><option value="always">With every question</option><option value="coding">Only for code</option><option value="never">Off</option></select></label>
+                  <label class="wide">What it is for<input type="text" class="search" id="ak-rule-about" dir="auto" maxlength="120"></label>
+                </div>
+                <textarea id="ak-rule-text" dir="auto" maxlength="20000" aria-label="The rules" spellcheck="false"></textarea>
+                <div class="ak-edit-foot"><span id="ak-rule-count"></span><span id="ak-rule-problem" role="alert"></span><button class="btn small danger" id="ak-rule-delete">Delete</button><button class="btn small primary" id="ak-rule-save">Save</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="ak-honest">
+            <div class="card"><h3>What Grim noticed</h3><p id="ak-noticed-none">Nothing yet. After you ask for the same thing three times, it shows here and helps Ask Grim guess what you mean.</p><ul id="ak-noticed"></ul><button class="btn small" id="ak-forget-habits">Forget all</button></div>
+            <div class="card"><h3>Good examples</h3><p id="ak-examples"></p><button class="btn small" id="ak-forget-examples">Forget all</button></div>
+          </div>
+        </div>
+
+        <div data-akpanel="options" class="hidden">
+          <div class="section-label">The AI</div>
+          <div class="ak-models" id="ak-models"></div>
+          <p class="ak-note">All three are free and open. Ask each the same questions and keep the one you like.</p>
+          <div class="flow cols-2 cp-options">
+          <div class="section-label">How it answers</div>
+          <div class="card">
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/></svg><div>
+              <div class="row-title">Search the internet</div>
+              <div class="row-sub">Only the search words leave this PC, to DuckDuckGo or Wikipedia, and it opens the pages it reads.</div>
+            </div>
+            <input type="checkbox" class="switch" data-ak="web">
+          </label>
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.500C9 3.500 5 5 5 8.500c-2 1.500-2 5 0 6.500 0 3.500 4 5 7 3M12 5.500C15 3.500 19 5 19 8.500c2 1.500 2 5 0 6.500 0 3.500-4 5-7 3M12 5.500V18"/></svg><div>
+              <div class="row-title">Learn my habits</div>
+              <div class="row-sub">Counts what you ask for, on this PC only. You see it all under Your rules.</div>
+            </div>
+            <input type="checkbox" class="switch" data-ak="learn">
+          </label>
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a6 6 0 0 0-3.500 10.900V17h7v-2.100A6 6 0 0 0 12 4zM9.500 20.500h5"/></svg><div>
+              <div class="row-title">Think before answering</div>
+              <div class="row-sub">It helps with code and hard questions, and makes the answer slower. Commands never need it.</div>
+            </div>
+            <select class="select" id="ak-think" aria-label="Think before answering"><option value="hard">Hard questions only</option><option value="never">Never, quickest</option><option value="always">Always</option></select>
+          </div>
+          </div>
+          <div class="section-label">Memory</div>
+          <div class="card">
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></svg><div>
+              <div class="row-title">Keep it loaded after an answer</div>
+              <div class="row-sub">Longer: quicker answers. Shorter: the graphics memory is free sooner.</div>
+            </div>
+            <div class="btn-row"><button class="btn small" id="ak-free">Free it now</button><select class="select" id="ak-keep" aria-label="Keep it loaded after an answer"><option value="2">2 minutes</option><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="0">Until Grim quits</option></select></div>
+          </div>
+          <label class="row switch-row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10a4 4 0 0 1 4 4.500l-.5 3a2.300 2.300 0 0 1-4 1L15 15H9l-1.500 1.500a2.300 2.300 0 0 1-4-1l-.5-3A4 4 0 0 1 7 8zM8 10.500v2.500M6.800 11.800h2.500M15.500 11.800h.01"/></svg><div>
+              <div class="row-title">Answer while a game runs</div>
+              <div class="row-sub">Off: the AI leaves the memory when a game starts. On: games may stutter.</div>
+            </div>
+            <input type="checkbox" class="switch" data-ak="inGames">
+          </label>
+          </div>
+          </div>
+          <div class="tab-note row-sub"><button class="link" id="ak-keys">Change the shortcut</button></div>
+        </div>
+      </section>
+
       <section class="page hidden" id="page-settings">
         <header class="page-head">
           <h1>Settings</h1>
@@ -2541,6 +2674,17 @@
               <kbd class="hotkey" id="cpRec-hotkey"></kbd>
               <button class="btn small" id="cpRec-change">Change</button>
               <button class="btn small" id="cpRec-clear">Remove</button>
+            </div>
+          </div>
+          <div class="row">
+            <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 19 17h-7l-4.500 3.500V17H5a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 5z"/><path d="m12 7.500.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9z"/></svg><div>
+              <div class="row-title">Ask Grim</div>
+              <div class="row-sub" id="ak-hotkey-sub" data-about="A small box over everything, for a question or a command.">A small box over everything, for a question or a command.</div>
+            </div>
+            <div class="btn-row">
+              <kbd class="hotkey" id="ak-hotkey"></kbd>
+              <button class="btn small" id="ak-change">Change</button>
+              <button class="btn small" id="ak-clear">Remove</button>
             </div>
           </div>
           <div class="row">
@@ -3315,6 +3459,8 @@
   <script src="js/lyrics.js"></script>
   <script src="js/drive.js"></script>
   <script src="js/music.js"></script>
+  <script src="askview.js"></script>
+  <script src="js/ask.js"></script>
   <script src="js/remote.js"></script>
   <script src="js/vault.js"></script>
   <script src="js/powertimer.js"></script>

@@ -40,6 +40,7 @@ const glyphs = {
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  ask: '<path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 19 17h-7l-4.500 3.500V17H5a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 5z"/><path d="m12 7.500.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9z"/>',
   pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>',
 };
 
@@ -47,6 +48,71 @@ function send(cmd, extra = {}) { if (wv) wv.postMessage({ cmd, ...extra }); }
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
+
+// MARK: Ask Grim, in the same window
+
+let asking = false, view = { turns: [], ready: true, busy: false };
+
+function setAsking(on, tell = true) {
+  asking = on;
+  $("spot").classList.toggle("asking", on);
+  document.querySelector(".lens").innerHTML = on ? glyphs.ask : glyphs.search;
+  q.placeholder = on ? "Ask, or tell Grim what to do" : "Search apps, files and actions";
+  q.setAttribute("aria-label", on ? "Your question" : "Search");
+  $("talk").classList.toggle("hidden", !on);
+  $("results").classList.toggle("hidden", on || !items.length);
+  if (tell) send("asking", { on });
+  if (on) renderTalk(view);
+}
+
+function renderTalk(v) {
+  view = v;
+  if (!asking) return;
+  const box = $("talk");
+  if (!v.turns.length) {
+    box.innerHTML = `<div class="none">${v.ready ? "For example: “Shut down my PC in 2 hours and play my Gym playlist”." : 'Ask Grim needs an AI first. <button type="button" class="btn primary" data-page>Choose one in Grim</button>'}</div>`;
+    box.talking = false;
+  } else {
+    if (!box.talking) box.replaceChildren();
+    box.talking = true;
+    avDraw(box, v);
+  }
+  $("foot").classList.remove("hidden");
+  $("foot-note").textContent = `${v.model || ""}, on this PC`;
+  $("keys").innerHTML = v.busy ? '<button type="button" data-stop><kbd>Ctrl .</kbd>Stop</button>'
+    : `<span><kbd>↵</kbd>Ask</span>${v.turns.length ? '<button type="button" data-new><kbd>Ctrl N</kbd>New talk</button>' : ""}<button type="button" data-page><kbd>Ctrl O</kbd>Open in Grim</button>`;
+  resize();
+}
+
+function askNow(text) {
+  text = text.trim();
+  if (!text || view.busy) return;
+  if (!view.ready) { send("askPage"); return; }
+  send("akAsk", { text });
+  q.value = "";
+}
+
+/** Keys while asking. True when it was one of them. */
+function askKey(e) {
+  const ctrl = e.ctrlKey && !e.shiftKey && !e.altKey, waits = view.turns.at(-1)?.steps.some((s) => s.state === "asks");
+  if (e.key === "Enter") { if (!e.isComposing && !waits) askNow(q.value); }
+  else if (e.key === "Escape") { if (q.value) q.value = ""; else send("hide"); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") $("talk").scrollBy(0, e.key === "ArrowDown" ? 80 : -80);
+  else if (e.key === "Backspace" && !q.value) { setAsking(false); lastQuery = ""; send("query", { q: "", seq: ++seq }); }
+  else if (ctrl && e.key === ".") send("akStop");
+  else if (ctrl && e.key.toLowerCase() === "n") { if (!view.busy) send("akClear"); }
+  else if (ctrl && e.key.toLowerCase() === "o") send("askPage");
+  else return false;
+  e.preventDefault();
+  return true;
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-page], [data-stop], [data-new]");
+  if (!b) return;
+  send("page" in b.dataset ? "askPage" : "stop" in b.dataset ? "akStop" : "akClear");
+});
+avListen($("talk"), send, () => view, () => q.focus());
 
 /// Bold the part of the name that matched what was typed.
 function highlight(title, query) {
@@ -63,6 +129,7 @@ function icon(it) {
 }
 
 function render() {
+  if (asking) return;
   const box = $("results");
   if (!items.length) {
     box.classList.add("hidden");
@@ -124,18 +191,21 @@ function move(by) {
 function run(mode) {
   const it = items[sel];
   if (!it) return;
+  if (it.kind === "ask") { if (mode === "open") { q.value = ""; setAsking(true); askNow(it.id.slice(4)); q.focus(); } return; }
   if (it.confirm && mode === "open" && pending !== it.id) { pending = it.id; render(); return; }
   pending = null;
   send("run", { id: it.id, mode });
 }
 
 q.addEventListener("input", () => {
+  if (asking) return;
   lastQuery = q.value;
   pending = null;
   send("query", { q: q.value, seq: ++seq });
 });
 
 q.addEventListener("keydown", (e) => {
+  if (asking) { askKey(e); return; }
   if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
   else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
   else if (e.key === "PageDown") { e.preventDefault(); move(5); }
@@ -177,10 +247,13 @@ function onMessage(m) {
   if (m.type === "show") {
     document.body.classList.toggle("black", m.theme === "black");
     document.documentElement.dataset.accent = m.accent || "violet";
+    if (m.ask && !asking) q.value = "";
+    setAsking(!!m.ask, false);
     q.select();
     q.focus();
-    send("query", { q: q.value, seq: ++seq });
-  } else if (m.type === "pinned") {
+    if (!asking) send("query", { q: q.value, seq: ++seq });
+  } else if (m.type === "askChat") renderTalk(m);
+  else if (m.type === "pinned") {
     const it = items.find((x) => x.id === m.id);
     if (it) { it.pinned = m.on; render(); }
     send("query", { q: q.value, seq: ++seq });            // pinned items move to the top

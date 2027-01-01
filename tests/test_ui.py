@@ -14,7 +14,7 @@ import wave
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "translate", "remote", "vault", "settings"]
+PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "translate", "remote", "vault", "ask", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -146,7 +146,7 @@ with sync_playwright() as p:
     # what Grim has saved wins; an old state still on its way does not undo a change; bad data is repaired
     page.evaluate("""() => { const s = JSON.stringify({ v: 1, items: ["settings", "home", "home", "gone", 5, null, { name: "", icon: "constructor", items: ["git", "git"] }] });
         onMessage({ ...state, sidebar: s }); }""")
-    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "translate", "remote", "vault", "settings", "home", ["Group", "git"]], order()
+    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "translate", "remote", "vault", "ask", "settings", "home", ["Group", "git"]], order()
     assert page.evaluate("() => navLayout.at(-1).icon") == "folder"
     page.click(".group-btn"); page.evaluate("() => onMessage(state)")
     assert page.is_hidden('[data-page="git"]'), "an old state must not reopen the group"
@@ -1232,6 +1232,65 @@ with sync_playwright() as p:
     small.wait_for_function("() => !waiting.size", timeout=20000); assert any(t.startswith("failed") and "isn't there" in t for t in told), told[-2:]
     del errors[errors_were:]                        # the 404 itself
     small.close()
+
+    # ask grim: the talk, what has to be allowed, what it can do, the rules, models and options
+    page.click('[data-page="home"]'); page.click('[data-page="ask"]'); expect("akShow", "look at the models")
+    page.evaluate("() => akGo('talk')")
+    assert page.locator("#ak-talk b").count() == 3 and "<b>" in page.inner_text("#ak-talk") and page.locator("#ak-talk .av-code").count() == 1, "an answer's own HTML is only text"
+    assert page.is_visible("#nav-ask"), "something waits to be allowed"
+    page.click('#ak-talk [data-av-yes="s4"]'); expect("akAnswer {id: s4, on: true}", "allow it")
+    page.click('#ak-talk [data-av-no="s4"]'); expect("akAnswer {id: s4, on: false}", "don't")
+    page.click("#ak-talk .av-links .av-link >> nth=0"); expect("akLink {url: https://dotnet.microsoft.com/}", "open a source")
+    page.click("#ak-talk [data-av-copy]"); expect("akCopy {text: Get-ChildItem", "copy the code")
+    page.click('#ak-talk [data-av-good="a2"]'); expect("akRate {id: a2, good: true}", "good")
+    page.click('#ak-talk [data-av-bad="a3"]'); expect("akRate {id: a3, good: false}", "not what I wanted")
+    page.fill("#ak-wrong-text", "Always give the release date"); page.press("#ak-wrong-text", "Enter"); expect("akRemember {text: Always give the release date}", "becomes a rule"); assert page.is_hidden("#ak-wrong")
+    page.fill("#ak-q", "Hello"); page.press("#ak-q", "Shift+Enter"); assert "\n" in page.input_value("#ak-q"); page.press("#ak-q", "Enter"); expect("akAsk {text: Hello}", "ask"); assert page.input_value("#ak-q") == ""
+    page.evaluate("() => { window.akWas = [akView, ak]; onMessage({ ...akView, busy: true }); }"); assert page.is_visible("#ak-stop") and page.is_hidden("#ak-send"); page.click("#ak-stop"); expect("akStop", "stop")
+    page.evaluate("() => onMessage(akWas[0])"); page.click("#ak-new"); expect("akClear", "a new talk")
+    page.evaluate("() => onMessage({ ...akWas[0], turns: [] })"); assert page.is_visible("#ak-empty"); page.click("#ak-first [data-try] >> nth=0"); expect("akAsk {text: Play my Gym playlist}", "an example")
+    page.evaluate("() => onMessage({ ...akWas[0], ready: false, turns: [] })"); assert page.is_visible("#ak-get") and page.is_hidden("#ak-bar"); page.click('#ak-get [data-ak-get="qwen4"]'); expect("akFetch {id: qwen4}", "download one")
+    page.click('#ak-get [data-ak-use="ollama:qwen3.8:27b"]'); expect("akSet {key: model, text: ollama:qwen3.8:27b}", "one from Ollama")
+    page.evaluate("() => { onMessage(akWas[0]); onMessage({ ...akWas[1], fetching: 'gemma12', progress: .3 }); }"); page.click('#ak-tabs [data-tab="options"]'); assert "30%" in page.inner_text("#ak-models"); page.click("#ak-models [data-ak-stop]"); expect("akFetchStop", "stop the download")
+    page.evaluate("() => onMessage(akWas[1])"); page.click('#ak-models [data-ak-remove="qwen9"]'); page.click("#ask-yes"); expect("akRemove {id: qwen9}", "remove a model")
+    page.select_option("#ak-think", "always"); expect("akSet {key: think, text: always}", "think first")
+    page.select_option("#ak-keep", "0"); expect("akSet {key: keep, text: 0}", "keep it loaded"); page.click("#ak-free"); expect("akFree", "free the memory")
+    page.click('#ak-tabs [data-tab="try"]'); page.click("#ak-tries [data-try] >> nth=3"); expect("akAsk {text: شغل قائمة الجيم}", "in Arabic"); assert page.is_visible("#ak-talk")
+    page.click('#ak-tabs [data-tab="rules"]'); page.click('#ak-rules [data-rule="coding.md"]'); assert "Fix the cause" in page.input_value("#ak-rule-text") and page.is_disabled("#ak-rule-save")
+    page.fill("#ak-rule-text", "- Only C#"); page.evaluate("() => onMessage({ ...akWas[1], examples: 4 })"); assert page.input_value("#ak-rule-text") == "- Only C#", "what is being written stays"
+    page.click('#ak-rules [data-rule="about-me.md"]'); page.click("#ask-no"); assert page.input_value("#ak-rule-name") == "coding.md"
+    page.click("#ak-rule-save"); expect("akRuleSave {name: coding.md, use: coding, about: Read only when", "save a rule file")
+    page.evaluate("() => onMessage({ type: 'askRule', problem: null })"); assert page.is_disabled("#ak-rule-save")
+    page.click("#ak-rule-new"); page.fill("#ak-rule-name", "work"); page.fill("#ak-rule-text", "x"); page.click("#ak-rule-save"); expect("akRuleSave {name: work, use: always", "a new file")
+    page.evaluate("() => onMessage({ type: 'askRule', problem: 'Use letters.' })"); assert page.inner_text("#ak-rule-problem") == "Use letters."
+    page.click('#ak-rules [data-rule="learned.md"]'); page.click("#ask-yes"); page.click("#ak-rule-delete"); page.click("#ask-yes"); expect("akRuleDelete {name: learned.md}", "delete a file")
+    page.click("#ak-forget-habits"); expect("akForget {what: habits}", "forget the habits"); page.click("#ak-rule-folder"); expect("akRuleFolder", "the folder")
+    page.click('#ak-tabs [data-tab="options"]'); page.click("#ak-keys"); page.click("#ak-change"); page.keyboard.press("Control+Shift+7"); assert any("akHotkey" in s for s in sent[-10:]), sent[-10:]
+    # the music it asks this page for
+    does = lambda **args: (page.evaluate("(args) => onMessage({ type: 'askDo', id: 'm1', args })", args), page.wait_for_timeout(80), sent[-1])[2]
+    page.evaluate("() => { window.muWas = mu.lists; mu.lists = [{ name: 'Gym', songs: [{ title: 'a', path: 'C:/a.mp3' }] }, { name: 'أغاني الجيم', songs: [] }]; }")
+    assert "akDone {id: m1, text: Playing “Gym”" in does(do="play_playlist", name="my gym playlist", place="pc"), sent[-1]
+    assert "أغاني الجيم" in does(do="play_playlist", name="اغاني الجيم", place="pc") and "no playlist called" in does(do="play_playlist", name="Jazz", place="pc") and "failed: true" in sent[-1]
+    assert "text: The volume" in does(do="volume", volume=30, place="pc") and page.evaluate("Math.round(flpVolume() * 100)") == 30
+    assert "command: vol 50" in does(do="volume", volume=50, place="party") and "command: play Halo" in does(do="play_song", name="Halo", place="party")
+    page.evaluate("() => onMessage({ type: 'askDo', id: 'm2', args: { do: 'play_song', name: 'Nothing like it', place: 'pc' } })"); page.wait_for_timeout(300); expect("akDone {id: m2, text: No song like", "says that it isn't there")
+    page.evaluate("() => { mu.lists = muWas; onMessage(akWas[0]); onMessage(akWas[1]); akGo('talk'); }")
+
+    # the same talk in Spotlight's window
+    spot = page.context.browser.new_context().new_page(); told = []
+    spot.on("pageerror", lambda e: errors.append(str(e))); spot.add_init_script("window.chrome = { webview: { addEventListener() {}, postMessage: (m) => window.told(JSON.stringify(m)) } }"); spot.expose_function("told", lambda t: told.append(t))
+    spot.set_viewport_size({"width": 720, "height": 640}); spot.goto(URL.replace("index.html", "spotlight.html"))
+    spot.evaluate("() => { onMessage({ type: 'show', accent: 'violet', ask: true }); onMessage({ type: 'askChat', ready: false, busy: false, model: 'Qwen', turns: [] }); }")
+    spot.click("#talk [data-page]"); spot.wait_for_timeout(60); assert '"askPage"' in told[-1]
+    spot.evaluate("() => onMessage({ type: 'askChat', ready: true, busy: false, model: 'Qwen', turns: [] })"); spot.fill("#q", "Lock my PC"); spot.press("#q", "Enter"); spot.wait_for_timeout(60); assert any('"akAsk","text":"Lock my PC"' in t for t in told) and spot.input_value("#q") == ""
+    spot.evaluate("() => onMessage({ type: 'askChat', ready: true, busy: true, model: 'Qwen', turns: [{ id: 't', question: 'x', text: '', state: 'working', steps: [{ id: 'k', says: 'Restart the PC now', state: 'asks', links: [] }] }] })")
+    spot.press("#q", "Enter"); spot.wait_for_timeout(60); assert not any('"akAnswer"' in t for t in told), "Enter never allows"
+    if shots:
+        spot.screenshot(path=os.path.join(shots, "ask-spotlight.png"))
+    spot.click("[data-av-yes]"); spot.wait_for_timeout(60); assert any('"akAnswer","id":"k","on":true' in t for t in told)
+    spot.press("#q", "Backspace"); spot.wait_for_timeout(60); assert spot.is_hidden("#talk") and any('"asking","on":false' in t for t in told), "back to searching"
+    spot.evaluate("() => onMessage({ type: 'results', seq, items: [{ id: 'ask:why so slow', kind: 'ask', title: 'Ask Grim', glyph: 'ask' }] })"); spot.press("#q", "Enter"); spot.wait_for_timeout(60); assert spot.is_visible("#talk")
+    spot.close()
 
     # remote: installing, on and off, the ways in, who is connected, the options
     page.click('[data-page="home"]'); page.click('[data-page="remote"]'); expect("rcShow {on: true}", "look at how it is")

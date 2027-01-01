@@ -73,6 +73,8 @@ jobs:
         run: dotnet run --project tests/categories
       - name: Translating and reading codes (rules, codes, a download)
         run: dotnet run --project tests/translate
+      - name: Ask Grim (the talk, the rules, the tools, searching)
+        run: dotnet run --project tests/ask
       - name: Lyrics (in the song, and LRCLIB)
         run: dotnet run --project tests/lyrics
       - name: Songs from Google Drive

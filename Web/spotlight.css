@@ -66,3 +66,14 @@ body { font: 14px/1.35 "Barlow", "Segoe UI Variable Text", "Segoe UI", system-ui
 .pin:hover { background: var(--tile); color: var(--text); }
 .pin.on { opacity: 1; color: var(--lilac); }
 .pin.on svg { fill: color-mix(in srgb, var(--lilac) 35%, transparent); }
+
+/* asking: the same window holds the talk */
+.talk { max-height: 540px; overflow-y: auto; padding: 14px 20px 4px; border-top: 1px solid var(--line); scrollbar-width: thin; }
+.talk .none { padding: 4px 0 14px; color: var(--text-3); }
+.spot.asking .lens { stroke: var(--lilac); }
+.btn { height: 30px; padding: 0 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--tile); color: var(--text); font: 500 13px "Barlow", "Segoe UI", sans-serif; cursor: pointer; }
+.btn:hover { background: rgba(255, 255, 255, 0.13); }
+.btn.primary { border-color: transparent; background: var(--violet); color: #fff; }
+.btn.primary:hover { background: var(--violet-2); }
+.keys button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.keys button:hover { color: var(--text); }

@@ -90,6 +90,16 @@ Check("only known files and settings are written", !File.Exists(Path.Combine(b, 
 Put(b, "restore-pending.json", """{"format":"grim-setup","version":1,"files":{"settings.json":{"Theme":"dark"}},"picture":{"type":".png","data":"not base64"}}""");
 Check("a bad part changes nothing", !SetupBackup.ApplyPending(b, NewHome) && (string?)Get(b, "settings.json")["Theme"] == "black" && SetupBackup.Error is not null && !File.Exists(Path.Combine(b, "restore-pending.json")));
 
+// Ask Grim: its rule files go along, and only rule files come back
+string c1 = Path.Combine(root, "c1"), c2 = Path.Combine(root, "c2");
+Put(c1, "Ask/Rules/coding.md", "mine"); Put(c1, "Ask/Rules/قواعدي.md", "ar"); Put(c1, "Ask/Rules/note.txt", "no"); Put(c1, "Ask/learned.json", """{"Examples":[{"Question":"q"}],"Habits":[{"Did":"x"}]}"""); Put(c2, "Ask/Rules/coding.md", "old"); Put(c2, "Ask/Rules/own.md", "own");
+var asked = SetupBackup.Make(c1, NewHome, "PC", false, null);
+asked["askRules"]!["../../evil.md"] = "x";
+Put(c2, "restore-pending.json", asked.ToJsonString());
+Check("Ask Grim's rules", SetupBackup.ApplyPending(c2, NewHome) && File.ReadAllText(Path.Combine(c2, "Ask/Rules/coding.md")) == "mine" && File.ReadAllText(Path.Combine(c2, "Ask/Rules/قواعدي.md")) == "ar" && File.Exists(Path.Combine(c2, "Ask/Rules/own.md"))
+    && Directory.GetFiles(Path.Combine(c2, "Ask/Rules")).Length == 3 && !File.Exists(Path.Combine(c2, "evil.md")) && Directory.GetFiles(c2, "evil*", SearchOption.AllDirectories).Length == 0);
+Check("and its examples, not the habits", Get(c2, "Ask/learned.json") is { } learned && learned.ContainsKey("Examples") && !learned.ContainsKey("Habits"));
+
 Directory.Delete(root, recursive: true);
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

@@ -34,7 +34,7 @@ public sealed class Spotlight : IDisposable
     private readonly List<Command> _commands;
     private Window? _window;
     private WebView2? _web;
-    private bool _ready, _visible, _registered;
+    private bool _ready, _visible, _registered, _asking;
     private int _seq;
     private CancellationTokenSource? _filesCancel;
     private DateTime _hiddenAt;
@@ -81,6 +81,7 @@ public sealed class Spotlight : IDisposable
             Log.Warn("spotlight", HotkeyError);
         }
         _ = _search.RefreshAppsAsync(force: true);
+        _main.Ask.Changed += PushAsk;
     }
 
     public event Action? Changed;
@@ -156,8 +157,27 @@ public sealed class Spotlight : IDisposable
         else if ((DateTime.Now - _hiddenAt).TotalMilliseconds > 200) _ = ShowAsync();   // the shortcut also deactivated it
     }
 
-    public async Task ShowAsync()
+    public bool Visible => _visible;
+
+    /// Ask Grim's own shortcut: the same window, for a question instead of a search.
+    public void ToggleAsk()
     {
+        if (_visible && _asking) Hide();
+        else if (_visible || (DateTime.Now - _hiddenAt).TotalMilliseconds > 200) _ = ShowAsync(ask: true);
+    }
+
+    private async void OpenAsk()
+    {
+        PushAsk();
+        try { await _main.Ask.LookAsync(); } catch (Exception ex) { Log.Quiet(ex); }
+        _main.Ask.Warm();
+    }
+
+    private void PushAsk() { if (_visible && _asking) Post(_main.Ask.View()); }
+
+    public async Task ShowAsync(bool ask = false)
+    {
+        _asking = ask;
         if (_window is null) await CreateAsync();
         var app = _window!.AppWindow;
         var hwnd = WindowNative.GetWindowHandle(_window);
@@ -171,7 +191,8 @@ public sealed class Spotlight : IDisposable
         SetForegroundWindow(hwnd);
         _visible = true;
         _web!.Focus(FocusState.Programmatic);
-        Post(new { type = "show", theme = _main.Session.Theme, accent = _main.Session.Accent, hotkey = Hotkey });
+        Post(new { type = "show", theme = _main.Session.Theme, accent = _main.Session.Accent, hotkey = Hotkey, ask });
+        if (ask) OpenAsk();
         _ = _search.RefreshAppsAsync();
     }
 
@@ -258,6 +279,12 @@ public sealed class Spotlight : IDisposable
                     }
                     break;
                 case "hide": Hide(); break;
+                case "asking":
+                    _asking = msg["on"]?.GetValue<bool>() ?? false;
+                    if (_asking) OpenAsk();
+                    break;
+                case "askPage": Hide(); _main.ShowWindow(); _main.Bridge.Navigate("ask"); break;
+                case { } question when question.StartsWith("ak"): await _main.Bridge.AskCommandAsync(question, msg); break;
                 case "pin": TogglePin(msg["id"]?.GetValue<string>() ?? ""); break;
             }
         }
@@ -369,6 +396,7 @@ public sealed class Spotlight : IDisposable
         list.AddRange(commands.Where(i => i != best));
         list.AddRange(files.Where(i => i != best));
         list.AddRange(clips);
+        if (!q.StartsWith('>')) list.Add(new SpotItem { Id = "ask:" + q, Kind = "ask", Title = $"Ask Grim: “{q}”", Sub = "The AI on this PC answers, or does it", Tag = "AI", Glyph = "ask", Path = q });
         list.Add(SpotlightSearch.WebSearch(q));
         return list;
     }
@@ -391,7 +419,7 @@ public sealed class Spotlight : IDisposable
                 {
                     "app" => "Apps", "cmd" => "Actions", "file" or "folder" => i.Id.StartsWith("path:") ? null : "Files",
                     "phone" => $"On {i.Peer}",
-                    "clip" => "Clipboard", "web" => "Web", _ => null,
+                    "clip" => "Clipboard", "ask" => "Ask Grim", "web" => "Web", _ => null,
                 },
             }),
         });
@@ -499,6 +527,14 @@ public sealed class Spotlight : IDisposable
             item.Score = score + Boost(item.Id);
             yield return item;
         }
+    }
+
+    /// One of the actions by its key, for Ask Grim. What needs asking was asked there.
+    public bool RunCommand(string key)
+    {
+        if (_commands.FirstOrDefault(c => c.Key == key) is not { } command) return false;
+        command.Run();
+        return true;
     }
 
     private static SpotItem ToItem(Command c) => new()
@@ -652,6 +688,7 @@ public sealed class Spotlight : IDisposable
             new("grim.speakerOff", "Stop iPhone audio on this PC", "Experimental", "speaker bluetooth stop audio", "sound", () => _main.Speaker.Disconnect()),
             new("grim.grab", "Grab text from the screen", "Drag over text to copy it (OCR)", "ocr text screenshot copy read", "grab", () => _ = _main.Grab.GrabAsync()),
             new("grim.translate", "Translate text on the screen", "Drag over it to read it in Arabic or English", "translate translation arabic english language screen ترجمة", "grab", () => _ = _main.Translate.TranslateScreenAsync()),
+            new("grim.ask", "Ask Grim", "A question or a command in your own words", "ask ai helper assistant chat question local model qwen gemma اسأل ذكاء", "ask", () => Page("ask")),
             new("grim.code", "Read a QR code on the screen", "Grim › Translate", "qr code barcode scan read link wifi", "grab", () => _ = _main.Translate.ReadCodeAsync()),
             new("grim.shot", "Take a screenshot", "An area or a window", "screenshot capture picture snip print screen area window", "grab", () => _ = _main.Capture.ShootAsync()),
             new("grim.shotAll", "Take a screenshot of the whole screen", "Grim › Capture", "screenshot capture picture print screen full", "grab", () => _ = _main.Capture.ShootAsync(whole: true)),
@@ -700,6 +737,7 @@ public sealed class Spotlight : IDisposable
 
     public void Dispose()
     {
+        _main.Ask.Changed -= PushAsk;
         UnregisterHotKey(_mainHwnd, HotkeyId);
         RemoveWindowSubclass(_mainHwnd, _proc, 5);
     }

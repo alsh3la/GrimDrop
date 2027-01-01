@@ -27,6 +27,8 @@ public static partial class SetupBackup
     {
         ["settings.json"] = ["Onboarded"],
         ["apps.json"] = [],
+        ["ask.json"] = [],
+        ["Ask/learned.json"] = ["Habits"],                    // counted on each PC
         ["artwork.json"] = ["Found", "Looked", "Software", "Fixed"],
         ["capture.json"] = [],
         ["converter.json"] = ["Folder"],
@@ -92,8 +94,17 @@ public static partial class SetupBackup
                 ["data"] = Convert.ToBase64String(File.ReadAllBytes(picture)),
             };
         if (files["artwork.json"] is JsonObject artwork) backup["artwork"] = OwnArtwork(artwork, Path.Combine(data, "Artwork"));
+        var rules = Path.Combine(data, "Ask", "Rules");
+        if (Directory.Exists(rules))
+            backup["askRules"] = new JsonObject(new DirectoryInfo(rules).EnumerateFiles("*.md").Where(f => RulesFile().IsMatch(f.Name) && f.Length <= MaxRules).OrderBy(f => f.Name, StringComparer.Ordinal).Take(30)
+                .Select(f => KeyValuePair.Create(f.Name, (JsonNode?)File.ReadAllText(f.FullName))));
         return backup;
     }
+
+    /// Ask Grim's rule files: the only names a backup may write in their folder.
+    [GeneratedRegex(@"^[\p{L}\p{N}][\p{L}\p{N} _-]{0,59}\.md\z")]
+    private static partial Regex RulesFile();
+    private const int MaxRules = 200_000;
 
     /// The game pictures that came from this PC. Those from the internet are fetched again by their address.
     private static JsonObject OwnArtwork(JsonObject artwork, string folder)
@@ -131,6 +142,7 @@ public static partial class SetupBackup
             ["page"] = Move(page, home, "~"),
             ["picture"] = backup["picture"]?.DeepClone(),
             ["artwork"] = backup["artwork"]?.DeepClone(),
+            ["askRules"] = backup["askRules"]?.DeepClone(),
             ["startWithWindows"] = backup["startWithWindows"]?.DeepClone(),
         };
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Sorted(same)!.ToJsonString())));
@@ -146,7 +158,7 @@ public static partial class SetupBackup
         ["games.json"] = "Games", ["gamedetails.json"] = "Games", ["wishlist.json"] = "Game wishlist", ["page/gamesLook"] = "Games", ["page/wishSort"] = "Game wishlist", ["artwork.json"] = "Game artwork", ["artwork"] = "Game artwork", ["gameboost-settings.json"] = "Game Boost",
         ["files.json"] = "Files", ["downloads.json"] = "Sorting Downloads", ["drive.json"] = "Google Drive songs", ["git.json"] = "Git", ["maintenance.json"] = "Maintenance", ["spotlight.json"] = "Spotlight", ["shelf.json"] = "Shelf",
         ["displays.json"] = "Displays", ["capture.json"] = "Screenshots and recordings", ["remote.json"] = "Remote control", ["vault.json"] = "Vault options", ["powertimer.json"] = "Shutdown timer", ["mic.json"] = "Microphone", ["textgrab.json"] = "Copy text from the screen", ["phone-speaker.json"] = "iPhone audio",
-        ["translate.json"] = "Translate",
+        ["translate.json"] = "Translate", ["ask.json"] = "Ask Grim", ["Ask/learned.json"] = "Ask Grim", ["askRules"] = "Ask Grim",
         ["musicbot-settings.json"] = "Music Bot", ["DiscordMusic/settings.json"] = "Discord Bot", ["picture"] = "Account picture", ["settings.json/Name"] = "Your name",
     };
 
@@ -161,7 +173,7 @@ public static partial class SetupBackup
             else yield return (PartNames.GetValueOrDefault(file, "Settings"), file, content);
         foreach (var (key, value) in backup["page"] as JsonObject ?? [])
             if (!Passing.Contains(key)) yield return (PartNames.GetValueOrDefault($"page/{key}", key.StartsWith("fl-") ? "Files" : "Settings"), $"page/{key}", value);
-        foreach (var item in new[] { "picture", "artwork", "startWithWindows" })
+        foreach (var item in new[] { "picture", "artwork", "askRules", "startWithWindows" })
             if (backup[item] is { } value) yield return (PartNames.GetValueOrDefault(item, "Settings"), item, value);
     }
 
@@ -169,7 +181,7 @@ public static partial class SetupBackup
     private static (JsonObject In, string Key) Place(JsonObject backup, string item)
     {
         JsonObject Inside(JsonObject of, string name) => of[name] as JsonObject ?? (JsonObject)(of[name] = new JsonObject())!;
-        if (item is "picture" or "artwork" or "startWithWindows") return (backup, item);
+        if (item is "picture" or "artwork" or "askRules" or "startWithWindows") return (backup, item);
         if (item.StartsWith("page/")) return (Inside(backup, "page"), item[5..]);
         if (item.StartsWith("settings.json/")) return (Inside(Inside(backup, "files"), "settings.json"), item[14..]);
         return (Inside(backup, "files"), item);
@@ -307,6 +319,9 @@ public static partial class SetupBackup
         foreach (var (file, value) in backup["artwork"] as JsonObject ?? [])
             if (ArtworkFile().IsMatch(file) && value is JsonValue v && v.TryGetValue<string>(out var art))
                 artwork.Add((Path.Combine(data, "Artwork", file), Convert.FromBase64String(art)));
+
+        foreach (var (file, value) in backup["askRules"] as JsonObject ?? [])
+            if (RulesFile().IsMatch(file) && value is JsonValue v && v.TryGetValue<string>(out var rules) && rules.Length <= MaxRules) write.Add((Path.Combine(data, "Ask", "Rules", file), rules));
 
         foreach (var (path, text) in write) Write(path, text);
         foreach (var (path, bytes) in artwork)
