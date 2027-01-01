@@ -65,6 +65,8 @@ try:
         rs.select_option("#set-own", "all"); see(rs, "Saved", "#toast")
         rs.evaluate("() => { const v = document.getElementById('vol'); v.value = 40; v.dispatchEvent(new Event('input', { bubbles: true })); v.dispatchEvent(new Event('change', { bubbles: true })); }"); see(rs, "40")
         rs.click('[data-do="list"] >> nth=1'); see(rs, "Added 1 song", "#toast")
+        rs.select_option("#set-voteNeed", "0"); ali.click('[data-tab="now"]'); ali.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        ali.wait_for_function("() => document.querySelector('[data-do=\"skip\"]')?.innerText.trim().startsWith('Skip')")
         rs.click("#set-on"); see(rs, "Off")
         ali.click('[data-tab="now"]'); ali.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); see(ali, "The bot is off"); ali.click('[data-do="ask"]'); see(ali, "has been asked")
         for g in (ali, rs):

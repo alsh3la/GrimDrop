@@ -35,7 +35,7 @@ const HELP =
   "/request — bot off? ask the owner to start it";
 
 /** Goes up with every change Grim needs to know about: Grim offers "Update" when the deployed one is older. */
-const WORKER_VERSION = 7;
+const WORKER_VERSION = 8;
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -71,7 +71,7 @@ function defaults() {
     ownerChats: [],               // Telegram private chats of the owner (/owner <token>): requests + Start/Stop buttons
     startRequested: 0,            // owner pressed Start in Telegram: Grim on the PC runs run.bat on its next poll
     maxQueue: 50, maxMinutes: 15,
-    // anti-spam (owner is exempt): songs waiting per person, seconds between adds, votes to skip someone else's song
+    // anti-spam (owner is exempt): songs waiting per person, seconds between adds, votes to skip someone else's song (0: no voting, one tap skips)
     perUser: 3, cooldown: 10, voteNeed: 2, lastAdd: {}, votes: { id: "", voters: [] },
     idleMinutes: 20, lastActive: 0,  // nobody asked for a song for this long → turn the bot (and the emulator) off
     radio: false, radioSeen: [],     // queue empty → keep going with a related song
@@ -314,7 +314,7 @@ export class Room extends DurableObject {
     if (path === "/api/settings" && request.method === "POST") {
       const b = await request.json().catch(() => ({})), s = this.s;
       const num = (k, lo, hi) => { const v = Number(b[k]); if (b[k] !== undefined && Number.isFinite(v)) s[k] = Math.max(lo, Math.min(hi, Math.round(v))); };
-      num("perUser", 0, 50); num("cooldown", 0, 600); num("voteNeed", 1, 20); num("idleMinutes", 0, 720);
+      num("perUser", 0, 50); num("cooldown", 0, 600); num("voteNeed", 0, 20); num("idleMinutes", 0, 720);
       if (b.autoDelete !== undefined) { num("autoDelete", 0, 3600); if (s.autoDelete) s.autoDelete = Math.max(15, s.autoDelete); }
       for (const k of ["radio", "announce"]) if (typeof b[k] === "boolean") s[k] = b[k];
       if (["me", "all", "off"].includes(b.own)) s.own = b.own;
@@ -1326,7 +1326,7 @@ export class Room extends DurableObject {
     return {
       me: me.name, owner, ownerKnown: s.ownerChats.length > 0, ownerName: s.ownerName, on: this.online(), asked: s.requests.some((r) => r.from === me.name),
       current: cur && show(cur), position: st.position, stalled: st.stalled, paused: s.paused, queue: s.queue.map(show),
-      votes: { have: s.votes.id === cur?.id ? s.votes.voters.length : 0, need: Math.max(1, s.voteNeed), mine: s.votes.id === cur?.id && s.votes.voters.includes(me.name) },
+      votes: { have: s.votes.id === cur?.id ? s.votes.voters.length : 0, need: s.voteNeed, mine: s.votes.id === cur?.id && s.votes.voters.includes(me.name) },
       left: owner || !s.perUser ? null : Math.max(0, s.perUser - waiting), limit: s.perUser, files: s.files !== "off" && s.agentV >= 5,
       favs: (s.favs[me.name] || []).filter((t) => pc || !isLocal(t.url)),
       top: Object.entries(s.stats.songs).sort((a, b) => b[1].n - a[1].n).filter(([u]) => pc || !isLocal(u)).slice(0, 10).map(([u, t]) => ({ url: u, title: t.title, duration: 0 })),
@@ -1365,7 +1365,9 @@ export class Room extends DurableObject {
         s.queue.splice(at(), 1);
         return { say: "Removed" };
       }
-      case "skip": return cmd(!owner && s.current && s.current.requested_by !== me.name ? "voteskip" : "skip");
+      case "skip":
+        if (b.id && b.id !== s.current?.id) return { say: "That song is already over." };     // two people tapped at once: only one song goes
+        return cmd(!owner && s.current && s.current.requested_by !== me.name ? "voteskip" : "skip");
       case "ask": return cmd("request");
       case "fav": {
         const t = track(), list = s.favs[me.name] || [], rest = list.filter((x) => x.url !== t.url);
@@ -1398,6 +1400,7 @@ export class Room extends DurableObject {
       case "set":
         if (["me", "all", "off"].includes(b.own)) s.own = b.own;
         if (Number.isInteger(b.perUser)) s.perUser = Math.max(0, Math.min(50, b.perUser));
+        if (Number.isInteger(b.voteNeed)) s.voteNeed = Math.max(0, Math.min(20, b.voteNeed));
         return { say: "Saved" };
     }
     throw new Error("Unknown button. Close the page and open it again.");
@@ -1653,11 +1656,11 @@ export class Room extends DurableObject {
       if (cmd === "limit" && parts.length) {
         if (parts[0]) s.perUser = n(parts[0]);
         if (parts[1]) s.cooldown = n(parts[1]);
-        if (parts[2]) s.voteNeed = Math.max(1, n(parts[2]));
+        if (parts[2]) s.voteNeed = Math.min(20, n(parts[2]));
       }
       const text = cmd === "idle" ? (s.idleMinutes ? `💤 Turns off after ${s.idleMinutes} min with no requests. /idle off to keep it on.` : "💤 Auto-off is off.")
         : cmd === "autodelete" ? (s.autoDelete ? `🧹 Replies and commands are deleted after ${s.autoDelete}s. /autodelete off to keep them.` : "🧹 Messages are kept.")
-        : `🚦 Per person: ${s.perUser || "∞"} songs waiting, ${s.cooldown}s between songs, ${s.voteNeed} votes to skip someone else's song. The owner has no limits.`;
+        : `🚦 Per person: ${s.perUser || "∞"} songs waiting, ${s.cooldown}s between songs, ${s.voteNeed ? `${s.voteNeed} vote${s.voteNeed > 1 ? "s" : ""} to skip someone else's song` : "no voting, anyone can skip"}. The owner has no limits.`;
       const r = await this.reply(chatId, text, m.message_id);
       await this.save(); await this.ensureAlarm();
       return r;
