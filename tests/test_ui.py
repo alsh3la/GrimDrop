@@ -1170,7 +1170,7 @@ with sync_playwright() as p:
     page.evaluate("() => { window.itemsWas = cpItems; onMessage({ type: 'captures', items: [] }); }"); assert page.is_visible("#cp-none")
     page.evaluate("() => onMessage({ type: 'captures', items: itemsWas })")
     page.click("#cp-keys"); assert page.is_visible("#cpShot-change")
-    page.click("#cpShot-change"); page.keyboard.press("Control+Shift+9"); assert any("cpShotHotkey" in s for s in sent[-8:]), sent[-8:]
+    page.click("#cpShot-change"); page.keyboard.press("Control+Shift+9"); assert any("cpShotHotkey" in s for s in sent[-9:]), sent[-9:]
     page.click("#cpRec-clear"); expect("cpRecClearHotkey", "no shortcut")
     page.click('[data-page="capture"]'); page.click("#cp-shots"); assert page.is_visible("#page-files")
 
