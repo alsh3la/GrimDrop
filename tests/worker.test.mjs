@@ -567,3 +567,40 @@ test("/music opens the page: at once in private, through a link in the group", a
   await h.say("/music");
   assert.equal(button().url, "https://t.me/PartyBot?startapp=music");
 });
+
+test("a group with topics: answers where it was asked, and elsewhere when that topic is gone", async () => {
+  const [r, h] = await room();
+  const say = (text, topic) => r.onMessage({ message_id: 1, text, chat: { id: GROUP, type: "supergroup" }, from: { id: OWNER, first_name: "RS" }, ...(topic ? { is_topic_message: true, message_thread_id: topic } : {}) });
+  await say("/help", 44);
+  assert.equal(h.sent().at(-1).message_thread_id, 44);
+  await (await h.make()).send(GROUP, "later");                        // kept when the Worker starts again
+  assert.equal(h.sent().at(-1).message_thread_id, 44);
+  await say("/help");
+  assert.equal(h.sent().at(-1).message_thread_id, undefined);
+  await say("/help", 45);
+  const fine = globalThis.fetch;
+  globalThis.fetch = async (u, o) => (JSON.parse(o.body).message_thread_id ? Response.json({ ok: false, description: "Bad Request: message thread not found" }) : fine(u, o));
+  await r.send(GROUP, "still here");
+  assert.equal(h.last(), "still here");
+  assert.equal(r.s.topics[GROUP], undefined);
+});
+
+test("a group that gets a new id stays enabled; one that isn't enabled says so", async () => {
+  const NEW = -1009999999999;
+  const [r, h] = await room();
+  await r.onMessage({ message_id: 1, chat: { id: GROUP, type: "group" }, from: { id: 2 }, migrate_to_chat_id: NEW });
+  assert.deepEqual(r.s.allowedChats, [NEW]);
+  const [q, g] = await room();                                        // it happened before the bot knew about this
+  q.s.username = "PartyBot";
+  const fine = globalThis.fetch;
+  globalThis.fetch = async (u, o) => (JSON.parse(o.body).chat_id === GROUP ? Response.json({ ok: false, description: "Bad Request: group chat was upgraded", parameters: { migrate_to_chat_id: NEW } }) : fine(u, o));
+  await g.say("/music", 2, "Ali", NEW);
+  assert.deepEqual(q.s.allowedChats, [NEW]);
+  assert.match(g.last(), /Party music/);
+  await g.say("/music", 2, "Ali", -1008888888888);
+  assert.match(g.last(), /isn't enabled here/);
+  await g.say("/claim", 2, "Ali", -1008888888888);                    // without the token: only the owner Telegram signed for
+  assert.match(g.last(), /Wrong token/);
+  await g.say("/claim", OWNER, "RS", -1008888888888);
+  assert.match(g.last(), /enabled for/);
+});

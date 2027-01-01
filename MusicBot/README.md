@@ -28,7 +28,8 @@ Speakers = CABLE-B Input), run `setup.bat`, open the group chat in that instance
 If the chat isn't read correctly, run `start.bat --dump` and set `chat.input_id` / `chat.send_id` in `config.json`.
 
 Telegram: create a bot with @BotFather, run `start.bat --telegram <bot token>`, start the bot, add it to your group
-and send `/claim <panel token>` there (the message is deleted right away).
+and send `/claim <panel token>` there (the message is deleted right away). Whoever sent `/owner` can send `/claim` alone.
+In a group with topics the bot answers in the topic where it was asked, and a group that gets a new id stays enabled.
 
 ## Cloud mode (Cloudflare)
 `cloud\deploy.bat` puts the bot's brain on a Cloudflare Worker + Durable Object (free plan): queue, Telegram (webhook),
