@@ -229,6 +229,10 @@ public sealed class MusicBotLink : IDisposable
             psi.Environment["PYTHONIOENCODING"] = "utf-8";
             psi.Environment["PYTHONUNBUFFERED"] = "1";
             psi.Environment["GRIM_SONGS"] = SongsFile;          // where this PC's songs in the queue are
+            psi.Environment["GRIM_LIBRARY"] = LibraryFile;      // /pc in Telegram searches this
+            psi.Environment["GRIM_SENT"] = SentFolder;          // songs friends send as files
+            psi.Environment["GRIM_SENT_LIST"] = AppPaths.File("musicbot-sent.json");
+            WriteLibrary();
             psi.Environment["GRIM_BOT"] = "1";                 // launcher.py then reports its checks
             var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
             proc.OutputDataReceived += (_, e) => AddLog(e.Data);
@@ -337,7 +341,41 @@ public sealed class MusicBotLink : IDisposable
 
     private static string SongsFile => AppPaths.File("musicbot-songs.json");
 
-    public sealed record OwnSong(string Path, string Title, int Seconds);
+    public sealed record OwnSong(string Path, string Title, int Seconds, string Artist = "", string Album = "");
+
+    private static string LibraryFile => AppPaths.File("musicbot-library.json");
+    /// Songs that friends send the bot in Telegram. In Music, so Grim's own list of songs has them too.
+    public static string SentFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "From friends");
+
+    /// Every song on this PC, for /pc (MainWindow sets it).
+    public Func<List<OwnSong>>? Library { get; init; }
+    private List<(string Name, List<OwnSong> Songs)> _lists = [];
+    private int _libraryAsked;
+
+    /// The page's playlists of this PC (they're kept there).
+    public void SetLists(List<(string Name, List<OwnSong> Songs)> lists) { _lists = lists; WriteLibrary(); }
+
+    private static string IdOf(string path) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToLowerInvariant())))[..16].ToLowerInvariant();
+
+    /// Writes down what /pc can find, for agent.py. Only while the bot is on, and a few seconds after the last change.
+    public async void WriteLibrary()
+    {
+        var asked = Interlocked.Increment(ref _libraryAsked);
+        try
+        {
+            await Task.Delay(Running ? 5000 : 1000);
+            if (asked != _libraryAsked || !Running || Library is not { } library) return;
+            var lists = _lists;
+            await Task.Run(() =>
+            {
+                var songs = new Dictionary<string, object>();
+                foreach (var s in lists.SelectMany(l => l.Songs).Concat(library()))
+                    songs[IdOf(s.Path)] = new { path = s.Path, title = s.Title, by = s.Artist, album = s.Album, seconds = Math.Max(0, s.Seconds) };
+                WriteJson(LibraryFile, new { songs, lists = lists.Select(l => new { name = l.Name, songs = l.Songs.Select(s => IdOf(s.Path)) }) });
+            });
+        }
+        catch (Exception ex) { Log.Quiet(ex); }
+    }
 
     /// Songs on this PC for the party. Cloudflare only gets a made-up name for each and its title; where the file is stays here,
     /// in the list that agent.py looks in. how: "add" (to the end), "next", or "auto" (the playlist that plays by itself, called `name`).
@@ -353,7 +391,7 @@ public sealed class MusicBotLink : IDisposable
             var list = new List<object>();
             foreach (var s in here)
             {
-                var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s.Path.ToLowerInvariant())))[..16].ToLowerInvariant();
+                var id = IdOf(s.Path);
                 all[id] = s.Path;
                 list.Add(new { url = $"local:{id}", title = s.Title, duration = Math.Max(0, s.Seconds) });
             }
@@ -416,10 +454,10 @@ public sealed class MusicBotLink : IDisposable
         catch (Exception ex) { Log.Quiet(ex); return false; }
     }
 
-    private static void WriteJson(string path, JsonObject o)
+    private static void WriteJson(string path, object o)
     {
         var temp = path + ".new";                       // never leave a half-written file behind
-        File.WriteAllText(temp, o.ToJsonString(Pretty), new UTF8Encoding(false));
+        File.WriteAllText(temp, JsonSerializer.Serialize(o, Pretty), new UTF8Encoding(false));
         File.Move(temp, path, overwrite: true);
     }
 

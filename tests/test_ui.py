@@ -509,6 +509,14 @@ with sync_playwright() as p:
     page.fill("#mu-q", "nora"); page.wait_for_timeout(300); assert "On this PC" in page.inner_text("#mu-found"); page.click("[data-found-now] >> nth=0"); assert "mbSongs" in sent[-1] and "next" in sent[-1], sent[-1]
     page.evaluate("() => { mu.lists = [{ name: 'Road trip', songs: [{ title: 'A', path: 'C:\\\\Music\\\\a.mp3' }, { title: 'B', drive: 'd1' }] }]; musicShown(); renderMusicBot(mb); }")
     assert "2 songs on this PC" in page.inner_text("#mu-lists"); page.click('#mu-lists .q-row:has-text("Road trip") [data-list]'); assert "mbSongs" in sent[-1] and "how: add" in sent[-1], sent[-1]
+    page.click("#mu-own"); page.wait_for_timeout(200); page.click("#mup-body .mup-row >> nth=0"); page.click("#mup-body .mup-row >> nth=1"); assert page.inner_text("#mup-count") == "2 songs chosen"
+    if shots: page.screenshot(path=f"{shots}/music-pick.png")
+    page.click('[data-tab="albums"]'); page.wait_for_timeout(200); page.click("#mup-body .mup-row >> nth=0"); page.wait_for_timeout(200); assert int(page.inner_text("#mup-count").split()[0]) > 2, page.inner_text("#mup-count")
+    page.click("#mup-none"); page.click('[data-tab="lists"]'); page.click("#mup-body .mup-row"); page.click('[data-pick="next"]'); assert "mbSongs" in sent[-1] and "how: next" in sent[-1], sent[-1]
+    assert page.is_hidden("#mu-pick"); page.click("#mu-own"); page.keyboard.press("Escape"); assert page.is_hidden("#mu-pick")
+    page.click("#mu-share summary"); page.evaluate("() => { const was = send; window.ruled = []; send = (c, x) => { if (c === 'mbRules') ruled.push(x.rules); was(c, x); }; }")
+    page.select_option('[data-rule="own"]', "all"); page.select_option('[data-rule="songs"]', "stream")
+    assert page.evaluate("ruled") == [{"own": "all"}, {"songs": "stream"}], page.evaluate("ruled")
     page.select_option("#ap-own", "Road trip"); assert "mbSongs" in sent[-1] and "how: auto" in sent[-1], sent[-1]
     page.evaluate("() => { mu.lists = []; window.hWas = mb.health; onMessage({ ...mb, health: { ...mb.health, song: { state: 'ok', text: 'x' }, pace: { state: 'bad', text: 'Fell behind <b>4</b> times' } } }); }")
     page.click("#mu-sound summary"); assert "too busy" in page.inner_text("#mu-sound-title") and "<b>4</b>" in page.inner_text("#mb-sound")
