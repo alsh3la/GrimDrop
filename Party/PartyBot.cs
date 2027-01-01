@@ -11,7 +11,7 @@ public sealed class PartyBot : IDisposable
     public sealed record Room(string Id, string Title, string Members);
     /// State: off, waiting (for an invitation), joining, in, bad.
     public sealed record Look(string State, string Text, string RoomId, int Members, int Reached, IReadOnlyList<Room> Rooms);
-    private sealed class Options { public bool Auto { get; set; } = true; }
+    private sealed class Options { public bool Auto { get; set; } = true; public string Follow { get; set; } = ""; public bool Wake { get; set; } }
 
     private readonly HttpClient _http;
     private readonly PartyHosts _hosts;
@@ -35,6 +35,13 @@ public sealed class PartyBot : IDisposable
     public string Name => _signIn.Name;
     /// Joins by itself when invited.
     public bool Auto { get => _options.Auto; set { _options.Auto = value; Save(); Nudge(); Changed?.Invoke(); } }
+
+    /// A player whose open party it joins without an invitation. Empty: nobody's.
+    public string Follow { get => _options.Follow; set { _options.Follow = value.Trim(); Save(); Nudge(); Changed?.Invoke(); } }
+    /// Turns the music bot on when there's a party to join (see Watch).
+    public bool Wake { get => _options.Wake; set { _options.Wake = value; Save(); Changed?.Invoke(); } }
+    /// Someone in the party hears the bot.
+    public bool Heard => Now is { State: "in", Reached: > 0 };
 
     /// `listen`: the music from the cable the bot plays into. `pace`: how often it looks around when nothing happens.
     public PartyBot(HttpClient http, PartyHosts hosts, PartySignIn signIn, string optionsFile, Func<string, IPartyMusic> listen, TimeSpan? pace = null)
@@ -87,9 +94,40 @@ public sealed class PartyBot : IDisposable
     public async Task StopAsync()
     {
         if (_stop is not { } stop) return;
+        _stopped = true;
         stop.Cancel();
         await _running;
     }
+
+    // ---- while the bot is off ---------------------------------------------------------------------------------
+
+    private readonly CancellationTokenSource _closing = new();
+    private volatile bool _stopped;                          // it was just turned off: the parties of now don't turn it on again
+
+    /// Looks for a party now and then while the bot is off, and calls `turnOn` when there's one. `may`: whether this PC could start it.
+    /// Two or three short questions each half minute; no line to PlayStation stays open.
+    public void Watch(Func<bool> may, Action turnOn) => _ = Task.Run(async () =>
+    {
+        var old = new HashSet<string>();
+        try
+        {
+            for (; ; await Task.Delay(_pace * 6, _closing.Token))
+                try
+                {
+                    if (!Wake || !(Auto || Follow.Length > 0) || !_signIn.SignedIn || _stop is { IsCancellationRequested: false } || !_running.IsCompleted || !may()) continue;
+                    var open = Auto ? await _api.OpenAsync(_signIn.AccountId, _signIn.Device, _closing.Token) : [];
+                    if (Follow.Length > 0 && await _api.FriendsAsync(Follow, _closing.Token) is { } theirs) open.Add(theirs);
+                    if (_stopped) { _stopped = false; old = [.. open.Select(r => r.Id)]; continue; }
+                    old.IntersectWith(open.Select(r => r.Id));
+                    if (open.All(r => old.Contains(r.Id)) || _stop is { IsCancellationRequested: false }) continue;
+                    Log.Info("party", "there's a party: turning the bot on");
+                    _stopped = true;                         // also when it doesn't start: once is enough for one party
+                    turnOn();
+                }
+                catch (Exception ex) when (!_closing.IsCancellationRequested) { Log.Quiet(ex); }
+        }
+        catch (OperationCanceledException) { }
+    });
 
     public void Join(string id) { _wanted = id; Nudge(); }
     public void Leave() { _leave = true; Nudge(); }
@@ -104,17 +142,41 @@ public sealed class PartyBot : IDisposable
         Changed?.Invoke();
     }
 
+    private readonly Dictionary<string, string> _said = [];
+
+    /// For the stutter check on the page: this PC's side of the party, and the way to the others.
+    private void Sound(IPartyMusic music, PartyVoice? voice, PartyRoom? room)
+    {
+        var gaps = music.Gaps;
+        Say("cable", gaps == 0 ? "ok" : gaps > 2 ? "bad" : "warn", gaps == 0 ? "The music gets to the party on time" : $"{(gaps == 1 ? "1 hole" : $"{gaps} holes")} in the music in 10 minutes");
+        if (voice is null || room is null) Say("line", "unknown", "Shows when the bot is in a party");
+        else if (voice.Worst is not { } w) Say("line", voice.Reached > 0 ? "ok" : "unknown", voice.OnRelay ? "Through Sony's relay" : voice.Reached > 0 ? "Connected. The others' apps don't say how well they hear it" : "Nobody is connected yet");
+        else
+        {
+            var (name, percent) = (room.Members.FirstOrDefault(m => m.Account == w.Who)?.Name ?? "someone", (int)Math.Round(w.Lost * 100));
+            Say("line", percent < 3 ? "ok" : percent < 10 ? "warn" : "bad", percent < 1 ? "Everything gets there" : $"{percent}% of the sound is lost on the way to {name}");
+        }
+
+        void Say(string check, string state, string text)
+        {
+            if (_said.GetValueOrDefault(check) == state + text) return;
+            _said[check] = state + text;
+            Check?.Invoke(check, state, text);
+        }
+    }
+
     // ---- the loop ---------------------------------------------------------------------------------------------
 
     private async Task RunAsync(string output, CancellationToken ct)
     {
+        _said.Clear();
         IPartyMusic? music = null;
         PartyPush? push = null;
         PartyVoice? voice = null;
         PartyRoom? room = null;
         var dropped = false;                                 // PlayStation's line broke: being out of the party isn't someone's wish then
         var tries = 0;
-        DateTime looked = default;
+        DateTime looked = default, asked = default;
         var lost = false;
 
         async Task OutAsync(bool tell)
@@ -171,6 +233,12 @@ public sealed class PartyBot : IDisposable
                         lock (_done) done = [.. _done];
                         var next = wanted.Length > 0 ? open.FirstOrDefault(r => r.Id == wanted)
                             : Auto ? open.FirstOrDefault(r => !done.Contains(r.Id)) : null;
+                        if (next is null && room is null && wanted.Length == 0 && Follow is { Length: > 0 } player && DateTime.UtcNow - asked >= _pace * 4)
+                        {
+                            asked = DateTime.UtcNow;
+                            try { if (await _api.FriendsAsync(player, ct) is { } theirs && !done.Contains(theirs.Id)) next = theirs; }
+                            catch (PartyException ex) when (!ex.SignedOut) { Log.Quiet(ex); }       // invitations go on without it
+                        }
                         if (next is not null)
                         {
                             await OutAsync(true);
@@ -187,7 +255,7 @@ public sealed class PartyBot : IDisposable
                             changed = true;
                         }
                         else if (room is null)
-                            Show("waiting", open.Count > 0 ? "Choose a party to join" : $"Invite {(Name.Length > 0 ? Name : "the bot's account")} to your party",
+                            Show("waiting", open.Count > 0 ? "Choose a party to join" : Follow.Length > 0 ? $"Waiting for {Follow}'s open party, or an invitation" : $"Invite {(Name.Length > 0 ? Name : "the bot's account")} to your party",
                                 rooms: [.. open.Select(r => new Room(r.Id, r.Title, string.Join(", ", r.Members.Select(m => m.Name))))]);
                     }
                 }
@@ -216,6 +284,7 @@ public sealed class PartyBot : IDisposable
                         : $"In {room.Title}. {(reached >= others ? "Everyone hears" : $"{reached} of {others} hear")} the music{(voice.OnRelay ? " (through Sony's relay)" : "")}", room, reached);
                 }
                 tries = 0;
+                Sound(music, voice, room);
                 using var pause = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 pause.CancelAfter(room is not null && voice!.Reached < room.Members.Count - 1 ? TimeSpan.FromSeconds(1) : _pace);
                 try { await _line.Reader.WaitToReadAsync(pause.Token); } catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
@@ -244,6 +313,7 @@ public sealed class PartyBot : IDisposable
 
     public void Dispose()
     {
+        _closing.Cancel();
         // Grim is closing: say goodbye to the party, but don't wait long for it.
         try { Task.Run(StopAsync).Wait(TimeSpan.FromSeconds(6)); } catch (Exception ex) { Log.Quiet(ex); }
     }

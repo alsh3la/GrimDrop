@@ -84,6 +84,7 @@ In that instance's Device Settings › Sound set **Microphone = CABLE Output** (
 | `/limit <songs> <sec> <votes>` | 3 10 2 | Songs waiting per person, seconds between adds, votes to skip someone else's song |
 | `/voteskip` | | `/skip` on someone else's song counts as a vote; your own song skips at once |
 | `/idle <min\|off>` | 20 | No requests for that long → bot and emulator turn off; you get a Telegram alert |
+| `/autoplay <playlist link>` | off | Your playlist plays by itself when nothing else does; `/autoplay on\|off\|shuffle\|order`. A person's song always comes first. Without an emulator it only plays while someone in the party hears it |
 | `/radio on\|off` | off | Queue empty → related songs keep playing; a person's song cuts the radio song |
 | `/autodelete <sec\|off>` | 120 | Bot replies and commands are deleted after that (give the bot "Delete messages" admin right) |
 

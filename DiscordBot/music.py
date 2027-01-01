@@ -473,6 +473,12 @@ class GuildPlayer:
         self._on_change()
         return track
 
+    def clear(self) -> None:
+        """Empties the queue; the song that plays goes on."""
+        self.queue.clear()
+        self._look_ahead()
+        self._on_change()
+
     async def close(self) -> None:
         """Stops, empties the queue and leaves the voice channel."""
         task, self._task = self._task, None

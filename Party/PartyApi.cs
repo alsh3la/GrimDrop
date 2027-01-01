@@ -43,6 +43,44 @@ public sealed class PartyApi(HttpClient http, PartyHosts hosts, Func<Cancellatio
         return rooms;
     }
 
+    /// The open party this player is in, when the account is their friend and the party lets friends in. Sony lists those without an invitation.
+    /// (The list's address is from PartyBridge, https://github.com/RinnetGroup/PartyBridge, MIT.)
+    public async Task<PartyRoom?> FriendsAsync(string player, CancellationToken ct)
+    {
+        var all = new List<JsonObject>();
+        FindParties(await SendAsync(HttpMethod.Get, $"{_parties}/friends/partySessions", null, ct), all);
+        foreach (var p in all.Where(p => p["partyJoinable"]?.ToString() != "false").DistinctBy(p => p["sessionId"]!.ToString()).Take(10))
+        {
+            var names = new List<string>();
+            FindNames(p, names);
+            if (names.Count > 0 && !names.Contains(player, StringComparer.OrdinalIgnoreCase)) continue;      // no names at all: look inside
+            var room = await RoomAsync(p["sessionId"]!.ToString(), ct);
+            if (room is null && names.Count > 0) return new PartyRoom(p["sessionId"]!.ToString(), player, [], null);          // the rest shows once it's in
+            if (room?.Members.Any(m => m.Name.Equals(player, StringComparison.OrdinalIgnoreCase)) == true) return room;
+        }
+        return null;
+    }
+
+    private static void FindParties(JsonNode? n, List<JsonObject> found)
+    {
+        if (n is JsonObject o)
+        {
+            if (o["sessionId"] is JsonValue) { found.Add(o); return; }
+            foreach (var (_, x) in o) FindParties(x, found);
+        }
+        else if (n is JsonArray a) foreach (var x in a) FindParties(x, found);
+    }
+
+    private static void FindNames(JsonNode? n, List<string> found)
+    {
+        if (n is JsonObject o)
+        {
+            if (o["onlineId"] is JsonValue v) found.Add(v.ToString());
+            foreach (var (_, x) in o) FindNames(x, found);
+        }
+        else if (n is JsonArray a) foreach (var x in a) FindNames(x, found);
+    }
+
     private static void FindIds(JsonNode? n, List<string> found)
     {
         if (n is JsonObject o)

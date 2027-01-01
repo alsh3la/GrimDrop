@@ -40,7 +40,9 @@ function renderMusicBot(m) {
   $("mb-update").disabled = !!m.updating;
   $("mb-update").textContent = m.updating ? "Updating…" : "Update";
   renderMbRules(s.rules);
+  renderAuto(s.auto);
   renderMbChecks(m);
+  renderSound(m);
   $("mb-tg").textContent = !s.telegram ? "–" : s.telegram.owner ? "On: requests, problems and auto-off reach you privately."
     : "Off. Send /owner and your token (the part after t= in your link) to the bot in a private chat.";
   renderMbDevice(m.dev);
@@ -79,6 +81,29 @@ $("page-music").addEventListener("change", (e) => {
   el.blur();
 });
 
+/** The owner's playlist that plays by itself, kept by the bot on Cloudflare (/autoplay). */
+function renderAuto(a) {
+  const old = !a, none = !a?.count;
+  $("ap-link").disabled = $("ap-save").disabled = old;
+  $("ap-on").disabled = $("ap-shuffle").disabled = old || none;
+  $("ap-on").checked = !!a?.on;
+  $("ap-shuffle").checked = a?.shuffle !== false;
+  const link = $("ap-link");
+  if (document.activeElement !== link && link.dataset.was !== (a?.url || "")) link.value = link.dataset.was = a?.url || "";
+  const own = $("ap-own"), mine = !old && !a.url && a.name && mu.lists.some((l) => l.name === a.name) ? a.name : "";
+  $("ap-own-row").classList.toggle("hidden", !mu.lists.length);
+  own.disabled = old;
+  if (document.activeElement !== own) { muHtml(own, `<option value="">Choose…</option>${mu.lists.map((l) => `<option>${esc(l.name)}</option>`).join("")}`); own.value = mine; }
+  $("ap-sub").textContent = old ? "Fetch the bot's files and update the bot on Cloudflare first." : none ? "Starts when people are in the party and nothing else plays."
+    : `${a.count} ${a.count === 1 ? "song" : "songs"}. A requested song always comes first.`;
+}
+function saveAuto() { const v = $("ap-link").value.trim(); if (v) { toast("Reading the playlist…"); send("mbCmd", { text: `autoplay ${v}` }); } }
+$("ap-save").addEventListener("click", saveAuto);
+$("ap-link").addEventListener("keydown", (e) => { if (e.key === "Enter") saveAuto(); });
+$("ap-own").addEventListener("change", (e) => { const l = mu.lists.find((x) => x.name === e.target.value); e.target.blur(); if (l) muToParty(l.songs, "auto", l.name); });
+$("ap-on").addEventListener("change", (e) => send("mbCmd", { text: `autoplay ${e.target.checked ? "on" : "off"}` }));
+$("ap-shuffle").addEventListener("change", (e) => send("mbCmd", { text: `autoplay ${e.target.checked ? "shuffle" : "order"}` }));
+
 /** What must be right for the party to hear music. The PC's own checks come from launcher.py when Grim started it. */
 function renderMbChecks(m) {
   const h = m.health || {}, on = m.online, started = m.running || on;
@@ -95,6 +120,25 @@ function renderMbChecks(m) {
   const dot = { ok: "ok", warn: "busy", bad: "bad", unknown: "" }, wrong = rows.filter((r) => r[1] === "bad" || r[1] === "warn").length;
   $("mu-checks-note").textContent = wrong ? `${wrong} to look at` : started ? "All good" : "";
   $("mb-checks").innerHTML = rows.map(([n, st, t]) => `<div class="check ${st}"><span class="dot ${dot[st] || ""}"></span><b>${n}</b><span>${esc(t)}</span></div>`).join("");
+}
+
+/** Where a stutter comes from, worst first, and what to do about it. The bot (agent.py) and the party (PartyBot.cs) watch all the time. */
+const MB_SOUND = {
+  song: ["Getting the song", "The internet, or YouTube, is too slow for the song", "Pause other downloads on your network and use a cable instead of Wi-Fi if you can. If the songs say they play straight from the internet, press Fetch files under Setup: an old bot can't download them."],
+  pace: ["Playing it on this PC", "This PC is too busy to play the song on time", "Close programs you don't need, or limit the frame rate of your game so that the processor has room left."],
+  cable: ["Passing it to the party", "This PC is too busy to pass the music on in time", "Close programs you don't need, or limit the frame rate of your game so that the processor has room left."],
+  line: ["On the way to the others", "Part of the sound gets lost on the way to the party", "Use a cable instead of Wi-Fi and pause uploads. If only one person hears it badly, it's their connection."],
+};
+function renderSound(m) {
+  const h = m.health || {}, none = m.dev?.emulator !== "none", on = m.online || m.running, rank = { bad: 0, warn: 1 };
+  const keys = Object.keys(MB_SOUND).filter((k) => !none || k === "song" || k === "pace");
+  const wrong = keys.filter((k) => on && h[k]?.state in rank).sort((a, b) => rank[h[a].state] - rank[h[b].state])[0];
+  const known = on && keys.some((k) => h[k] && h[k].state !== "unknown");
+  $("mu-sound-note").textContent = wrong ? "Found something" : known ? "All good" : "";
+  $("mu-sound-title").textContent = wrong ? MB_SOUND[wrong][1] : known ? "Nothing stutters on this side" : "Watches while music plays";
+  $("mu-sound-fix").textContent = wrong ? MB_SOUND[wrong][2] : known ? "Covers the last 10 minutes. If someone still hears it stutter, it's likely their own connection." : "Turn the bot on and play a song.";
+  const dot = { ok: "ok", warn: "busy", bad: "bad" };
+  $("mb-sound").innerHTML = keys.map((k) => { const x = on ? h[k] : null; return `<div class="check ${x?.state || "unknown"}"><span class="dot ${dot[x?.state] || ""}"></span><b>${MB_SOUND[k][0]}</b><span>${esc(x?.text || "–")}</span></div>`; }).join("");
 }
 
 $("mb-awake").addEventListener("change", (e) => send("mbAwake", { on: e.target.checked }));
@@ -137,6 +181,8 @@ function renderParty(m) {
   $("py-rooms").innerHTML = inside ? "" : (p.rooms || []).map((r) => `<div class="row"><div><div class="row-title">${esc(r.title)}</div><div class="row-sub">${esc(r.members)}</div></div>
     <button class="btn small" data-pyjoin="${esc(r.id)}">Join</button></div>`).join("");
   $("py-auto").checked = !!p.auto;
+  $("py-wake").checked = !!p.wake;
+  if (document.activeElement !== $("py-follow")) $("py-follow").value = p.follow || "";
   $("py-name").textContent = p.signedIn ? p.name || "Signed in" : "Not signed in";
   $("py-out").classList.toggle("hidden", !p.signedIn);
 }
@@ -146,6 +192,8 @@ $("py-in").addEventListener("click", async () => {
 $("py-out").addEventListener("click", async () => { if (await ask("Sign out of the bot's account?", "The bot leaves the party. You can sign in again at any time.", "Sign out", true)) send("pySignOut"); });
 $("py-leave").addEventListener("click", () => send("pyLeave"));
 $("py-auto").addEventListener("change", (e) => send("pyAuto", { on: e.target.checked }));
+$("py-wake").addEventListener("change", (e) => send("pyWake", { on: e.target.checked }));
+$("py-follow").addEventListener("change", (e) => send("pyFollow", { name: e.target.value.trim() }));
 $("py-rooms").addEventListener("click", (e) => { const b = e.target.closest("[data-pyjoin]"); if (b) send("pyJoin", { id: b.dataset.pyjoin }); });
 
 function saveMbDevice() {

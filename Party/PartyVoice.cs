@@ -23,8 +23,10 @@ public sealed class PartyVoice : IAsyncDisposable
         public readonly bool Asked = asked;                  // Grim made the offer
         public readonly int Number = number;
         public readonly DateTime Since = DateTime.UtcNow;
+        public bool Listening;
         public string Their = "";                            // which of their offers this answers
         public bool Answered;
+        public double Lost = -1;                             // part of the sound that doesn't get there, as their app says; -1: it doesn't say
         public bool On => Line.connectionState == RTCPeerConnectionState.connected;
         public bool Over => Line.IsClosed || Line.connectionState is RTCPeerConnectionState.failed or RTCPeerConnectionState.closed or RTCPeerConnectionState.disconnected
             || !On && DateTime.UtcNow - Since > GiveUp;
@@ -53,6 +55,18 @@ public sealed class PartyVoice : IAsyncDisposable
     /// How many members the music reaches. On the relay Sony passes it on to everyone there.
     public int Reached => _relay is { } r ? r.Others : _sendTo.Count(p => p.On);
 
+    /// Who gets the music worst, and how much of it is lost on the way. null: nobody's app says.
+    public (string Who, double Lost)? Worst
+    {
+        get
+        {
+            var all = _peers.Where(p => p.Value.On && p.Value.Lost >= 0).ToList();
+            if (all.Count == 0) return null;
+            var (who, peer) = all.MaxBy(p => p.Value.Lost);
+            return (who, peer.Lost);
+        }
+    }
+
     private void Send(byte[] packet)
     {
         if (_relay is { } relay) { relay.Send(packet); return; }
@@ -80,6 +94,15 @@ public sealed class PartyVoice : IAsyncDisposable
             if (!others.ContainsKey(who)) continue;
             var tries = _wait.GetValueOrDefault(who).Tries + 1;
             _wait[who] = (DateTime.UtcNow.AddSeconds(Math.Min(60, 3 * tries)), tries);
+        }
+        foreach (var p in _peers.Values.Where(p => !p.Listening))
+        {
+            p.Listening = true;
+            p.Line.OnReceiveReport += (_, _, said) =>
+            {
+                var about = said.ReceiverReport?.ReceptionReports?.FirstOrDefault() ?? said.SenderReport?.ReceptionReports?.FirstOrDefault();
+                if (about is not null) p.Lost = p.Lost < 0 ? about.FractionLost / 256.0 : p.Lost * 0.8 + about.FractionLost / 256.0 * 0.2;      // over about half a minute
+            };
         }
         var offers = new List<Task>();
         foreach (var m in others.Values)

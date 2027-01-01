@@ -8,6 +8,7 @@ answering in Telegram and the queue waits.
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import uuid
@@ -22,7 +23,18 @@ except ImportError:
     websocket = None
 
 
+def own_song(url: str) -> str:
+    """"local:<name>" → the file on this PC that Grim chose (its list: GRIM_SONGS). "" when it's gone."""
+    try:
+        with open(os.environ["GRIM_SONGS"], encoding="utf-8") as f:
+            path = json.load(f).get(url[len("local:"):], "")
+        return path if os.path.isfile(path) else ""
+    except (OSError, KeyError, ValueError, AttributeError, TypeError):
+        return ""
+
+
 STUCK_AFTER = 45          # seconds a playing song may stand still (a slow start needs up to ~20)
+REMEMBER = 600            # seconds a stutter stays on Grim's stutter check
 FAILS_BEFORE_UPDATE = 2   # songs in a row that mpv couldn't play → yt-dlp is probably too old
 
 
@@ -38,6 +50,7 @@ class CloudAgent:
         self.cfg = cfg
         self.ws: Optional["websocket.WebSocketApp"] = None
         self.online = False
+        self.greeted = False
         self.stopping = False
         self._send_lock = threading.Lock()
         self._playing_id: Optional[str] = None
@@ -49,6 +62,12 @@ class CloudAgent:
         self._retried: Optional[str] = None
         self._fails = 0
         self._last_forced = 0.0
+        self._was_waiting = False
+        self._ended: list[dict] = []                # songs that finished while the line was down
+        self._moved: Optional[tuple] = None         # (track id, position, when) for the stutter check
+        self._waits: list[float] = []               # when a song stopped to wait for the internet
+        self._hiccups: list[float] = []             # when this PC was too busy to play on time
+        self._told: dict[str, str] = {}
 
         kwargs = {}
         if cfg.get("audio_filter") is not None:
@@ -62,22 +81,26 @@ class CloudAgent:
 
     # ---- outgoing ----------------------------------------------------------------------------------------
 
-    def send(self, msg: dict) -> None:
+    def send(self, msg: dict) -> bool:
         ws = self.ws
         if not ws or not self.online:
-            return
+            return False
         try:
             with self._send_lock:
                 ws.send(json.dumps(msg, ensure_ascii=False))
+            return True
         except Exception as e:
             self.log(f"Cloud send failed: {e}")
+            return False
 
     def _finished(self, track: Track, skipped: bool) -> None:
         cloud_id = getattr(track, "cloud_id", None)
         replaced, self._replaced = self._replaced, False
         failed = not skipped and not replaced and self.player.last_code not in (0, None)
         if cloud_id and not replaced:
-            self.send({"type": "ended", "id": cloud_id, "skipped": skipped, "failed": failed})
+            msg = {"type": "ended", "id": cloud_id, "skipped": skipped, "failed": failed}
+            if self.send(msg) is False:
+                self._ended = [*self._ended, msg][-5:]
         if failed:
             self._fails += 1
             self.health("player", "warn", f"Couldn't play “{track.title}”")
@@ -128,6 +151,40 @@ class CloudAgent:
             return "retry"
         return "skip"
 
+    def watch_sound(self, now: float, position: float, waiting: bool) -> None:
+        """Where a stutter comes from: the song's way here, or this PC. Grim shows it with what to do about it."""
+        p, last = self.player, self._moved
+        self._moved = None if waiting or p.paused or not position else (self._playing_id, position, now)
+        if waiting and not p.loading and not self._was_waiting:
+            self._waits.append(now)
+        self._was_waiting = waiting
+        if last and self._moved and last[0] == self._playing_id:
+            behind = (now - last[2]) - (position - last[1])
+            if 0.7 < behind < 10 and position >= last[1]:          # the song went on slower than the clock (seeking goes elsewhere)
+                self._hiccups.append(now)
+        self._waits = [t for t in self._waits if now - t < REMEMBER]
+        self._hiccups = [t for t in self._hiccups if now - t < REMEMBER]
+        if p.loading:
+            return
+        times = lambda n: "once" if n == 1 else f"{n} times"
+        if self._waits:
+            self._tell("song", "bad", f"Stopped {times(len(self._waits))} in 10 minutes to wait for the internet")
+        elif p.local and p.current and os.path.isfile(p.current.url):
+            self._tell("song", "ok", "On this PC")
+        elif p.local:
+            self._tell("song", "ok", "Downloaded before it plays, so the internet can't interrupt it")
+        else:
+            self._tell("song", "warn", "Plays straight from the internet: the download was too slow or refused")
+        if self._hiccups:
+            self._tell("pace", "bad" if len(self._hiccups) > 2 else "warn", f"Fell behind {times(len(self._hiccups))} in 10 minutes")
+        else:
+            self._tell("pace", "ok", "Plays on time")
+
+    def _tell(self, name: str, state: str, text: str) -> None:
+        if self._told.get(name) != state + text:
+            self._told[name] = state + text
+            self.health(name, state, text)
+
     def _unstick(self, what: str) -> None:
         title = self.player.current.title if self.player.current else "the song"
         if what == "retry" and self._last_play:
@@ -140,22 +197,39 @@ class CloudAgent:
             self.player.skip()
 
     def _status_loop(self) -> None:
+        idle = 0
         while not self.stopping:
             time.sleep(2)
             if not self.player.current:
+                idle += 1
+                if idle % 5 == 2:                      # so the cloud notices when a song never got here
+                    self.send({"type": "status", "position": 0, "paused": False, "playing": None})
                 continue
+            idle = 0
+            waiting = self.player.waiting()
             position = self.player.position()
             if self.online:
-                self.send({"type": "status", "position": position,
+                self.send({"type": "status", "position": position, "stalled": waiting,
                            "paused": self.player.paused, "playing": self._playing_id})
-            what = self.check_stuck(time.time(), position)
+            self.watch_sound(time.time(), position, waiting)
+            what = "" if self.player.loading else self.check_stuck(time.time(), position)
             if what:
                 self._unstick(what)
 
     def _play_message(self, m: dict) -> None:
         p, tr = self.player, m["track"]
         self._last_play = m
-        track = Track(title=tr.get("title", "?"), url=tr["url"], duration=int(tr.get("duration") or 0),
+        url = tr["url"]
+        if url.startswith("local:"):
+            url = own_song(url)
+            if not url:                                # moved or deleted since: the cloud goes on with the next one
+                self.health("player", "warn", f"“{tr.get('title', '?')}” isn't on this PC any more")
+                if p.current:
+                    self._replaced = True
+                    p.stop()
+                self.send({"type": "ended", "id": tr["id"], "skipped": False, "failed": True})
+                return
+        track = Track(title=tr.get("title", "?"), url=url, duration=int(tr.get("duration") or 0),
                       requested_by=tr.get("requested_by", ""))
         track.cloud_id = tr["id"]                      # type: ignore[attr-defined]
         if "volume" in m:
@@ -188,6 +262,8 @@ class CloudAgent:
         if t == "hello":
             p.set_volume(int(m.get("volume", p.volume)))
         elif t == "play":
+            if m.get("resume") and p.current and self._playing_id == m["track"]["id"]:
+                return                                 # the line was down for a moment; the music wasn't
             self._play_message(m)
         elif t == "stop":
             if self._playing_id == m.get("id") or not m.get("id"):
@@ -198,7 +274,11 @@ class CloudAgent:
             p.set_volume(int(m.get("value", p.volume)))
             if self._last_play:
                 self._last_play = {**self._last_play, "volume": p.volume}
+        elif t == "next":                              # so it starts at once, and whole
+            if m.get("url") and not m["url"].startswith("local:"):
+                p.prepare(m["url"])
         elif t == "seek":
+            self._moved = None
             p.seek(float(m.get("seconds", 0)))
         elif t == "search":
             threading.Thread(target=self._search, args=(m["id"], m.get("q", ""), int(m.get("n", 5)), bool(m.get("playlist"))),
@@ -228,6 +308,12 @@ class CloudAgent:
 
     def on_open(self, _ws) -> None:
         self.online = True
+        if not self.greeted:                           # turned on, not just back after a broken line
+            self.greeted = True
+            self.send({"type": "ready", "wait": str(self.cfg.get("emulator", "")).lower() == "none"})
+        ended, self._ended = self._ended, []
+        for msg in ended:
+            self.send(msg)
         self.log(f"Cloud: connected ({self.url.split('/agent')[0]})")
 
     def on_close(self, _ws, code, reason) -> None:

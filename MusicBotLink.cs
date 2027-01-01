@@ -93,6 +93,9 @@ public sealed class MusicBotLink : IDisposable
             lock (_logLock) _health[name] = new JsonObject { ["state"] = state, ["text"] = text };
             _ui.TryEnqueue(() => Changed?.Invoke());
         };
+        Party.Changed += () => { if (Party.Heard != _told) Refresh(); };
+        Party.Watch(() => { LoadDevice(); return CloudReady && Device.Emulator == "none" && !Running && !Online && !Fetching && !Updating; },
+            () => _ui.TryEnqueue(() => { if (Running) return; Start(); Notice?.Invoke("PS Music Bot", "There's a party: starting…", null); }));
         _ = Task.Run(PollLoop);
     }
 
@@ -163,7 +166,8 @@ public sealed class MusicBotLink : IDisposable
         Online = state?["agent"]?["online"]?.GetValue<bool>() ?? false;
         if (_watching && Profiles.Count == 0 && await CallAsync("/api/profiles") is { } p) Profiles = p["profiles"]?.AsArray() ?? [];
         _ui.TryEnqueue(() => Changed?.Invoke());
-        if (Online) return;
+        if (Online) { await TellHeardAsync(state); return; }
+        _told = null;
 
         var req = await CallAsync("/api/requests");
         var recentlyStarted = Running || DateTime.Now - _startedAt < TimeSpan.FromMinutes(3);
@@ -184,6 +188,21 @@ public sealed class MusicBotLink : IDisposable
             _ui.TryEnqueue(() => { Start(); Notice?.Invoke($"{who} wants music 🎵", "Starting the PS Music Bot…", null); });
         else
             _ui.TryEnqueue(() => Notice?.Invoke($"{who} wants music 🎵", "Click to start the PS Music Bot.", Start));
+    }
+
+    private bool? _told;
+    private DateTime _heard;
+
+    /// In the party without an emulator: tells the bot whether someone hears it, so its own playlist only plays to people.
+    /// A connection that breaks for a moment doesn't count as nobody.
+    private async Task TellHeardAsync(JsonNode? state)
+    {
+        if (!Running || Party.Now.State == "off" || (state?["version"]?.GetValue<int>() ?? 0) < 4) return;
+        if (Party.Heard) _heard = DateTime.UtcNow;
+        var heard = DateTime.UtcNow - _heard < TimeSpan.FromSeconds(15);
+        if (heard == _told) return;
+        await CallAsync("/api/party", new { here = heard });
+        _told = heard;
     }
 
     public void Refresh() => _wake.Release();
@@ -209,6 +228,7 @@ public sealed class MusicBotLink : IDisposable
             };
             psi.Environment["PYTHONIOENCODING"] = "utf-8";
             psi.Environment["PYTHONUNBUFFERED"] = "1";
+            psi.Environment["GRIM_SONGS"] = SongsFile;          // where this PC's songs in the queue are
             psi.Environment["GRIM_BOT"] = "1";                 // launcher.py then reports its checks
             var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
             proc.OutputDataReceived += (_, e) => AddLog(e.Data);
@@ -313,6 +333,37 @@ public sealed class MusicBotLink : IDisposable
         }
         catch (Exception ex) { Error = ex.Message; }
         Changed?.Invoke();
+    }
+
+    private static string SongsFile => AppPaths.File("musicbot-songs.json");
+
+    public sealed record OwnSong(string Path, string Title, int Seconds);
+
+    /// Songs on this PC for the party. Cloudflare only gets a made-up name for each and its title; where the file is stays here,
+    /// in the list that agent.py looks in. how: "add" (to the end), "next", or "auto" (the playlist that plays by itself, called `name`).
+    public async Task<string> AddOwnAsync(IReadOnlyList<OwnSong> songs, string how, string name)
+    {
+        if ((State?["version"]?.GetValue<int>() ?? 0) < 4) return "⚠ Fetch the bot's files and update the bot on Cloudflare first.";
+        var here = songs.Where(s => File.Exists(s.Path)).Take(200).ToList();
+        if (here.Count == 0) return "⚠ None of these songs are on this PC.";
+        try
+        {
+            var all = File.Exists(SongsFile) ? JsonNode.Parse(File.ReadAllText(SongsFile)) as JsonObject ?? [] : [];
+            foreach (var gone in all.Where(x => !File.Exists(x.Value?.ToString())).Select(x => x.Key).ToList()) all.Remove(gone);
+            var list = new List<object>();
+            foreach (var s in here)
+            {
+                var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s.Path.ToLowerInvariant())))[..16].ToLowerInvariant();
+                all[id] = s.Path;
+                list.Add(new { url = $"local:{id}", title = s.Title, duration = Math.Max(0, s.Seconds) });
+            }
+            WriteJson(SongsFile, all);
+            var r = await CallAsync("/api/songs", new { how, name, songs = list });
+            Refresh();
+            var missing = Math.Min(200, songs.Count) - here.Count;
+            return (r?["reply"]?.GetValue<string>() ?? "") + (missing > 0 ? $" {missing} {(missing == 1 ? "isn't" : "aren't")} on this PC." : "");
+        }
+        catch (Exception ex) { Log.Quiet(ex); return $"⚠ {ex.Message}"; }
     }
 
     /// Limits, idle-off, radio… (the Worker's /api/settings). `rules` holds only what changed.

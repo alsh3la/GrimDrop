@@ -30,7 +30,7 @@ async function room({ online = true, env = {}, pages = {} } = {}) {
   const ctx = {
     storage: { get: async (k) => store.get(k), put: async (k, v) => store.set(k, structuredClone(v)), getAlarm: async () => alarm,
       setAlarm: async (t) => { alarm = t; }, deleteAlarm: async () => { alarm = null; } },
-    getWebSockets: () => (h.online ? [{ send: (m) => agent.push(JSON.parse(m)) }] : []),
+    getWebSockets: () => h.lines || (h.online ? [{ send: (m) => agent.push(JSON.parse(m)) }] : []),
     blockConcurrencyWhile: async (f) => f(),
   };
   const make = async (e = env) => {
@@ -247,4 +247,144 @@ test("rules from Grim: owner only, kept inside sane limits; friends don't see ow
   assert.ok(mine.version >= 3 && mine.rules && mine.lists);
   assert.equal(theirs.rules, undefined);
   assert.equal(theirs.lists, undefined);
+});
+
+const say = (r, m) => r.webSocketMessage({ send() {} }, JSON.stringify(m));
+const LIST = "https://www.youtube.com/playlist?list=PL123";
+const listPage = (...names) => ({ "youtubei/v1/browse": { c: names.map((n, i) => ({ playlistVideoRenderer: { videoId: `LISTSONG${String(i).padStart(3, "0")}`, title: { simpleText: n }, lengthSeconds: "200" } })) } });
+
+test("the owner's playlist plays by itself, goes around, and gives way to a person's song", async () => {
+  const [r, h] = await room({ pages: listPage("One", "Two", "Three") });
+  await h.say(`/autoplay ${LIST}`);
+  assert.match(h.last(), /Only the owner/);
+  await h.say("/autoplay order", OWNER, "RS");
+  await h.say(`/autoplay ${LIST}`, OWNER, "RS");
+  assert.match(h.last(), /plays by itself: 3 songs, in order/);
+  assert.equal(r.s.current.title, "One");
+  await h.say("/p human");
+  await h.ended({ skipped: true });
+  assert.match(r.s.current.title, /^human/);
+  const heard = [];
+  for (let i = 0; i < 4; i++) { await h.ended(); heard.push(r.s.current.title); }
+  assert.deepEqual(heard, ["Two", "Three", "One", "Two"]);
+  assert.equal(Object.keys(r.s.stats.songs).length, 1, "only what people ask for counts");
+  const again = await h.make();
+  assert.equal(again.list.tracks.length, 3, "kept after a restart");
+  await h.say("/stop", OWNER, "RS");
+  assert.equal(r.s.current, null);
+  await h.say("/autoplay on", OWNER, "RS");
+  assert.equal(r.s.current.title, "Three");
+  await h.say("/autoplay off", OWNER, "RS");
+  assert.equal(r.s.current, null);
+  assert.equal((await (await h.http("/api/state", "first-owner-token")).json()).auto.count, 3);
+  await h.say("/autoplay https://example.com/x", OWNER, "RS");
+  assert.match(h.last(), /isn't a playlist link/);
+});
+
+test("with Grim in the party, the playlist waits until someone hears it and rests when nobody does", async () => {
+  const [r, h] = await room({ pages: listPage("One", "Two") });
+  const party = (here) => h.http("/api/party", "first-owner-token", { here });
+  r.s.auto.shuffle = false;
+  await say(r, { type: "ready", wait: true });
+  await h.say(`/autoplay ${LIST}`, OWNER, "RS");
+  assert.equal(r.s.current, null, "nobody there yet");
+  await party(true);
+  assert.equal(r.s.current.title, "One");
+  r.s.lastActive = Date.now() - 60 * 60_000;
+  assert.equal(await r.idleCheck(), false, "stays on while the party listens");
+  await party(false);
+  assert.equal(r.s.current, null);
+  assert.equal(h.agent.at(-1).type, "stop");
+  await say(r, { type: "ended", id: "old", skipped: true });
+  assert.equal(r.s.current, null, "the cut song's end starts nothing");
+  assert.equal(await r.idleCheck(), false, "counts from the end of the party");
+  assert.equal(await r.idleCheck(Date.now() + 21 * 60_000), true);
+  await party(true);
+  assert.equal(r.s.current.title, "One", "goes on where it was");
+  await h.say("/p human", OWNER, "RS");
+  await h.ended({ skipped: true });
+  await party(false);
+  assert.match(r.s.current.title, /^human/, "a person's song isn't cut");
+  assert.equal((await h.http("/api/party", "wrong", { here: true })).status, 401);
+});
+
+test("the playlist starts with the bot on an emulator, and stops trying when nothing plays", async () => {
+  const [r, h] = await room({ pages: listPage("One", "Two") });
+  await h.say("/p x"); await h.say("/save mine", OWNER, "RS"); await h.say("/stop", OWNER, "RS");
+  await h.say("/autoplay mine", OWNER, "RS");
+  assert.match(r.s.current.title, /^x/, "a saved list works too");
+  await h.say(`/autoplay ${LIST}`, OWNER, "RS"); await h.say("/stop", OWNER, "RS");
+  await say(r, { type: "ready", wait: false });
+  assert.ok(r.s.current.auto);
+  for (let i = 0; i < 5; i++) { assert.ok(r.s.current, `try ${i}`); await h.ended({ failed: true }); }
+  assert.equal(r.s.current, null, "five failures in a row: waits");
+});
+
+test("songs on the PC: in the queue, next, or by themselves; only Grim can add them", async () => {
+  const [r, h] = await room();
+  const song = (n, duration = 200) => ({ url: `local:${String(n).padStart(16, "0")}`, title: `Mine ${n}`, duration });
+  const add = async (how, songs, token = "first-owner-token") => h.http("/api/songs", token, { how, name: "Road trip", songs });
+  assert.match((await (await add("add", [song(1), song(2, 5000)])).json()).reply, /Added 2 of 2/);
+  assert.equal(r.s.current.title, "Mine 1");
+  await add("next", [song(3), song(4)]);
+  assert.deepEqual(r.s.queue.map((t) => t.title), ["Mine 3", "Mine 4", "Mine 2"], "a long one of your own is fine");
+  assert.equal((await add("add", [{ url: "C:\\x.mp3", title: "x" }, { url: "local:../x" }])).status, 400);
+  assert.equal((await add("add", [song(5)], "nope")).status, 401);
+  await h.say("/clear", OWNER, "RS");
+  assert.equal(r.s.queue.length, 0);
+  assert.equal(r.s.current.title, "Mine 1", "clearing keeps the song that plays");
+  await h.say("/stop", OWNER, "RS");
+  assert.match((await (await add("auto", [song(6)])).json()).reply, /plays by itself: 1 song,/);
+  assert.ok(r.s.current.auto && r.s.auto.name === "Road trip");
+});
+
+test("the PC hears what comes next, and the clock stands still while a song is coming", async () => {
+  const [r, h] = await room();
+  await h.say("/p a"); await h.say("/p b");
+  assert.equal(r.state().position, 0);
+  assert.ok(r.state().stalled);
+  const at = (position, stalled = false) => say(r, { type: "status", position, stalled, paused: false, playing: r.s.current.id });
+  await at(0, true);
+  assert.ok(!h.agent.some((m) => m.type === "next"), "not while this one is still coming");
+  await at(10); await at(12);
+  assert.deepEqual(h.agent.filter((m) => m.type === "next").map((m) => m.url), [r.s.queue[0].url], "told once");
+  r.live.at -= 3000;
+  assert.ok(r.state().position >= 15);
+  await at(12, true); r.live.at -= 3000;
+  assert.equal(r.state().position, 12, "a song that waits doesn't run ahead and jump back");
+});
+
+test("after the PC's line broke without a goodbye, songs and skips go down the new one", async () => {
+  const [r, h] = await room();
+  const line = (at, readyState = 1) => { const got = []; return { got, readyState, send: (m) => got.push(JSON.parse(m)), deserializeAttachment: () => ({ at }) }; };
+  await h.say("/p a"); await h.say("/p b"); await h.say("/p c");
+  const dead = line(1), fresh = line(2);
+  h.lines = [dead, fresh, line(3, 2)];
+  await r.onAgentConnected(fresh);
+  assert.ok(fresh.got.some((m) => m.type === "play" && m.resume), "the song that plays goes on");
+  await r.webSocketClose(dead);
+  await h.ended();
+  assert.equal(fresh.got.at(-1).track.title, r.s.current.title);
+  await h.say("/skip", OWNER, "RS");
+  assert.deepEqual([fresh.got.at(-1).type, dead.got.length], ["stop", 0]);
+});
+
+test("a song that got lost on the way is sent again, then left out, and skip always works", async () => {
+  const [r, h] = await room();
+  await h.say("/p a"); await h.say("/p b"); await h.say("/p c");
+  const idle = () => { r.playedAt -= 9000; return say(r, { type: "status", position: 0, paused: false, playing: null }); };
+  const [first, second] = [r.s.current.id, r.s.queue[0].id];
+  h.agent.length = 0;
+  await say(r, { type: "status", position: 0, paused: false, playing: null });
+  assert.equal(h.agent.length, 0, "it may still be on its way");
+  await idle();
+  assert.deepEqual([h.agent.at(-1).type, h.agent.at(-1).track.id], ["play", first]);
+  await idle();
+  assert.equal(r.s.current.id, second);
+  r.live.at -= 11_000;                                       // the PC says nothing about this song
+  await h.say("/skip", OWNER, "RS");
+  assert.match(r.s.current.title, /^c/);
+  await h.say("/stop", OWNER, "RS"); r.playedAt -= 9000;
+  await say(r, { type: "status", position: 9, paused: false, playing: "ghost" });
+  assert.deepEqual(h.agent.at(-1), { type: "stop", id: "ghost" });
 });
