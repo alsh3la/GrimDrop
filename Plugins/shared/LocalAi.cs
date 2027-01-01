@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GrimPlugins;
@@ -89,16 +90,34 @@ public sealed class LocalAi : IDisposable
     /// The way to the model, which is loaded first when it isn't.
     public async Task<AiRoute> RouteAsync(CancellationToken ct)
     {
-        if (Other is null && !Ready) throw new InvalidOperationException("Choose an AI first, under “Model and options”.");
-        if (Paused) throw new InvalidOperationException("A game is running, so the graphics memory is left to it. Ask again after it, or turn on “Answer while a game runs”.");
+        if (Other is null && !Ready) throw new InvalidOperationException("Choose an AI first.");
+        if (Paused) throw new InvalidOperationException("A game is running, so the graphics memory is left to it. Ask again after it, or let the AI work while a game runs.");
         if (Other is { } other)
         {
             if (await _ollama.ListAsync() is not { } all) throw new InvalidOperationException("Ollama isn't running. Open it, then ask again.");
-            if (all.FirstOrDefault(m => m.Name == other) is not { } model) throw new InvalidOperationException($"{other} isn't in Ollama any more. Choose another model under “Model and options”.");
+            if (all.FirstOrDefault(m => m.Name == other) is not { } model) throw new InvalidOperationException($"{other} isn't in Ollama any more. Choose another model.");
             _otherLoaded = other;
             return _ollama.Route(model, _config.KeepMinutes);
         }
         return new(await Engine.StartAsync(Model, ct));
+    }
+
+    /// One question with one whole answer, without thinking first: for work that Grim checks itself.
+    public async Task<string> SayAsync(string system, string user, int most, CancellationToken ct)
+    {
+        using var _ = Use();
+        var route = await RouteAsync(ct);
+        var body = new JsonObject
+        {
+            ["messages"] = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = system }, new JsonObject { ["role"] = "user", ["content"] = user }),
+            ["max_tokens"] = most, ["temperature"] = .2, ["top_p"] = .9, ["top_k"] = 20, ["min_p"] = 0, ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false },
+        };
+        if (route.Ollama is not null) body = AiOllama.Body(body, route, false);
+        body["stream"] = false;
+        using var answer = await route.Client.PostAsJsonAsync(route.Ollama is null ? "/v1/chat/completions" : "/api/chat", body, ct);
+        if (!answer.IsSuccessStatusCode) throw new InvalidOperationException($"The AI didn't answer ({(int)answer.StatusCode}). Try again.");
+        var said = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct));
+        return (route.Ollama is null ? said?["choices"]?[0]?["message"]?["content"] : said?["message"]?["content"])?.ToString() ?? "";
     }
 
     /// It stays in the memory while something works with it, and some minutes after.

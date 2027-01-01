@@ -1,0 +1,63 @@
+<header class="page-head head-row">
+  <div>
+    <h1>Bookmarks</h1>
+    <p>A tidier bookmarks file for your browser. The one you choose isn't changed, and nothing is left out without showing you.</p>
+  </div>
+  <div class="btn-row hidden" id="bm-save">
+    <button class="btn" id="bm-close">Another file</button>
+    <button class="btn" id="bm-page">Save as a web page</button>
+    <button class="btn primary" id="bm-file">Save the new file</button>
+  </div>
+</header>
+<div id="bm-problem" class="bm-problem hidden" role="alert"></div>
+<div id="bm-saved" class="card bm-saved hidden" role="status"><div><div class="row-title" id="bm-saved-title"></div><div class="row-sub" id="bm-saved-text"></div></div><button class="btn small" id="bm-saved-ok">Close</button></div>
+
+<div id="bm-none" class="hidden">
+  <div class="bm-empty">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/><path d="M9.500 8.500h5"/></svg>
+    <h2>Start with your bookmarks file</h2>
+    <p>Every browser can save its bookmarks as one HTML file.</p>
+    <button class="btn primary" id="bm-pick">Choose the file</button>
+  </div>
+  <div class="section-label">How to get it</div>
+  <div class="bm-how" id="bm-how"></div>
+</div>
+
+<div id="bm-work" class="hidden">
+  <div class="card bm-sum"><div><div class="row-title" id="bm-name" dir="auto"></div><div class="row-sub" id="bm-size"></div></div><div class="bm-new"><strong id="bm-left"></strong><span>links in the new file</span></div></div>
+  <div class="bm-tasks">
+    <section class="card bm-task">
+      <h3>Links that don't work</h3>
+      <p id="bm-check-text"></p>
+      <div class="bm-counts" id="bm-counts"></div>
+      <progress id="bm-check-bar" max="1" class="hidden" aria-label="Links checked"></progress>
+      <div class="btn-row"><button class="btn primary" id="bm-check"></button><button class="btn hidden" data-bm-stop>Stop</button></div>
+      <div class="btn-row" id="bm-bulk"></div>
+    </section>
+    <section class="card bm-task">
+      <h3>Duplicates</h3>
+      <p id="bm-copies-text"></p>
+      <label class="bm-option"><input type="checkbox" class="switch" id="bm-copies"><span>Leave the extra copies out</span></label>
+      <div class="btn-row"><button class="btn" id="bm-copies-show">Look at them</button></div>
+    </section>
+    <section class="card bm-task bm-sort">
+      <h3>Folders and titles</h3>
+      <div id="bm-ai"></div>
+      <div id="bm-folders-box">
+        <label for="bm-folders">Your new folders, one on each line. Change them as you like.</label>
+        <textarea id="bm-folders" dir="auto" rows="7" maxlength="3000" spellcheck="false" placeholder="Games&#10;Design&#10;News"></textarea>
+        <label class="bm-option"><input type="checkbox" class="switch" data-bm-option="titles"><span>Shorten long titles too</span></label>
+        <label class="bm-option"><input type="checkbox" class="switch" data-bm-option="barToo"><span>Also sort the links that lie directly on the bookmarks bar</span></label>
+      </div>
+      <progress id="bm-sort-bar" max="1" class="hidden" aria-label="Links sorted"></progress>
+      <p id="bm-sort-text"></p>
+      <div class="btn-row"><button class="btn" id="bm-suggest">Suggest folders</button><button class="btn primary" id="bm-sort">Sort into these folders</button><button class="btn hidden" data-bm-stop>Stop</button></div>
+      <div class="btn-row"><button class="btn small" id="bm-titles">Only clean the titles, without the AI</button><button class="btn small" id="bm-unsort">Undo folders and titles</button></div>
+    </section>
+  </div>
+  <div class="bm-bar"><div class="tabs" id="bm-tabs" role="tablist"></div><input type="search" class="search" id="bm-q" dir="auto" placeholder="Search" aria-label="Search the bookmarks"></div>
+  <div id="bm-list" class="bm-list"></div>
+  <div class="btn-row bm-more"><button class="btn" id="bm-more">Show more</button></div>
+  <div id="bm-trees" class="bm-trees hidden"><div class="card"><h3>Now</h3><div id="bm-before"></div></div><div class="card"><h3>In the new file</h3><div id="bm-after"></div></div></div>
+  <datalist id="bm-places"></datalist>
+</div>

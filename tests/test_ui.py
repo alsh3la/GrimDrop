@@ -1305,6 +1305,41 @@ with sync_playwright() as p:
     page.evaluate("() => onMessage({ type: 'musicDo', id: 'm2', args: { do: 'play_song', name: 'Nothing like it', place: 'pc' } })"); page.wait_for_timeout(300); expect("addonMusicDid {id: m2, text: No song like", "says that it isn't there")
     page.evaluate("() => { mu.lists = muWas; }")
 
+    # bookmarks: a file, its dead links, copies, folders and titles, each link, and the new file
+    page.evaluate("""async () => { onMessage({ ...adWas, list: [{ ...adWas.list[0], id: "bookmarks", name: "Bookmarks", added: true, on: true, runs: true, page: "https://addons.grim.invalid/bookmarks-12345678" }] });
+      window.bmTell = (message) => onMessage({ type: "addon", id: "bookmarks", message }); window.bmWas = (await import("https://addons.grim.invalid/bookmarks-12345678/preview.js")).default; }""")
+    page.wait_for_selector('[data-page="addon-bookmarks"]'); page.click('[data-page="addon-bookmarks"]'); expect("bookmarks.show", "its page is opened")
+    bm = lambda over="{}", file="{}", ai="{}": page.evaluate(f"() => {{ const a = bmWas[0]; bmTell({{ ...a, ...{over}, file: a.file && {{ ...a.file, ...{file} }}, ai: {{ ...a.ai, ...{ai} }} }}); }}")
+    page.evaluate("() => bmTell({ ...bmWas[0], file: null })"); assert page.is_visible("#bm-none") and page.is_hidden("#bm-work"); page.click("#bm-pick"); expect("bookmarks.pick", "choose a file")
+    if shots: page.screenshot(path=os.path.join(shots, "bookmarks-none.png"))
+    bm(); expect("bookmarks.rows {tab: all, words: , from: 0}", "the links"); page.evaluate("() => bmTell(bmWas[1])")
+    assert page.locator("#bm-list .bm-row").count() == 5 and page.locator("#bm-list .bm-row b").count() == 2 and page.locator("#bm-list i").count() == 0, "titles are only text"
+    for width in (2560, 1600, 980, 600):
+        page.set_viewport_size({"width": width, "height": 800})
+        for tab in ("trees", "all"):
+            page.click(f'#bm-tabs [data-tab="{tab}"]'); page.evaluate("() => { bmTell(bmWas[1]); bmTell(bmWas[2]); }"); page.wait_for_timeout(40)
+            assert page.evaluate("() => { const m = document.querySelector('.main'); return m.scrollWidth <= m.clientWidth && [...document.querySelectorAll('#page-addon-bookmarks *')].every((e) => e.getBoundingClientRect().right <= m.getBoundingClientRect().right + 1); }"), f"bookmarks {tab} sticks out at {width}"
+            if shots: page.screenshot(path=os.path.join(shots, f"bookmarks-{tab}-{width}.png"))
+    page.set_viewport_size({"width": 1240, "height": 800})
+    page.click('[data-id="2"] [data-bm-use]'); expect("bookmarks.use {id: 2, url: https://web.archive.org/", "the saved copy"); page.click('[data-id="2"] [data-bm-other="0"]'); expect("bookmarks.use {id: 2, url: https://skins.webamp.org/, title: Winamp Skin Museum}", "another site")
+    page.click('[data-id="3"] [data-bm-use]'); expect("url: https://tech.example.com/ar", "the new address"); page.click('[data-id="2"] [data-bm-do="alike"]'); expect("bookmarks.alike {id: 2}", "find similar")
+    page.click('[data-id="1"] [data-bm-do="out"]'); expect("bookmarks.out {id: 1, on: true}", "leave out"); page.click('[data-id="4"] [data-bm-do="in"]'); expect("bookmarks.out {id: 4, on: false}", "keep it"); page.click('[data-id="1"] [data-bm-do="undo"]'); expect("bookmarks.undo {id: 1}", "undo")
+    page.click('[data-id="1"] [data-bm-open]'); expect("bookmarks.open {url: https://www.figma.com/}", "open it")
+    page.click('[data-id="1"] [data-bm-do="edit"]'); page.fill('.bm-edit [name="title"]', "My Figma"); page.press('.bm-edit [name="title"]', "Enter"); expect("bookmarks.edit {id: 1, title: My Figma, url: https://www.figma.com/, folder: Design}", "edit")
+    page.evaluate("() => bmTell({ type: 'row', row: { ...bmWas[1].rows[0], title: 'My Figma' } })"); assert page.locator(".bm-edit").count() == 0 and "My Figma" in page.inner_text('#bm-list [data-id="1"]'), (page.locator(".bm-edit").count(), page.inner_text("#bm-list")[:200])
+    page.fill("#bm-q", "news"); page.wait_for_timeout(200); expect("bookmarks.rows {tab: all, words: news, from: 0}", "search"); page.evaluate("() => bmTell({ ...bmWas[1], total: 0, rows: [] })"); assert "Nothing with these words" in page.inner_text("#bm-list"); page.fill("#bm-q", ""); page.wait_for_timeout(200)
+    page.evaluate("() => bmTell(bmWas[1])"); page.click("#bm-more"); expect("from: 5}", "more"); page.evaluate("() => bmTell({ ...bmWas[1], from: 5, rows: bmWas[1].rows.map((r) => ({ ...r, id: r.id + 5 })) })"); assert page.locator(".bm-row").count() == 10
+    page.click('[data-bm-all="deadOut"]'); assert "bookmarks.deadOut" in sent[-2] and "bookmarks.rows" in sent[-1], sent[-2:]
+    page.click("#bm-copies"); assert "bookmarks.copies {on: false}" in sent[-2], sent[-2:]
+    page.click("#bm-check"); expect("bookmarks.check", "check"); bm("{ busy: 'check', done: 30, total: 400 }"); assert "30 of 400" in page.inner_text("#bm-check-text") and page.is_disabled("#bm-suggest"); page.click("#bm-check ~ [data-bm-stop]"); expect("bookmarks.stop", "stop"); bm()
+    page.click("#bm-suggest"); expect("bookmarks.folders", "suggest folders"); page.fill("#bm-folders", "Games\nWork"); bm("{ done: 1 }"); assert page.input_value("#bm-folders") == "Games\nWork", "what was typed stays"
+    page.click("#bm-sort"); page.click("#ask-yes"); page.wait_for_timeout(50); expect("bookmarks.sort {folders: Games\nWork}", "sort")
+    page.click('[data-bm-option="barToo"]'); expect("bookmarks.option {key: barToo, on: true}", "the bar too"); page.click("#bm-games"); expect("bookmarks.aiSet {key: inGames, on: true}", "in games")
+    bm(ai="{ ready: false, ollama: [] }"); assert page.is_hidden("#bm-sort") and page.is_visible("#bm-titles"); page.click('[data-bm-get="gemma12"]'); expect("bookmarks.aiFetch {id: gemma12}", "get an AI"); bm(ai="{ ready: false, ollama: [], fetching: 'gemma12', progress: .3 }"); assert "30%" in page.inner_text("#bm-ai"); bm()
+    page.click("#bm-file"); expect("bookmarks.save {as: file}", "save"); page.evaluate("() => bmTell({ type: 'saved', name: 'new.html', links: 371, page: false })"); assert "371 links" in page.inner_text("#bm-saved"); page.click("#bm-page"); expect("bookmarks.save {as: page}", "as a page")
+    page.click("#bm-close"); page.click("#ask-yes"); page.wait_for_timeout(50); expect("bookmarks.close", "another file")
+    page.evaluate("() => { onMessage(adWas); adIs({ added: true, on: true, runs: true, page: 'https://addons.grim.invalid/ask-grim-12345678' }); }"); page.wait_for_selector('[data-page="addon-ask-grim"]')
+
     # turned off: its page is gone, its place in the sidebar is kept
     page.evaluate("() => { navLayout = navLayout.filter((x) => x !== 'addon-ask-grim'); navLayout.unshift('addon-ask-grim'); saveLayout(); goTo('addon-ask-grim'); adIs({ added: true }); }"); page.wait_for_timeout(50)
     assert page.locator("#page-addon-ask-grim").count() == 0 and page.is_visible("#page-addons") and page.evaluate("() => navOrder()[0]") == "home" and page.locator(".nav > .nav-item").count() == 20, order()

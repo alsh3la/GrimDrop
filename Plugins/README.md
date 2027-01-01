@@ -4,6 +4,7 @@ Each folder here is one add-on. They aren't part of Grim.exe: the workflow *Add-
 | Folder | |
 |---|---|
 | [`ask-grim`](ask-grim/README.md) | Questions and commands in your own words, with an AI on this PC |
+| [`bookmarks`](bookmarks/README.md) | Tidies a browser's bookmarks: duplicates, dead links, folders and titles |
 | `GrimPlugin` | What Grim and an add-on know of each other. Not an add-on |
 | `shared` | Code that more than one add-on uses: the AI on this PC, searching the internet. Not an add-on |
 
