@@ -325,6 +325,11 @@ if (!wv) {
       { id: "recycle", name: "Recycle Bin", description: "Empties the Recycle Bin on every drive.", note: "Can't be undone. Never part of automatic cleaning.", safe: false, size: 800 * 2 ** 20, hasSize: true },
     ],
   });
+  const askIcon = '<path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z"/>';
+  onMessage({ type: "addons", looking: false, offline: false, list: [
+    { id: "ask-grim", name: "Ask Grim", about: "Say what you want in your own words. An AI on this PC answers, or does it in Grim.", icon: askIcon, needs: ["Uses Grim's buttons for music, timers, apps and files", "Uses the internet to search"], leaves: "Your rules are deleted too.", size: 182000, keys: "A small box over everything", added: false, on: false, runs: false },
+    { id: "two", name: "Another <b>one</b>", about: "Something else.", icon: askIcon, needs: ["Reads the files you choose"], size: 2400000, added: true, on: false, runs: false, newer: true, problem: "It didn't start: <b>x</b>" },
+  ] });
   if (location.hash === "#pair") onMessage({ type: "invite", id: "x", name: "RS iPhone", code: "482 917" });
   if (location.hash.startsWith("#page-")) document.querySelector(`[data-page="${location.hash.slice(6)}"]`)?.click();
 }

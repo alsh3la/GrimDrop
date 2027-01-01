@@ -141,7 +141,7 @@ function watchFiles() {
   if (on !== flWatching) send("flWatch", { on: (flWatching = on) });
 }
 document.addEventListener("visibilitychange", watchFiles);
-document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", watchFiles));
+onNav(watchFiles);
 navButtons.files.addEventListener("click", () => flCloseView());
 
 // MARK: Choosing folders

@@ -84,6 +84,7 @@ try:
                 seen = f"open: {[x.url for c in browser.contexts for x in c.pages]}"
                 if pages:
                     page = pages[0]
+                    page.wait_for_load_state("load")          # its scripts are there
                     break
                 browser.close()
             except Exception as e:

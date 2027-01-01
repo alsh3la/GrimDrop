@@ -98,6 +98,7 @@ try:
                     browser = p.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")
                     pages = [x for c in browser.contexts for x in c.pages]
                     if hit := [x for x in pages if x.url.endswith(name)]:
+                        hit[0].wait_for_load_state("load")          # its scripts are there
                         return hit[0]
                     seen = [x.url for x in pages]
                     browser.close()

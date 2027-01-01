@@ -10,7 +10,7 @@
     <LangVersion>preview</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\DiscordMusic.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
+    <Compile Include="..\..\DiscordMusic.cs;..\..\ProcessJob.cs;..\..\AppPaths.cs;..\..\Log.cs" LinkBase="App" />
     <Content Include="..\..\DiscordBot\*.py;..\..\DiscordBot\requirements.txt" LinkBase="DiscordBot" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.*" />
   </ItemGroup>

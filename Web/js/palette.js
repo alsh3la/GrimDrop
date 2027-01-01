@@ -11,11 +11,12 @@ let paletteSel = 0;
 function commands() {
   const c = [];
   const add = (group, title, run, hint = "") => c.push({ group, title, run, hint });
-  [["home", "Home"], ["send", "Send"], ["files", "Files"], ["clipboard", "Clipboard"], ["games", "Games"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music"], ["countdowns", "Countdowns"], ["shortcuts", "Text shortcuts"], ["apps", "Apps"], ["internet", "Internet"], ["convert", "Converter"], ["capture", "Capture"], ["translate", "Translate"], ["remote", "Remote"], ["vault", "Vault"], ["settings", "Settings"]]
+  [["home", "Home"], ["send", "Send"], ["files", "Files"], ["clipboard", "Clipboard"], ["games", "Games"], ["boost", "Game Boost"], ["maint", "Maintenance"], ["git", "Git"], ["music", "Music"], ["countdowns", "Countdowns"], ["shortcuts", "Text shortcuts"], ["apps", "Apps"], ["internet", "Internet"], ["convert", "Converter"], ["capture", "Capture"], ["translate", "Translate"], ["remote", "Remote"], ["vault", "Vault"], ["addons", "Add-ons"], ["settings", "Settings"]]
     .forEach(([id, name]) => { const n = navOrder().indexOf(id) + 1; add("Pages", name, () => goTo(id), id === "settings" ? "Ctrl ," : n < 10 ? `Ctrl ${n}` : ""); });
   [["general", "General"], ["devices", "Devices & access"], ["mic", "Microphone"], ["shortcuts", "Shortcuts"]]
     .forEach(([id, name]) => add("Pages", `Settings › ${name}`, () => { goTo("settings"); openTab(id); }));
 
+  adCommands(add);
   Object.entries(FL_VIEWS).forEach(([id, [name]]) => add("Files", `Files › ${name}`, () => { goTo("files"); flOpenView(id); }));
   (fl?.collections || []).forEach((c) => add("Files", `Files › ${c.name}`, () => { goTo("files"); flOpenView("c:" + c.id); }, "Collection"));
   add("Files", "Files › Favorites", () => { goTo("files"); flOpenView("tag:"); });

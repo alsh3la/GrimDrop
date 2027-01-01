@@ -1,0 +1,40 @@
+/* The talk with Ask Grim, on its page and in Spotlight's window. */
+.av-turn { padding: 6px 0 18px; }
+.av-q { width: fit-content; max-width: min(85%, 720px); margin: 0 0 12px auto; padding: 9px 14px; border-radius: 14px 14px 4px 14px; background: var(--violet-soft); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.av-a { max-width: 860px; }
+.av-text { font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; user-select: text; }
+.av-text > :first-child { margin-top: 0; }
+.av-text :is(p, ul, ol) { margin: 9px 0; }
+.av-text :is(ul, ol) { padding-inline-start: 22px; }
+.av-text li { margin: 4px 0; }
+.av-text h4 { margin: 14px 0 6px; font-size: 15px; font-weight: 600; }
+.av-text code { padding: 1px 5px; border-radius: 5px; background: rgb(255 255 255 / .08); font: 13px/1.5 "Cascadia Mono", Consolas, monospace; }
+.av-code { margin: 11px 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: rgb(0 0 0 / .32); }
+.av-code > div { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 13px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--text-3); }
+.av-code pre { margin: 0; padding: 12px 14px; overflow-x: auto; font: 13px/1.55 "Cascadia Mono", Consolas, monospace; tab-size: 4; user-select: text; }
+.av-link { display: inline; max-width: 100%; padding: 0; border: 0; background: none; color: var(--lilac); font: inherit; text-align: start; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--lilac) 40%, transparent); text-underline-offset: 3px; cursor: pointer; overflow-wrap: anywhere; }
+.av-link:hover { text-decoration-color: currentColor; }
+.av-step { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px 10px; margin: 0 0 9px; color: var(--text-2); }
+.av-step > i { flex: none; display: grid; place-items: center; width: 20px; height: 20px; }
+.av-step svg { width: 17px; height: 17px; fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.av-step.done svg { stroke: #6fd08c; }
+.av-step.failed svg { stroke: #ff7469; }
+.av-step > div:not(.av-acts) { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.av-step small { display: block; margin-top: 2px; font-size: 13px; color: var(--text-3); }
+.av-step.asks { align-items: center; padding: 11px 12px 11px 14px; border: 1px solid color-mix(in srgb, var(--lilac) 45%, transparent); border-radius: 12px; background: var(--violet-soft); color: var(--text); font-weight: 500; }
+.av-step.asks svg { stroke: var(--lilac); }
+.av-acts { display: flex; gap: 7px; margin-inline-start: auto; }
+.av-links { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; margin-top: 4px; font-size: 13px; }
+.av-links .av-link { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.av-wait { display: flex; align-items: center; gap: 10px; color: var(--text-3); }
+.av-spin { width: 14px; height: 14px; border: 2px solid color-mix(in srgb, var(--lilac) 28%, transparent); border-top-color: var(--lilac); border-radius: 50%; animation: av-spin .8s linear infinite; }
+@keyframes av-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .av-spin { animation-duration: 3s; } }
+.av-problem { padding: 10px 13px; border-radius: 10px; background: rgb(255 92 80 / .12); color: #ffb0a8; }
+.av-foot { display: flex; align-items: center; gap: 2px; margin: 7px 0 0 -6px; font-size: 12px; color: var(--text-3); }
+.av-foot span { margin-inline-start: 8px; }
+.av-foot button, .av-code button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--text-3); cursor: pointer; }
+:is(.av-foot, .av-code) button:hover { background: rgb(255 255 255 / .08); color: var(--text); }
+.av-foot button.on { color: var(--lilac); background: var(--violet-soft); }
+:is(.av-foot, .av-code) svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.av-turn button:focus-visible { outline: 2px solid var(--lilac); outline-offset: 2px; }

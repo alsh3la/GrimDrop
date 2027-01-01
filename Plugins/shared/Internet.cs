@@ -1,0 +1,161 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Drop;
+
+/// The add-ons' way to the internet: a search without an account or a key (DuckDuckGo's plain page, Wikipedia when that doesn't answer), and reading pages as text.
+/// Only the search words and the addresses of the pages leave this PC. It never opens an address inside the home network, whatever a page says.
+public sealed partial class Internet : IDisposable
+{
+    public sealed record Hit(string Title, string Url, string About);
+
+    private const int MostBytes = 2_000_000;
+    private readonly HttpClient _http;
+
+    /// For tests: where the search is, and whether addresses of this PC count as the internet.
+    public string Search { get; init; } = "https://html.duckduckgo.com/html/";
+    public string Wikipedia { get; init; } = "https://{0}.wikipedia.org";
+    public bool AllowPrivate { get; init; }
+
+    public Internet()
+    {
+        _http = new HttpClient(Handler(5, () => AllowPrivate)) { Timeout = TimeSpan.FromSeconds(12) };
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Grim");
+        _http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en,ar;q=0.8");
+    }
+
+    public const string NotOutside = "That address isn't on the internet.";
+    /// A way out that never leads into the home network.
+    public static SocketsHttpHandler Handler(int redirects, Func<bool>? allowPrivate = null) => new()
+    {
+        AutomaticDecompression = DecompressionMethods.All, AllowAutoRedirect = redirects > 0, MaxAutomaticRedirections = Math.Max(1, redirects), UseCookies = false, UseProxy = false,
+        ConnectTimeout = TimeSpan.FromSeconds(6), ConnectCallback = (to, ct) => ConnectAsync(to, allowPrivate?.Invoke() ?? false, ct),
+    };
+
+    /// Looks at the address itself, after the name was looked up, so a name that points into the home network is refused too. Redirects come by here as well.
+    private static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext to, bool allowPrivate, CancellationToken ct)
+    {
+        var all = await Dns.GetHostAddressesAsync(to.DnsEndPoint.Host, ct);
+        var good = all.Where(a => allowPrivate || IsPublic(a)).ToArray();
+        if (good.Length == 0) throw new HttpRequestException(NotOutside);
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try { await socket.ConnectAsync(good, to.DnsEndPoint.Port, ct); return new NetworkStream(socket, ownsSocket: true); }
+        catch { socket.Dispose(); throw; }
+    }
+
+    public static bool IsPublic(IPAddress a)
+    {
+        if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
+        if (IPAddress.IsLoopback(a) || a.IsIPv6LinkLocal || a.IsIPv6SiteLocal || a.IsIPv6UniqueLocal || a.IsIPv6Multicast || a.Equals(IPAddress.IPv6Any)) return false;
+        var b = a.GetAddressBytes();
+        if (b.Length == 16) return !(b[0] == 0 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b);      // IPv4 inside IPv6
+        return !(b[0] is 0 or 10 or 127 or >= 224 || (b[0] == 172 && b[1] is >= 16 and < 32) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] is >= 64 and < 128));
+    }
+
+    // MARK: Searching
+
+    public async Task<List<Hit>> SearchAsync(string words, CancellationToken ct)
+    {
+        try
+        {
+            using var answer = await _http.PostAsync(Search, new FormUrlEncodedContent([new("q", words)]), ct);
+            if (answer.StatusCode == HttpStatusCode.OK && Hits(await TextAsync(answer, ct)) is { Count: > 0 } hits) return hits;
+            Log.Warn("ask", $"The search didn't answer ({(int)answer.StatusCode}), so Wikipedia is asked");
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested) { Log.Warn("ask", $"The search failed ({ex.GetType().Name}), so Wikipedia is asked"); }
+        return await WikipediaAsync(words, ct);
+    }
+
+    private async Task<List<Hit>> WikipediaAsync(string words, CancellationToken ct)
+    {
+        var site = string.Format(Wikipedia, ArabicLetters().IsMatch(words) ? "ar" : "en");
+        using var answer = await _http.GetAsync($"{site}/w/api.php?action=query&list=search&format=json&srlimit=5&srsearch={Uri.EscapeDataString(words)}", ct);
+        answer.EnsureSuccessStatusCode();
+        return [.. (JsonNode.Parse(await TextAsync(answer, ct))?["query"]?["search"] as JsonArray ?? []).OfType<JsonObject>().Select(p =>
+            new Hit($"{p["title"]} (Wikipedia)", $"{site}/wiki/{Uri.EscapeDataString(p["title"]!.ToString().Replace(' ', '_'))}", Plain(p["snippet"]?.ToString() ?? "")))];
+    }
+
+    public static List<Hit> Hits(string html)
+    {
+        var hits = new List<Hit>();
+        var links = ResultLink().Matches(html);
+        for (var i = 0; i < links.Count && hits.Count < 6; i++)
+        {
+            var url = WebUtility.HtmlDecode(links[i].Groups["url"].Value);
+            if (url.StartsWith("//")) url = "https:" + url;
+            if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.AbsolutePath == "/l/" && Regex.Match(u.Query, @"[?&]uddg=([^&]+)") is { Success: true } inside) url = Uri.UnescapeDataString(inside.Groups[1].Value);
+            if (!Uri.TryCreate(url, UriKind.Absolute, out u) || u.Scheme is not ("http" or "https") || u.AbsolutePath.EndsWith("/y.js") || hits.Any(h => h.Url == url)) continue;      // y.js: an advertisement
+            var until = i + 1 < links.Count ? links[i + 1].Index : html.Length;
+            var about = ResultAbout().Match(html, links[i].Index, until - links[i].Index);
+            hits.Add(new(Plain(links[i].Groups["title"].Value), url, about.Success ? Plain(about.Groups[1].Value) : ""));
+        }
+        return hits;
+    }
+
+    // MARK: Reading
+
+    /// What a page says, as plain text: the parts that have to do with `about` when it's longer than `most`.
+    public async Task<(string Title, string Text)> ReadAsync(string url, string about, int most, CancellationToken ct)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) throw new HttpRequestException("That isn't a web address.");
+        using var answer = await _http.GetAsync(u, HttpCompletionOption.ResponseHeadersRead, ct);
+        answer.EnsureSuccessStatusCode();
+        var kind = answer.Content.Headers.ContentType?.MediaType ?? "text/html";
+        if (!kind.StartsWith("text/") && !kind.Contains("json") && !kind.Contains("xml")) throw new HttpRequestException("That page isn't text.");
+        var page = await TextAsync(answer, ct);
+        var title = Regex.Match(page, "<title[^>]*>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline, TimeSpan.FromSeconds(1)) is { Success: true } t ? Plain(t.Groups[1].Value) : u.Host;
+        return (title, Best(kind.Contains("html") ? Article(page) : page, about, most));
+    }
+
+    private static async Task<string> TextAsync(HttpResponseMessage answer, CancellationToken ct)
+    {
+        await using var from = await answer.Content.ReadAsStreamAsync(ct);
+        var all = new MemoryStream();
+        var buffer = new byte[1 << 16];
+        for (int n; all.Length < MostBytes && (n = await from.ReadAsync(buffer, ct)) > 0;) all.Write(buffer, 0, n);
+        var encoding = Encoding.UTF8;
+        try { if (answer.Content.Headers.ContentType?.CharSet is { Length: > 0 } set) encoding = Encoding.GetEncoding(set.Trim('"')); } catch (ArgumentException) { }
+        return encoding.GetString(all.GetBuffer(), 0, (int)all.Length);
+    }
+
+    /// The words of a page, a paragraph on each line, without menus and scripts.
+    public static string Article(string html)
+    {
+        var s = Left().Replace(html, " ");
+        s = Breaks().Replace(s, "\n");
+        s = WebUtility.HtmlDecode(Tags().Replace(s, ""));
+        return string.Join('\n', s.Split('\n').Select(l => Spaces().Replace(l, " ").Trim()).Where(l => l.Length > 1));
+    }
+
+    /// The paragraphs that share the most words with the question, in the order they were.
+    public static string Best(string text, string about, int most)
+    {
+        if (text.Length <= most) return text;
+        var words = Text.Words(about).ToHashSet();
+        var parts = text.Split('\n').Select((p, i) => (Text: p.Length > 900 ? p[..900] + "…" : p, At: i)).ToList();
+        var scored = parts.Select(p => (p.Text, p.At, Score: Text.Words(p.Text).Distinct().Count(words.Contains) * 10 + (p.Text.Length > 80 ? 4 : 0) + (p.At < 12 ? 2 : 0))).OrderByDescending(p => p.Score).ThenBy(p => p.At);
+        var (kept, size) = (new List<(string Text, int At)>(), 0);
+        foreach (var p in scored)
+        {
+            if (size + p.Text.Length + 1 > most) continue;
+            kept.Add((p.Text, p.At));
+            size += p.Text.Length + 1;
+        }
+        return string.Join('\n', kept.OrderBy(p => p.At).Select(p => p.Text));
+    }
+
+    private static string Plain(string html) => Spaces().Replace(WebUtility.HtmlDecode(Tags().Replace(html, "")), " ").Trim();
+
+    [GeneratedRegex("""<a\b[^>]*class="result__a"[^>]*href="(?<url>[^"]+)"[^>]*>(?<title>.*?)</a>""", RegexOptions.Singleline)] private static partial Regex ResultLink();
+    [GeneratedRegex("""class="result__snippet"[^>]*>(.*?)</(?:a|div|td)>""", RegexOptions.Singleline)] private static partial Regex ResultAbout();
+    [GeneratedRegex(@"<!--.*?-->|<(script|style|noscript|svg|nav|header|footer|aside|form|iframe|template|title)\b.*?</\1\s*>", RegexOptions.Singleline | RegexOptions.IgnoreCase)] private static partial Regex Left();
+    [GeneratedRegex(@"</?(p|div|br|li|ul|ol|h[1-6]|tr|table|section|article|pre|blockquote|dd|dt)\b[^>]*>", RegexOptions.IgnoreCase)] private static partial Regex Breaks();
+    [GeneratedRegex(@"<[^>]*>")] private static partial Regex Tags();
+    [GeneratedRegex(@"[^\S\n]+|\s+")] private static partial Regex Spaces();
+    [GeneratedRegex(@"[؀-ۿ]")] private static partial Regex ArabicLetters();
+
+    public void Dispose() => _http.Dispose();
+}

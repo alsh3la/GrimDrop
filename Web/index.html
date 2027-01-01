@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://grim-art.example https://thumbs.grim.invalid https://files.grim.invalid; media-src https://files.grim.invalid; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://addons.grim.invalid; img-src 'self' data: https://grim-art.example https://thumbs.grim.invalid https://files.grim.invalid https://addons.grim.invalid; media-src https://files.grim.invalid; script-src 'self' https://addons.grim.invalid; connect-src 'self' https://addons.grim.invalid">
   <title>Grim</title>
   <link rel="stylesheet" href="accents.css">
   <link rel="stylesheet" href="app.css">
@@ -107,6 +107,10 @@
         <button class="nav-item" data-page="vault">
           <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
           <span>Vault</span><i class="nav-dot hidden" id="nav-vault" title="The vault is open"></i>
+        </button>
+        <button class="nav-item" data-page="addons">
+          <svg viewBox="0 0 24 24"><path d="M10 4.500a2 2 0 0 1 4 0V7h4a1 1 0 0 1 1 1v3.500h-1.500a2 2 0 0 0 0 4H19V19a1 1 0 0 1-1 1h-4v-1.500a2 2 0 0 0-4 0V20H6a1 1 0 0 1-1-1v-4H3.500a2 2 0 0 1 0-4H5V8a1 1 0 0 1 1-1h4z"/></svg>
+          <span>Add-ons</span>
         </button>
         <button class="nav-item" data-page="settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -2213,6 +2217,18 @@
         </div>
       </section>
 
+      <section class="page hidden" id="page-addons">
+        <header class="page-head head-row">
+          <div>
+            <h1>Add-ons</h1>
+            <p>Extra tools that aren't part of Grim. Add only what you want. Turned off, they use nothing.</p>
+          </div>
+          <button class="btn" id="ad-look">Check for new ones</button>
+        </header>
+        <div id="ad-none" class="card ad-none hidden"></div>
+        <div class="ad-list" id="ad-list"></div>
+      </section>
+
       <section class="page hidden" id="page-settings">
         <header class="page-head">
           <h1>Settings</h1>
@@ -3315,6 +3331,8 @@
   <script src="js/lyrics.js"></script>
   <script src="js/drive.js"></script>
   <script src="js/music.js"></script>
+  <script src="js/musicdo.js"></script>
+  <script src="js/addons.js"></script>
   <script src="js/remote.js"></script>
   <script src="js/vault.js"></script>
   <script src="js/powertimer.js"></script>

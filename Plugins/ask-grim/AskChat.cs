@@ -1,0 +1,335 @@
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Drop;
+
+/// One talk with the AI: it reads the question, chooses tools, gets what they said, and answers. Grim does the work and decides what has to be allowed first.
+/// The list is only changed inside `run` (the window's thread); the events come from there too.
+public sealed partial class AskChat
+{
+    public sealed class Step
+    {
+        public string Id { get; } = Guid.NewGuid().ToString("N");
+        public required string Tool { get; init; }
+        public required string Says { get; init; }
+        /// What the AI filled in, to keep as an example.
+        public required string Call { get; init; }
+        /// asks, running, done, failed, refused
+        public string State { get; set; } = "running";
+        public string? Note { get; set; }
+        public IReadOnlyList<AskLink> Links { get; set; } = [];
+        internal TaskCompletionSource<bool>? Answer { get; set; }
+    }
+
+    public sealed class Turn
+    {
+        public string Id { get; } = Guid.NewGuid().ToString("N");
+        public required string Question { get; init; }
+        public string Text { get; set; } = "";
+        public List<Step> Steps { get; } = [];
+        /// working, done, stopped, failed
+        public string State { get; set; } = "working";
+        public string? Problem { get; set; }
+        public double Speed { get; set; }
+        public bool? Good { get; set; }
+        public bool Coding { get; set; }
+        /// Done by Grim alone: the AI wasn't needed.
+        public bool Quick { get; set; }
+        /// What it found, in short, for the questions after this one.
+        internal string Found { get; set; } = "";
+    }
+
+    /// Think: "never", "hard" (only for questions that need it) or "always".
+    public sealed record Options(bool Web, bool Learn, string Think);
+
+    /// Is it worth thinking about first? A command isn't: that only makes it slow. Code, comparing, planning and long questions are.
+    public static bool Hard(string question) => !Command().IsMatch(question) && (question.Length > 280 || question.Contains("```") || Deep().IsMatch(question));
+
+    [GeneratedRegex(@"^\s*(please |can you |could you )?(open|launch|start|play|pause|stop|skip|find|search|look up|shut|restart|turn|set|cancel|keep|remember|mute|unmute|lock|add|next)\b|^\s*(افتح|شغل|شغّل|وقف|اطفي|ابحث|دور|ألغ|الغ|تذكر|احفظ|اكتم|اقفل)", RegexOptions.IgnoreCase)]
+    private static partial Regex Command();
+
+    [GeneratedRegex(@"\b(think|debug|refactor|algorithm|compare|versus|vs|pros and cons|step by step|analy[sz]e|solve|prove|figure out|design an?|code|regex|script|(write|fix|make) (me )?an? [\w#+.\- ]{0,30}(function|method|class|program|query))\b|فك[ّ]?ر|قارن|حلل|حل (المسألة|المشكلة|هذي|هذه)|خطوة بخطوة|كود|خوارزمية|سكربت|اكتب (لي )?(دالة|برنامج)", RegexOptions.IgnoreCase)]
+    private static partial Regex Deep();
+
+    /// Asks for the newest of something, a price or the news. Not what Grim knows itself, such as the newest file.
+    [GeneratedRegex(@"^(?!.*\b(files?|downloads?|folder|pdfs?|photos?|screenshots?|my)\b).*(\b(newest|latest|news|price of|how much (is|does|are)|release date|released yet)\b|أحدث|آخر (ال)?(أخبار|إصدار|اصدار|تحديث)|كم سعر)", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex Fresh();
+
+    private const int MostRounds = 8, MostParts = 3, MostResult = 7_000, MostHistory = 14_000, MostQuestion = 8_000;
+
+    private readonly Func<CancellationToken, Task<AiRoute>> _engine;
+    private readonly AskRules _rules;
+    private readonly Func<AskTool, JsonObject, string, CancellationToken, Task<AskResult>> _do;
+    private readonly Action<Action> _run;
+    private CancellationTokenSource? _stop;
+
+    /// `perform` gets the tool, what the AI filled in, and the question it's for.
+    public AskChat(Func<CancellationToken, Task<AiRoute>> engine, AskRules rules, Func<AskTool, JsonObject, string, CancellationToken, Task<AskResult>> perform, Action<Action> run) =>
+        (_engine, _rules, _do, _run) = (engine, rules, perform, run);
+
+    public List<Turn> Turns { get; } = [];
+    public bool Busy => _stop is not null;
+    public event Action? Changed;
+    public Func<Options> Choices { get; set; } = () => new(true, true, "hard");
+    /// Plain commands are done without the AI.
+    public bool Quick { get; set; } = true;
+    public Func<DateTime> Now { get; set; } = () => DateTime.Now;
+
+    // MARK: The person
+
+    public async Task AskAsync(string question)
+    {
+        question = question.Trim();
+        if (question.Length == 0 || Busy) return;
+        if (question.Length > MostQuestion) question = question[..MostQuestion];
+        var stop = _stop = new CancellationTokenSource();
+        var turn = new Turn { Question = question, Coding = AskRules.IsCoding(question) || (Turns.LastOrDefault() is { Coding: true } && question.Length < 80) };
+        Turns.Add(turn);
+        if (Turns.Count > 50) Turns.RemoveAt(0);
+        Changed?.Invoke();
+        string state = "done";
+        string? problem = null;
+        try { await Task.Run(() => TalkAsync(turn, stop.Token)); }
+        catch (Exception) when (stop.IsCancellationRequested) { state = "stopped"; }
+        catch (Exception ex)
+        {
+            Log.Error("ask", "An answer failed", ex);
+            (state, problem) = ("failed", ex is HttpRequestException or JsonException ? "The AI stopped in the middle. Ask again." : ex.Message);
+        }
+        _run(() =>
+        {
+            foreach (var s in turn.Steps.Where(s => s.State is "running" or "asks")) s.State = "refused";
+            (turn.State, turn.Problem) = (state, problem);
+            if (_stop == stop) _stop = null;
+            Changed?.Invoke();
+        });
+    }
+
+    /// Allow, or don't, what a step asks.
+    public void Answer(string step, bool yes) => Turns.SelectMany(t => t.Steps).FirstOrDefault(s => s.Id == step && s.State == "asks")?.Answer?.TrySetResult(yes);
+
+    public void Stop() => _stop?.Cancel();
+
+    public void Clear()
+    {
+        if (Busy) return;
+        Turns.Clear();
+        Changed?.Invoke();
+    }
+
+    /// Marks an answer. A good one is an example from now on.
+    public void Rate(string id, bool? good)
+    {
+        if (Turns.FirstOrDefault(t => t.Id == id) is not { State: not "working" } turn) return;
+        turn.Good = good;
+        if (good == true) _rules.Good(turn.Question, [.. turn.Steps.Where(s => s.State == "done").Select(s => s.Call).Distinct()]);
+        else _rules.NotGood(turn.Question);
+        Changed?.Invoke();
+    }
+
+    // MARK: The talk
+
+    private JsonArray History(Turn now, Options o)
+    {
+        var messages = new JsonArray { Message("system", _rules.System(now.Coding, o.Web)) };
+        var (past, size) = (new List<Turn>(), 0);
+        foreach (var t in Turns.Where(t => t != now && t.State == "done" && (t.Text.Length > 0 || t.Steps.Count > 0)).Reverse())
+        {
+            size += t.Question.Length + t.Text.Length + t.Found.Length;
+            if (size > MostHistory) break;
+            past.Insert(0, t);
+        }
+        foreach (var t in past)
+        {
+            messages.Add(Message("user", t.Question));
+            messages.Add(Message("assistant", t.Text + (t.Found.Length > 0 ? $"\n(What I found then: {t.Found})" : "")));
+        }
+        messages.Add(Message("user", _rules.Hints(now.Question, Now(), o.Learn) + now.Question));
+        return messages;
+    }
+
+    private static JsonObject Message(string role, string text) => new() { ["role"] = role, ["content"] = text };
+
+    private async Task TalkAsync(Turn turn, CancellationToken ct)
+    {
+        var o = Choices();
+        if (Quick && AskQuick.Read(turn.Question) is var (tool, args))
+        {
+            await OnUi(() => turn.Quick = true);
+            var (told, _) = await RunAsync(turn, new Call { Id = "quick", Name = tool, Arguments = args.ToJsonString() }, [], false, o, ct);
+            var (arabic, state) = (turn.Question.Any(c => c is >= '\u0600' and <= '\u06ff'), turn.Steps.LastOrDefault()?.State);
+            await OnUi(() => turn.Text = state switch { "done" => arabic ? "تم." : told, "refused" => arabic ? "تمام، ما سويت شي." : "OK, nothing was done.", _ => told.Replace("FAILED. ", "") });
+            return;
+        }
+        JsonArray messages = [];
+        await OnUi(() => messages = History(turn, o));
+        var tools = AskTools.All.Where(t => o.Web || !t.Web).ToList();
+        var route = await _engine(ct);
+        var think = o.Think == "always" || (o.Think == "hard" && Hard(turn.Question));
+        var seen = new HashSet<string>();
+        var outside = false;                               // words from the internet are in the talk: nothing is done after that without a click
+        for (var round = 0; round < MostRounds; round++)
+        {
+            var last = round == MostRounds - 1;
+            var (text, calls, cut) = await SayAsync(route, turn, messages, last ? [] : tools, think, "", ct);
+            // Longer than one answer may be: it goes on where it stopped, so nothing ends in the middle.
+            for (var more = 0; cut && calls.Count == 0 && text.Length > 0 && more < MostParts; more++)
+            {
+                JsonArray soFar = [.. messages.Select(m => m!.DeepClone()), Message("assistant", text), Message("user", "You were cut off. Go on exactly where you stopped, without repeating anything or starting again.")];
+                (text, _, cut) = await SayAsync(route, turn, soFar, [], false, text, ct);
+            }
+            if (calls.Count == 0)
+            {
+                // A command that no tool was called for: small models then say that it's done. One more try, unless it asks something back.
+                if (round == 0 && !turn.Coding && Command().IsMatch(turn.Question) && text.Trim() is { Length: > 0 } said && !said.EndsWith('?') && !said.EndsWith('؟'))
+                {
+                    messages.Add(Message("assistant", text));
+                    messages.Add(Message("user", "You called no tool, so nothing has happened. If a tool can do what I asked, call it now. If not, say plainly that it wasn't done."));
+                    await OnUi(() => turn.Text = "");
+                    continue;
+                }
+                // Asked for something new and answered from memory, which is years old.
+                if (round == 0 && o.Web && Fresh().IsMatch(turn.Question) && text.Trim().Length > 0)
+                {
+                    messages.Add(Message("assistant", text));
+                    messages.Add(Message("user", "That is from memory, and your memory is old. Call web_search now and answer from what it finds."));
+                    await OnUi(() => turn.Text = "");
+                    continue;
+                }
+                // It was told, and still only says so.
+                if (round == 1 && turn.Steps.Count == 0 && !turn.Coding && Command().IsMatch(turn.Question) && text.Trim().Length > 0) await OnUi(() => turn.Text += "\n\n*Grim did nothing for this one.*");
+                if (text.Trim().Length == 0 && round > 0 && !last) { messages.Add(Message("user", "Answer now, in one or two sentences.")); continue; }
+                if (text.Trim().Length == 0) await OnUi(() => turn.Text = "I have no answer to that. Try saying it another way.");
+                return;
+            }
+            messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = text, ["tool_calls"] = new JsonArray([.. calls.Select(c => (JsonNode)new JsonObject { ["id"] = c.Id, ["type"] = "function", ["function"] = new JsonObject { ["name"] = c.Name, ["arguments"] = c.Arguments } })]) });
+            await OnUi(() => turn.Text = "");              // what it said before a tool is only thinking aloud
+            foreach (var c in calls)
+            {
+                var (result, web) = await RunAsync(turn, c, seen, outside, o, ct);
+                outside |= web;
+                messages.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = c.Id, ["content"] = result.Length > MostResult ? result[..MostResult] + "…" : result });
+            }
+        }
+    }
+
+    private async Task<(string Result, bool Web)> RunAsync(Turn turn, Call call, HashSet<string> seen, bool outside, Options o, CancellationToken ct)
+    {
+        if (AskTools.Find(call.Name) is not { } tool || (tool.Web && !o.Web)) return ($"There is no tool called {call.Name}.", false);
+        JsonObject args;
+        try { args = JsonNode.Parse(call.Arguments.Trim() is { Length: > 0 } a ? a : "{}") as JsonObject ?? []; }
+        catch (JsonException) { return ("The arguments weren't JSON. Try again.", false); }
+        if (AskTools.Problem(tool, args) is { } problem) return ($"Not done. {problem}", false);
+        var key = $"{tool.Name}({args.ToJsonString(Plain)})";
+        if (!seen.Add(key)) return ("You already did exactly this. Don't do it again; answer the user.", false);
+
+        var asks = tool.Asks(args) || (outside && tool.Acts);
+        var step = new Step { Tool = tool.Name, Says = tool.Says(args), Call = key, State = asks ? "asks" : "running", Answer = asks ? new(TaskCreationOptions.RunContinuationsAsynchronously) : null };
+        await OnUi(() => turn.Steps.Add(step));
+        if (asks)
+        {
+            if (!await step.Answer!.Task.WaitAsync(ct))
+            {
+                await OnUi(() => step.State = "refused");
+                return ("The user said no, so it was not done. Don't try it again.", false);
+            }
+            await OnUi(() => step.State = "running");
+        }
+        AskResult result;
+        try { result = await _do(tool, args, turn.Question, ct); }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            Log.Error("ask", $"{tool.Name} failed", ex);
+            result = AskResult.Wrong($"It didn't work: {ex.Message}");
+        }
+        await OnUi(() =>
+        {
+            step.State = result.Failed ? "failed" : "done";
+            step.Links = result.Links ?? [];
+            step.Note = result.Failed ? First(result.Text) : null;
+            // Not what the internet said: that must not come back in a later question, where nothing is asked before doing.
+            if (!result.Failed && tool.Name == "find_files") turn.Found = First(result.Text, 1500);
+            if (!result.Failed && tool.Acts && o.Learn && tool.Name is not ("remember" or "open_file" or "countdown")) _rules.Did(step.Says, Now());
+        });
+        return ((result.Failed ? "FAILED. " : "") + result.Text, tool.Web);
+    }
+
+    private static string First(string text, int most = 200) => text.Length <= most ? text : text[..most] + "…";
+
+    private sealed class Call { public string Id = ""; public string Name = ""; public string Arguments = ""; }
+    private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// One answer of the model, shown while it's written.
+    private async Task<(string Text, List<Call> Calls, bool Cut)> SayAsync(AiRoute route, Turn turn, JsonArray messages, List<AskTool> tools, bool think, string before, CancellationToken ct)
+    {
+        var body = new JsonObject
+        {
+            ["messages"] = messages.DeepClone(), ["stream"] = true, ["max_tokens"] = think ? 6144 : 3072,
+            ["temperature"] = think ? .6 : .3, ["top_p"] = .9, ["top_k"] = 20, ["min_p"] = 0,
+            ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = think },
+        };
+        if (tools.Count > 0) { body["tools"] = AskTools.ToJson(tools); body["tool_choice"] = "auto"; }
+        using var ask = new HttpRequestMessage(HttpMethod.Post, route.Ollama is null ? "/v1/chat/completions" : "/api/chat") { Content = JsonContent.Create(route.Ollama is null ? body : AiOllama.Body(body, route, think)) };
+        using var answer = await route.Client.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!answer.IsSuccessStatusCode)
+        {
+            Log.Warn("ask", $"The AI answered {(int)answer.StatusCode}: {First(await answer.Content.ReadAsStringAsync(ct), 400)}");
+            throw new InvalidOperationException((int)answer.StatusCode == 400 ? "That was too long for it. Start a new talk, or ask for less at once." : "The AI stopped in the middle. Ask again.");
+        }
+        var text = new StringBuilder(before);
+        var cut = false;
+        var calls = new SortedDictionary<int, Call>();
+        var shown = DateTime.MinValue;
+        var counted = 0;
+        using var lines = new StreamReader(await answer.Content.ReadAsStreamAsync(ct), Encoding.UTF8);
+        while (await lines.ReadLineAsync(ct) is { } line)
+        {
+            JsonNode? part;
+            if (route.Ollama is not null)
+            {
+                if (line.Length == 0) continue;
+                part = AiOllama.Line(line, ref counted);
+            }
+            else
+            {
+                if (!line.StartsWith("data:")) continue;
+                var data = line[5..].Trim();
+                if (data == "[DONE]") break;
+                part = JsonNode.Parse(data);
+            }
+            if (part?["error"] is { } error) throw new HttpRequestException(error.ToJsonString());
+            if (part?["timings"]?["predicted_per_second"] is JsonValue v && v.TryGetValue<double>(out var speed)) turn.Speed = speed;
+            cut |= (part?["choices"] as JsonArray)?.FirstOrDefault()?["finish_reason"]?.ToString() == "length";
+            if ((part?["choices"] as JsonArray)?.FirstOrDefault()?["delta"] is not JsonObject delta) continue;
+            foreach (var c in (delta["tool_calls"] as JsonArray ?? []).OfType<JsonObject>())
+            {
+                var at = c["index"]?.GetValue<int>() ?? 0;
+                if (!calls.TryGetValue(at, out var call)) calls[at] = call = new();
+                if (c["id"]?.ToString() is { Length: > 0 } id) call.Id = id;
+                if (c["function"]?["name"]?.ToString() is { Length: > 0 } name) call.Name = name;
+                call.Arguments += c["function"]?["arguments"]?.ToString();
+            }
+            if (delta["content"]?.ToString() is not { Length: > 0 } more) continue;
+            text.Append(more);
+            if (calls.Count == 0 && DateTime.UtcNow - shown > TimeSpan.FromMilliseconds(70)) { shown = DateTime.UtcNow; await Show(); }
+        }
+        await Show();
+        foreach (var (at, c) in calls) if (c.Id == "") c.Id = $"call-{at}";
+        return (Clean(text.ToString()), [.. calls.Values.Where(c => c.Name != "").Take(8)], cut);
+        Task Show() { var now = Clean(text.ToString()); return OnUi(() => turn.Text = now); }
+    }
+
+    /// Thoughts that a model wrote between its words.
+    private static string Clean(string text) => Thoughts().Replace(text, "").TrimStart();
+    [GeneratedRegex(@"<think>.*?(</think>|\z)", RegexOptions.Singleline)] private static partial Regex Thoughts();
+
+    private Task OnUi(Action change)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _run(() => { try { change(); Changed?.Invoke(); done.SetResult(); } catch (Exception ex) { done.SetException(ex); } });
+        return done.Task;
+    }
+}

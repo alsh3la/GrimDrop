@@ -1,0 +1,16 @@
+<!-- Ask Grim without a real AI: its rules, its tools, a talk with a scripted stand-in, searching and reading pages, and a download that breaks off. On any system: dotnet run in this folder. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Drop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+    <DefaultItemExcludes>$(DefaultItemExcludes);models\**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Plugins\shared\*.cs;..\..\Plugins\ask-grim\AskChat.cs;..\..\Plugins\ask-grim\AskQuick.cs;..\..\Plugins\ask-grim\AskRules.cs;..\..\Plugins\ask-grim\AskStart.cs;..\..\Plugins\ask-grim\AskTools.cs;..\..\ProcessJob.cs" LinkBase="App" />
+    <ProjectReference Include="..\..\Plugins\GrimPlugin\GrimPlugin.csproj" />
+  </ItemGroup>
+</Project>

@@ -66,7 +66,7 @@ function watchInternet() {
   if (on !== netWatching) send("inWatch", { on: (netWatching = on) });
 }
 document.addEventListener("visibilitychange", watchInternet);
-document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", watchInternet));
+onNav(watchInternet);
 document.querySelector('[data-page="internet"]').addEventListener("click", () => { send("nbShow"); if (netTab !== "live") send("inShow", { days: Number(netTab) }); });
 
 $("in-tabs").addEventListener("click", (e) => {

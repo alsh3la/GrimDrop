@@ -339,7 +339,7 @@ public sealed partial class DiscordMusic : IDisposable
         var start = Hidden(Uv, [.. args, "--no-cache", "--no-progress", "--no-config"]);
         start.Environment["UV_PYTHON_INSTALL_DIR"] = At("python");
         using var proc = new Process { StartInfo = start };
-        using var job = new Job();
+        using var job = new ProcessJob();
         var said = new List<string>();
         void Hear(string? line) { if (!string.IsNullOrWhiteSpace(line)) { lock (said) said.Add(line.Trim()); AddLog(line); } }
         proc.OutputDataReceived += (_, e) => Hear(e.Data);
@@ -382,7 +382,7 @@ public sealed partial class DiscordMusic : IDisposable
         start.Environment["DATA_DIR"] = At("data");
         start.Environment["GRIM_STOP"] = name;
         if (Unlock(HelperFile) is { } helper) start.Environment["HELPER_LINK"] = helper;
-        using var job = new Job();                                       // closing it (or Grim crashing) ends the bot and its helpers
+        using var job = new ProcessJob();                                       // closing it (or Grim crashing) ends the bot and its helpers
         start.RedirectStandardInput = true;                              // what is pressed on Grim's page (Tell)
         start.StandardInputEncoding = new UTF8Encoding(false);
         using var proc = new Process { StartInfo = start };
@@ -472,48 +472,5 @@ public sealed partial class DiscordMusic : IDisposable
         _disposed = true;
         _stop?.Cancel();
         try { _loop.Wait(TimeSpan.FromSeconds(3)); } catch (Exception ex) { Log.Quiet(ex); }    // long enough to leave the channel
-    }
-
-    /// Windows ends every process in it when it closes, also if Grim itself is ended.
-    private sealed class Job : IDisposable
-    {
-        private readonly IntPtr _handle = CreateJobObject(IntPtr.Zero, null);
-
-        public Job()
-        {
-            var limits = new ExtendedLimits { Basic = { LimitFlags = 0x2000 } };                 // KILL_ON_JOB_CLOSE
-            if (!SetInformationJobObject(_handle, 9, ref limits, Marshal.SizeOf<ExtendedLimits>())) Log.Warn("discordbot", $"job limits: {Marshal.GetLastWin32Error()}");
-        }
-
-        public void Add(Process p)
-        {
-            if (!AssignProcessToJobObject(_handle, p.Handle)) Log.Warn("discordbot", $"job: {Marshal.GetLastWin32Error()}");
-        }
-
-        public void Dispose() => CloseHandle(_handle);
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct BasicLimits
-        {
-            public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
-            public uint LimitFlags;
-            public nuint MinimumWorkingSetSize, MaximumWorkingSetSize;
-            public uint ActiveProcessLimit;
-            public nuint Affinity;
-            public uint PriorityClass, SchedulingClass;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct ExtendedLimits
-        {
-            public BasicLimits Basic;
-            public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes;
-            public nuint ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
-        }
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr CreateJobObject(IntPtr attributes, string? name);
-        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetInformationJobObject(IntPtr job, int kind, ref ExtendedLimits info, int size);
-        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
-        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
     }
 }

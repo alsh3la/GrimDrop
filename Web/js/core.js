@@ -101,13 +101,15 @@ window.addEventListener("keydown", (e) => {
 
 // MARK: Navigation
 
-document.querySelectorAll(".nav-item").forEach((b) =>
-  b.addEventListener("click", () => {
-    document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x === b));
-    document.querySelectorAll(".page").forEach((p) => p.classList.toggle("hidden", p.id !== "page-" + b.dataset.page));
-    document.querySelector(".main").scrollTop = 0;
-  })
-);
+/** Calls it with the button when a page is opened from the sidebar, before what that page does itself. Buttons can come later: an add-on brings its own. */
+function onNav(run) {
+  document.querySelector(".nav").addEventListener("click", (e) => { const b = e.target.closest(".nav-item"); if (b && !navDragged) run(b); }, true);
+}
+onNav((b) => {
+  document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".page").forEach((p) => p.classList.toggle("hidden", p.id !== "page-" + b.dataset.page));
+  document.querySelector(".main").scrollTop = 0;
+});
 
 // Settings tabs
 function openTab(tab) {

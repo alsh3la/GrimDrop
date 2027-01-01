@@ -1,0 +1,11 @@
+<Project>
+  <!-- The same code gives the same file, so Grim only downloads an add-on again when it changed. -->
+  <PropertyGroup>
+    <LangVersion>preview</LangVersion>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildThisFileDirectory)=/plugins/,$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))=/grim</PathMap>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <DebugType>none</DebugType>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+</Project>

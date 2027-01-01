@@ -302,6 +302,7 @@ function muQuestion(token, text, group = "") {
 function musicList(m) {
   if (m.token === MU_PICK || m.token === MU_PICKED) { pickCame(m); return; }
   const songs = m.rows.filter((f) => !f.cloud && !f.dir);
+  if (m.token === MU_DO_SONG) { muDoSongs(m); return; }
   if (m.token === MU_SEARCH) { if (mu.searched === $("mu-q").value.trim()) { mu.found = [...songs.slice(0, 6), ...drFind(mu.searched).filter((f) => mu.place === "pc" || f.here).slice(0, 6)]; muDrawFound(); } return; }
   const byAlbum = new Map();
   for (const f of songs) if (f.album) byAlbum.set(f.album, [...(byAlbum.get(f.album) || []), f]);

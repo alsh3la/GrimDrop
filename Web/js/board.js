@@ -331,7 +331,7 @@ board.addEventListener("click", (e) => {
   else if ("add" in b.dataset) hbOpenAdder(b.dataset.add);
   else if (b.dataset.hgo && !hb.editing) goTo(b.dataset.hgo);
 });
-document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", () => { hbEdit(false); hbMeasure(); hbShownChanged(); }));
+onNav(() => { hbEdit(false); hbMeasure(); hbShownChanged(); });
 
 // MARK: The list of cards to add
 

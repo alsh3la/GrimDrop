@@ -35,6 +35,7 @@ public sealed class Spotlight : IDisposable
     private Window? _window;
     private WebView2? _web;
     private bool _ready, _visible, _registered;
+    private string? _panel;                              // the add-on that has the window instead of the search
     private int _seq;
     private CancellationTokenSource? _filesCancel;
     private DateTime _hiddenAt;
@@ -156,8 +157,25 @@ public sealed class Spotlight : IDisposable
         else if ((DateTime.Now - _hiddenAt).TotalMilliseconds > 200) _ = ShowAsync();   // the shortcut also deactivated it
     }
 
-    public async Task ShowAsync()
+    public bool Visible => _visible;
+
+    /// An add-on's own shortcut: the same window, for that instead of a search.
+    public void TogglePanel(string id)
     {
+        if (_visible && _panel == id) Hide();
+        else if (_visible || (DateTime.Now - _hiddenAt).TotalMilliseconds > 200) _ = ShowAsync(id);
+    }
+
+    public void OnAddOn(string id, JsonElement message) { if (_visible && _panel == id) Post(new { type = "panelSays", message }); }
+    /// It was turned off or removed.
+    public void ClosePanel(string id) { if (_panel == id) Hide(); _panel = _panel == id ? null : _panel; }
+
+    private object? PanelInfo(string? id) => id is null || _main.AddOns.Panels.FirstOrDefault(p => p.Id == id) is not { Info: { } info } ? null
+        : new { id, info.Icon, page = WebBridge.AddOnBase(_main.AddOns.PageOf(id)), placeholder = info.Panel!.Placeholder };
+
+    public async Task ShowAsync(string? panel = null)
+    {
+        _panel = panel;
         if (_window is null) await CreateAsync();
         var app = _window!.AppWindow;
         var hwnd = WindowNative.GetWindowHandle(_window);
@@ -171,7 +189,7 @@ public sealed class Spotlight : IDisposable
         SetForegroundWindow(hwnd);
         _visible = true;
         _web!.Focus(FocusState.Programmatic);
-        Post(new { type = "show", theme = _main.Session.Theme, accent = _main.Session.Accent, hotkey = Hotkey });
+        Post(new { type = "show", theme = _main.Session.Theme, accent = _main.Session.Accent, hotkey = Hotkey, panel = PanelInfo(panel) });
         _ = _search.RefreshAppsAsync();
     }
 
@@ -219,6 +237,7 @@ public sealed class Spotlight : IDisposable
             if (!e.Uri.StartsWith($"https://{WebBridge.Host}/", StringComparison.OrdinalIgnoreCase)) e.Cancel = true;
         };
         core.NewWindowRequested += (_, e) => e.Handled = true;
+        WebBridge.MapAddOns(core, _main);
         core.WebMessageReceived += OnMessage;
         var loaded = new TaskCompletionSource();
         core.NavigationCompleted += (_, _) => loaded.TrySetResult();
@@ -258,6 +277,12 @@ public sealed class Spotlight : IDisposable
                     }
                     break;
                 case "hide": Hide(); break;
+                case "panel":
+                    _panel = msg["id"]?.GetValue<string>() is { Length: > 0 } wanted ? wanted : null;
+                    if (_panel is not null) Post(new { type = "panel", panel = PanelInfo(_panel), text = msg["text"]?.GetValue<string>() });
+                    break;
+                case "panelPage" when _panel is { } addOn: Hide(); _main.ShowWindow(); _main.Bridge.Navigate("addon-" + addOn); break;
+                case "addon": await _main.AddOns.OnMessageAsync(msg["id"]?.GetValue<string>() ?? "", msg["name"]?.GetValue<string>() ?? "", msg["data"] as JsonObject ?? []); break;
                 case "pin": TogglePin(msg["id"]?.GetValue<string>() ?? ""); break;
             }
         }
@@ -359,7 +384,7 @@ public sealed class Spotlight : IDisposable
     }
 
     /// Top hit first (the best of everything), then groups in a fixed order.
-    private static List<SpotItem> Compose(List<SpotItem> quick, List<SpotItem> apps, List<SpotItem> commands,
+    private List<SpotItem> Compose(List<SpotItem> quick, List<SpotItem> apps, List<SpotItem> commands,
                                           List<SpotItem> files, List<SpotItem> clips, string q)
     {
         var list = new List<SpotItem>(quick);
@@ -369,6 +394,10 @@ public sealed class Spotlight : IDisposable
         list.AddRange(commands.Where(i => i != best));
         list.AddRange(files.Where(i => i != best));
         list.AddRange(clips);
+        if (!q.StartsWith('>'))
+            foreach (var (id, info) in _main.AddOns.Panels)
+                if (info.Panel!.Result is { } result)
+                    list.Add(new SpotItem { Id = $"panel:{id}", Kind = "panel", Title = result.Replace("{0}", q), Sub = info.Panel.ResultAbout, Tag = "Add-on", Svg = info.Icon, Path = q, Peer = info.Name });
         list.Add(SpotlightSearch.WebSearch(q));
         return list;
     }
@@ -384,14 +413,14 @@ public sealed class Spotlight : IDisposable
             noFiles = _config.Files && !_search.FileSearchAvailable,
             items = items.Select(i => new
             {
-                i.Id, i.Kind, i.Title, i.Sub, i.Tag, i.Icon, i.Glyph, i.Confirm, i.CanFolder, i.CanAdmin,
+                i.Id, i.Kind, i.Title, i.Sub, i.Tag, i.Icon, i.Glyph, i.Svg, i.Confirm, i.CanFolder, i.CanAdmin,
                 pinned = IsPinned(i.Id), canPin = CanPin(i),
                 canCopy = i.Copy is not null,
                 group = i.Kind switch
                 {
                     "app" => "Apps", "cmd" => "Actions", "file" or "folder" => i.Id.StartsWith("path:") ? null : "Files",
                     "phone" => $"On {i.Peer}",
-                    "clip" => "Clipboard", "web" => "Web", _ => null,
+                    "clip" => "Clipboard", "panel" => i.Peer, "web" => "Web", _ => null,
                 },
             }),
         });
@@ -499,6 +528,14 @@ public sealed class Spotlight : IDisposable
             item.Score = score + Boost(item.Id);
             yield return item;
         }
+    }
+
+    /// One of the actions by its key, for an add-on. What needs asking was asked there.
+    public bool RunCommand(string key)
+    {
+        if (_commands.FirstOrDefault(c => c.Key == key) is not { } command) return false;
+        command.Run();
+        return true;
     }
 
     private static SpotItem ToItem(Command c) => new()

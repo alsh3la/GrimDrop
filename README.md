@@ -318,6 +318,17 @@ Sidebar › **Translate** reads text and codes on the screen (`ScreenTranslate.c
 - **In games** nothing is drawn over the game: the whole screen is read and the answer waits on the page.
 - The page also translates typed text, and lists recent ones (in memory only).
 
+## Add-ons
+Sidebar › **Add-ons**: extra tools that aren't part of Grim. Each one is a program of its own in [`Plugins`](Plugins/README.md), published beside Grim and downloaded only when you press **Add**.
+- **Off or not added, it uses nothing**: Grim doesn't load it. **Remove** deletes it, its data and what it downloaded.
+- **Getting them** (`AddOnStore.cs`): from this repository's release `addons-v1`. The list there has each file's fingerprint (SHA-256); a file that doesn't match is thrown away, and it's checked again at each start.
+  Nothing is asked of the internet while no add-on is added and the page isn't opened.
+- **Updates**: with Grim's automatic updates on, a newer add-on is taken a moment after Grim starts, when it isn't busy. Otherwise the page has an **Update** button.
+- **What they get from Grim** (`AddOns.cs`, `AddOnActions.cs`): a page in the sidebar, a part of Spotlight's window, a shortcut, and a fixed list of things to do. An add-on runs inside Grim with the same rights,
+  so there are only the ones from this repository.
+- **Publishing**: *Actions › Add-ons › Run workflow* publishes them without a new Grim; the Release workflow does it too.
+- The ones there are: [Ask Grim](Plugins/ask-grim/README.md) and [Bookmarks](Plugins/bookmarks/README.md).
+
 ## Remote
 Sidebar › **Remote** shows this PC in a browser on another device, such as the iPhone, and lets it be controlled there. The work is done by
 [TailRemote](https://github.com/lewisorton/tailremote) (AGPL-3.0), a program of its own: `TailRemote.cs` fetches its official installer from GitHub, checks its
@@ -503,6 +514,11 @@ python -m unittest discover tests      # the music bot on the PC
 dotnet run --project tests/party       # the music bot in a PlayStation party without an emulator
 dotnet run --project tests/botfiles    # fetching the music bot's files from GitHub
 dotnet run --project tests/sync        # signing in and syncing, with the account service running here
+python Plugins/pack.py packed && dotnet run --project tests/addons -- packed   # the add-ons: getting, checking, starting and removing each one
+dotnet run --project tests/ask         # Ask Grim with a fake model: the talk, the rules, the tools, searching
+dotnet run --project tests/bookmarks   # Bookmarks: the file, duplicates, dead links, sorting with a fake model
+dotnet run --project tests/ask/models -- qwen4  # the same questions to a real model (downloads 3 to 7 GB)
+python tests/ask/app.py Grim.exe       # add-ons and Ask Grim in the real app (Windows, a build machine)
 dotnet run --project tests/backup      # backing up and restoring the setup
 dotnet run --project tests/files       # the list of files behind the Files page, folders, tags, storage
 dotnet run --project tests/changes     # moving, copying, deleting and undoing files, also when cut off in the middle

@@ -491,6 +491,6 @@ function watchVault() {
   if (on) box.textContent = "Drop to put in the vault"; else if (box.textContent.includes("vault")) box.textContent = cvWatching ? "Drop to convert" : "Drop to send";
   if (on && vt?.phase === "locked") $(vtByCode ? "vt-code" : "vt-pin").focus();
 }
-document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", watchVault));
+onNav(watchVault);
 
 flMenuParts.push(({ n }) => (n ? [{ text: "Move to the vault…", run: () => { flDo("vtFromFiles"); goTo("vault"); } }] : []));

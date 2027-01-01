@@ -1293,6 +1293,24 @@ button.ly-line { cursor: pointer; }
 .key-row + .key-row, .keys .row { border-top: 1px solid var(--line); }
 .pin-row.missing .row-title { color: var(--text-3); text-decoration: line-through; }
 
+/* add-ons: the list. Each one's own page brings its own style. */
+.ad-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; }
+.ad-none { padding: 16px 20px; margin-bottom: 14px; color: var(--text-2); }
+.ad { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+.ad-head { display: flex; align-items: flex-start; gap: 14px; }
+.ad-head > div { flex: 1; min-width: 0; }
+.ad-head h2 { margin: 0 0 3px; font: 600 18px/1.2 var(--display); }
+.ad-head p { margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.ad-icon { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; color: var(--lilac); background: color-mix(in srgb, var(--violet) 18%, transparent); }
+.ad-icon svg { width: 22px; height: 22px; }
+.ad-needs { margin: 0; padding-left: 18px; color: var(--text-3); font-size: 13px; line-height: 1.55; }
+.ad-problem { padding: 9px 12px; border-radius: 9px; background: var(--bad-soft); color: var(--bad); overflow-wrap: anywhere; }
+.ad-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.ad-keys > div { flex: 1 1 180px; min-width: 0; }
+.ad-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 34px; margin-top: auto; }
+.ad-note, .ad-work { color: var(--text-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ad-work { display: flex; align-items: center; gap: 9px; }
+
 /* ---------------------------------------------------------------- menus and dialogs */
 .menu { position: fixed; z-index: 20; min-width: 220px; padding: 6px; background: #15141d; border: 1px solid var(--line-2); border-radius: 14px; box-shadow: 0 14px 40px rgb(0 0 0 / .6); }
 .menu button { display: block; width: 100%; min-height: 34px; padding: 6px 12px; border: 0; border-radius: 9px; background: none; text-align: left; cursor: pointer; }

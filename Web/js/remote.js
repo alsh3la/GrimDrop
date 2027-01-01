@@ -104,7 +104,7 @@ $("rc-service").addEventListener("change", async (e) => {
   if (on && !(await ask("Reach the locked PC?", "Remote control then turns on now, and by itself each time Windows starts, before anyone signs in. Every device in your Tailscale gets to the sign-in screen; your Windows password or PIN still protects it.", "Turn on"))) { e.target.checked = false; return; }
   send("rcService", { on });
 });
-document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", () => {
+onNav((b) => {
   const on = b.dataset.page === "remote";
   if (on !== rcShown) send("rcShow", { on: (rcShown = on) });
-}));
+});

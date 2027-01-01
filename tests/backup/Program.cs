@@ -90,6 +90,17 @@ Check("only known files and settings are written", !File.Exists(Path.Combine(b, 
 Put(b, "restore-pending.json", """{"format":"grim-setup","version":1,"files":{"settings.json":{"Theme":"dark"}},"picture":{"type":".png","data":"not base64"}}""");
 Check("a bad part changes nothing", !SetupBackup.ApplyPending(b, NewHome) && (string?)Get(b, "settings.json")["Theme"] == "black" && SetupBackup.Error is not null && !File.Exists(Path.Combine(b, "restore-pending.json")));
 
+// Add-ons: the small text files they keep go along, and only such files come back
+string c1 = Path.Combine(root, "c1"), c2 = Path.Combine(root, "c2");
+Put(c1, "Plugins/Data/ask-grim/keep/Rules/coding.md", "mine"); Put(c1, "Plugins/Data/ask-grim/keep/Rules/قواعدي.md", "ar"); Put(c1, "Plugins/Data/ask-grim/keep/Rules/note.exe", "no"); Put(c1, "Plugins/Data/ask-grim/keep/learned.json", """{"Examples":[{"Question":"q"}]}"""); Put(c1, "Plugins/Data/ask-grim/habits.json", "{}"); Put(c1, "Plugins/Data/shared/ai/ai.json", "{}"); Put(c2, "Plugins/Data/ask-grim/keep/Rules/coding.md", "old"); Put(c2, "Plugins/Data/ask-grim/keep/Rules/own.md", "own");
+var asked = SetupBackup.Make(c1, NewHome, "PC", false, null);
+Check("only what is in keep", asked["addOns"]!.AsObject().Count == 3, asked["addOns"]);
+asked["addOns"]!["../../evil.md"] = "x"; asked["addOns"]!["ask-grim/evil.md"] = "x"; asked["addOns"]!["ask-grim/keep/../evil.md"] = "x";
+Put(c2, "restore-pending.json", asked.ToJsonString());
+Check("an add-on's files", SetupBackup.ApplyPending(c2, NewHome) && File.ReadAllText(Path.Combine(c2, "Plugins/Data/ask-grim/keep/Rules/coding.md")) == "mine" && File.ReadAllText(Path.Combine(c2, "Plugins/Data/ask-grim/keep/Rules/قواعدي.md")) == "ar" && File.Exists(Path.Combine(c2, "Plugins/Data/ask-grim/keep/Rules/own.md"))
+    && Directory.GetFiles(Path.Combine(c2, "Plugins/Data/ask-grim/keep/Rules")).Length == 3 && !File.Exists(Path.Combine(c2, "evil.md")) && Directory.GetFiles(c2, "evil*", SearchOption.AllDirectories).Length == 0);
+Check("and its other file", Get(c2, "Plugins/Data/ask-grim/keep/learned.json").ContainsKey("Examples"));
+
 Directory.Delete(root, recursive: true);
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

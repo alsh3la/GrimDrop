@@ -1,0 +1,12 @@
+{
+  "name": "Bookmarks",
+  "about": "Tidies the bookmarks of any browser: duplicates, dead links, folders and titles. You get a new file to import; the one you chose isn't changed.",
+  "icon": "<path d=\"M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z\"/><path d=\"M9.5 8.5h5\"/>",
+  "needs": [
+    "Reads the bookmarks file that you choose",
+    "Uses the internet to see whether each link still works, when you press Check",
+    "Can use the AI on this PC for folders and titles. It works without one too"
+  ],
+  "leaves": "Its copies of your bookmarks files are deleted too. The files you saved stay.",
+  "shares": ["ai"]
+}

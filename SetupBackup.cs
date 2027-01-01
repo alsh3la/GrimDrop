@@ -26,6 +26,7 @@ public static partial class SetupBackup
     private static readonly Dictionary<string, string[]> Files = new()
     {
         ["settings.json"] = ["Onboarded"],
+        ["addons.json"] = [],
         ["apps.json"] = [],
         ["artwork.json"] = ["Found", "Looked", "Software", "Fixed"],
         ["capture.json"] = [],
@@ -91,9 +92,32 @@ public static partial class SetupBackup
                 ["type"] = Path.GetExtension(picture).ToLowerInvariant(),
                 ["data"] = Convert.ToBase64String(File.ReadAllBytes(picture)),
             };
+        if (KeptByAddOns(data) is { Count: > 0 } kept) backup["addOns"] = kept;
         if (files["artwork.json"] is JsonObject artwork) backup["artwork"] = OwnArtwork(artwork, Path.Combine(data, "Artwork"));
         return backup;
     }
+
+    /// What the add-ons want to keep: the small text files in the "keep" folder of each.
+    private static JsonObject KeptByAddOns(string data)
+    {
+        var all = new JsonObject();
+        var root = Path.Combine(data, "Plugins", "Data");
+        long total = 0;
+        if (Directory.Exists(root))
+            foreach (var file in new DirectoryInfo(root).EnumerateDirectories().Select(d => new DirectoryInfo(Path.Combine(d.FullName, "keep"))).Where(d => d.Exists)
+                         .SelectMany(d => d.EnumerateFiles("*", SearchOption.AllDirectories)).OrderBy(f => f.FullName, StringComparer.Ordinal))
+            {
+                var name = Path.GetRelativePath(root, file.FullName).Replace('\\', '/');
+                if (!AddOnFile().IsMatch(name) || file.Length > MaxKept || (total += file.Length) > 20 * MaxKept) continue;
+                all[name] = File.ReadAllText(file.FullName);
+            }
+        return all;
+    }
+
+    /// The only names a backup may write for add-ons.
+    [GeneratedRegex(@"^[a-z][a-z0-9-]{1,39}/keep/([\p{L}\p{N}][\p{L}\p{N} _-]{0,59}/){0,2}[\p{L}\p{N}][\p{L}\p{N} _-]{0,59}\.(md|json|txt)\z")]
+    private static partial Regex AddOnFile();
+    private const int MaxKept = 200_000;
 
     /// The game pictures that came from this PC. Those from the internet are fetched again by their address.
     private static JsonObject OwnArtwork(JsonObject artwork, string folder)
@@ -131,6 +155,7 @@ public static partial class SetupBackup
             ["page"] = Move(page, home, "~"),
             ["picture"] = backup["picture"]?.DeepClone(),
             ["artwork"] = backup["artwork"]?.DeepClone(),
+            ["addOns"] = backup["addOns"]?.DeepClone(),
             ["startWithWindows"] = backup["startWithWindows"]?.DeepClone(),
         };
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Sorted(same)!.ToJsonString())));
@@ -146,7 +171,7 @@ public static partial class SetupBackup
         ["games.json"] = "Games", ["gamedetails.json"] = "Games", ["wishlist.json"] = "Game wishlist", ["page/gamesLook"] = "Games", ["page/wishSort"] = "Game wishlist", ["artwork.json"] = "Game artwork", ["artwork"] = "Game artwork", ["gameboost-settings.json"] = "Game Boost",
         ["files.json"] = "Files", ["downloads.json"] = "Sorting Downloads", ["drive.json"] = "Google Drive songs", ["git.json"] = "Git", ["maintenance.json"] = "Maintenance", ["spotlight.json"] = "Spotlight", ["shelf.json"] = "Shelf",
         ["displays.json"] = "Displays", ["capture.json"] = "Screenshots and recordings", ["remote.json"] = "Remote control", ["vault.json"] = "Vault options", ["powertimer.json"] = "Shutdown timer", ["mic.json"] = "Microphone", ["textgrab.json"] = "Copy text from the screen", ["phone-speaker.json"] = "iPhone audio",
-        ["translate.json"] = "Translate",
+        ["translate.json"] = "Translate", ["addons.json"] = "Add-ons", ["addOns"] = "Add-ons",
         ["musicbot-settings.json"] = "Music Bot", ["DiscordMusic/settings.json"] = "Discord Bot", ["picture"] = "Account picture", ["settings.json/Name"] = "Your name",
     };
 
@@ -161,7 +186,7 @@ public static partial class SetupBackup
             else yield return (PartNames.GetValueOrDefault(file, "Settings"), file, content);
         foreach (var (key, value) in backup["page"] as JsonObject ?? [])
             if (!Passing.Contains(key)) yield return (PartNames.GetValueOrDefault($"page/{key}", key.StartsWith("fl-") ? "Files" : "Settings"), $"page/{key}", value);
-        foreach (var item in new[] { "picture", "artwork", "startWithWindows" })
+        foreach (var item in new[] { "picture", "artwork", "addOns", "startWithWindows" })
             if (backup[item] is { } value) yield return (PartNames.GetValueOrDefault(item, "Settings"), item, value);
     }
 
@@ -169,7 +194,7 @@ public static partial class SetupBackup
     private static (JsonObject In, string Key) Place(JsonObject backup, string item)
     {
         JsonObject Inside(JsonObject of, string name) => of[name] as JsonObject ?? (JsonObject)(of[name] = new JsonObject())!;
-        if (item is "picture" or "artwork" or "startWithWindows") return (backup, item);
+        if (item is "picture" or "artwork" or "addOns" or "startWithWindows") return (backup, item);
         if (item.StartsWith("page/")) return (Inside(backup, "page"), item[5..]);
         if (item.StartsWith("settings.json/")) return (Inside(Inside(backup, "files"), "settings.json"), item[14..]);
         return (Inside(backup, "files"), item);
@@ -296,6 +321,8 @@ public static partial class SetupBackup
                 if (!next.ContainsKey(key)) next[key] = value?.DeepClone();
             write.Add((path, next.ToJsonString()));
         }
+        foreach (var (file, value) in backup["addOns"] as JsonObject ?? [])
+            if (AddOnFile().IsMatch(file) && value is JsonValue v && v.TryGetValue<string>(out var kept) && kept.Length <= MaxKept) write.Add((Path.Combine(data, "Plugins", "Data", file), kept));
         write.Add((Path.Combine(data, PageFile), Strings(backup["page"] as JsonObject).ToJsonString()));
 
         byte[]? picture = null;

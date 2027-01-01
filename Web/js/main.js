@@ -79,6 +79,9 @@ function onMessage(msg) {
   else if (msg.type === "backupPicked") confirmRestore(msg);
   else if (msg.type === "restored") pageRestored(msg.page || {});
   else if (msg.type === "go") goTo(msg.page);
+  else if (msg.type === "addons") renderAddOns(msg);
+  else if (msg.type === "addon") adSaid(msg);
+  else if (msg.type === "musicDo") muDo(msg);
   else if (msg.type === "countdowns") renderCountdowns(msg);
   else if (msg.type === "remoteFiles") renderRemoteFiles(msg);
   else if (msg.type === "remoteFetch") remoteFetched(msg);

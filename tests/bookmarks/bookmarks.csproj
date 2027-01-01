@@ -1,0 +1,15 @@
+<!-- Bookmarks without a browser, the internet or an AI: reading and writing the file, duplicates, what becomes of each link, and sorting with a scripted stand-in. On any system: dotnet run in this folder. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Drop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Plugins\shared\*.cs;..\..\Plugins\bookmarks\*.cs;..\..\ProcessJob.cs" LinkBase="App" />
+    <ProjectReference Include="..\..\Plugins\GrimPlugin\GrimPlugin.csproj" />
+  </ItemGroup>
+</Project>

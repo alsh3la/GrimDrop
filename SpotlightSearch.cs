@@ -19,6 +19,7 @@ public sealed class SpotItem
     public string? Tag { get; init; }                   // short label on the right ("App", "PDF", "Grim"…)
     public string? Icon { get; set; }                   // data: URL, filled in later for apps and files
     public string? Glyph { get; init; }                 // built-in icon name when there's no picture
+    public string? Svg { get; init; }                   // an add-on's own icon
     public string? Confirm { get; init; }               // asks for Enter twice ("Press Enter again to shut down")
     public string? Path { get; init; }                  // app parsing name / file path / url / command
     public bool CanFolder { get; init; }                // Ctrl+Enter: show in Explorer

@@ -58,11 +58,12 @@ function highlight(title, query) {
 
 function icon(it) {
   if (it.icon) return `<span class="ico"><img src="${esc(it.icon)}" alt=""></span>`;
-  const g = glyphs[it.glyph] || (it.kind === "folder" ? glyphs.folder : it.kind === "file" ? glyphs.file : glyphs.app);
+  const g = it.svg || glyphs[it.glyph] || (it.kind === "folder" ? glyphs.folder : it.kind === "file" ? glyphs.file : glyphs.app);
   return `<span class="ico glyph"><svg viewBox="0 0 24 24">${g}</svg></span>`;
 }
 
 function render() {
+  if (panel) return;
   const box = $("results");
   if (!items.length) {
     box.classList.add("hidden");
@@ -124,18 +125,21 @@ function move(by) {
 function run(mode) {
   const it = items[sel];
   if (!it) return;
+  if (it.kind === "panel") { if (mode === "open") { const text = lastQuery.trim(); q.value = ""; send("panel", { id: it.id.slice(6), text }); q.focus(); } return; }
   if (it.confirm && mode === "open" && pending !== it.id) { pending = it.id; render(); return; }
   pending = null;
   send("run", { id: it.id, mode });
 }
 
 q.addEventListener("input", () => {
+  if (panel) { panel.view?.typed?.(q.value); return; }
   lastQuery = q.value;
   pending = null;
   send("query", { q: q.value, seq: ++seq });
 });
 
 q.addEventListener("keydown", (e) => {
+  if (panel) { panelKey(e); return; }
   if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
   else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
   else if (e.key === "PageDown") { e.preventDefault(); move(5); }
@@ -173,14 +177,89 @@ $("results").addEventListener("click", (e) => {
   q.focus();
 });
 
+// MARK: An add-on in the same window (Plugins/README.md)
+
+let panel = null;              // { id, icon, page, placeholder, view, box }
+const panels = new Map();      // page -> what stays of it while the window is hidden
+
+/** Gives the window to an add-on, or back to the search. `text`: what was typed, for it to start with. */
+async function setPanel(to, text = "") {
+  if (to && panel?.page === to.page) { panel.view?.shown(); return; }
+  panel = to || null;
+  $("spot").classList.toggle("paneled", !!panel);
+  document.querySelector(".lens").innerHTML = panel ? panel.icon : glyphs.search;
+  q.placeholder = panel ? panel.placeholder : "Search apps, files and actions";
+  q.setAttribute("aria-label", q.placeholder);
+  $("panel").classList.toggle("hidden", !panel);
+  $("panel").replaceChildren();
+  if (!panel) { render(); return; }
+  $("results").classList.add("hidden");
+  $("foot").classList.add("hidden");
+  const mine = panel, kept = panels.get(panel.page);
+  if (kept) Object.assign(mine, kept);
+  else {
+    mine.box = document.createElement("div");
+    const style = document.createElement("link");
+    Object.assign(style, { rel: "stylesheet", href: `${mine.page}/panel.css` });
+    try {
+      const styled = new Promise((done) => { style.onload = style.onerror = done; });
+      document.head.append(style);
+      const [module] = await Promise.all([import(`${mine.page}/panel.js`), styled]);
+      mine.view = module.default(panelGrim(mine), mine.box, q);
+      panels.set(mine.page, { view: mine.view, box: mine.box });
+    } catch (ex) { console.error(ex); mine.box.textContent = "This add-on couldn't be shown."; }
+    if (panel !== mine) return;
+  }
+  $("panel").append(mine.box);
+  mine.view?.shown();
+  if (text) mine.view?.enter(text);
+  resize();
+}
+
+function panelGrim(mine) {
+  return {
+    send: (name, data = {}) => send("addon", { id: mine.id, name, data }),
+    esc,
+    openPage: () => send("panelPage"),
+    /** The line under it: a note, and the keys as [key, what it does, run]. */
+    foot(note, keys) {
+      if (panel?.id !== mine.id) return;
+      $("foot").classList.remove("hidden");
+      $("foot-note").textContent = note;
+      $("keys").replaceChildren(...keys.map(([key, what, run]) => {
+        const el = document.createElement(run ? "button" : "span");
+        if (run) { el.type = "button"; el.onclick = () => { run(); q.focus(); }; }
+        el.innerHTML = `<kbd>${esc(key)}</kbd>${esc(what)}`;
+        return el;
+      }));
+      resize();
+    },
+  };
+}
+
+function panelKey(e) {
+  const ctrl = e.ctrlKey && !e.shiftKey && !e.altKey;
+  if (e.key === "Enter") { if (!e.isComposing) panel.view?.enter(q.value); }
+  else if (e.key === "Escape") { if (q.value) q.value = ""; else send("hide"); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") $("panel").scrollBy(0, e.key === "ArrowDown" ? 80 : -80);
+  else if (e.key === "Backspace" && !q.value) { send("panel", { id: "" }); setPanel(null); lastQuery = ""; send("query", { q: "", seq: ++seq }); }
+  else if (ctrl && e.key.toLowerCase() === "o") send("panelPage");
+  else if (!panel.view?.key?.(e)) return;
+  e.preventDefault();
+}
+
 function onMessage(m) {
   if (m.type === "show") {
     document.body.classList.toggle("black", m.theme === "black");
     document.documentElement.dataset.accent = m.accent || "violet";
+    if (m.panel && m.panel.id !== panel?.id) q.value = "";
+    setPanel(m.panel);
     q.select();
     q.focus();
-    send("query", { q: q.value, seq: ++seq });
-  } else if (m.type === "pinned") {
+    if (!panel) send("query", { q: q.value, seq: ++seq });
+  } else if (m.type === "panel") setPanel(m.panel, m.text);
+  else if (m.type === "panelSays") panel?.view?.message?.(m.message);
+  else if (m.type === "pinned") {
     const it = items.find((x) => x.id === m.id);
     if (it) { it.pinned = m.on; render(); }
     send("query", { q: q.value, seq: ++seq });            // pinned items move to the top
