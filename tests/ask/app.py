@@ -142,6 +142,10 @@ try:
         check((home / "Data" / "ask-grim" / "keep").is_dir(), "turned off: what it keeps stays")
         page.click('[data-id="ask-grim"] [data-ad="turn"]')
         page.click('[data-page="addon-ask-grim"]', timeout=20000)
+        try:
+            page.wait_for_selector("#ak-bar", timeout=20000)          # it reads what it kept first
+        except Exception:
+            pass
         check(page.is_visible("#ak-bar"), "turned on again: the model is still there")
         page.screenshot(path=str(shots / "5-on-again.png"))
         page.click('[data-page="addons"]')
