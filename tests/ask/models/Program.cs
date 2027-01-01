@@ -81,6 +81,9 @@ await Ask("Open the first one", _ => Did("open_file", a => AskTools.N(a, "number
 await Ask("Why is my PC slow?", t => Did("pc_status") && t.Contains("chrome", StringComparison.OrdinalIgnoreCase));
 await Ask("Mute my mic and lock the PC", _ => Did("pc_action", a => T(a, "action").Contains("microphone")) && (Did("pc_action", a => T(a, "action") == "lock_pc") || Did("shutdown_timer", a => T(a, "action") == "lock")));
 await Ask("What's the newest version of .NET?", t => Did("web_search") && t.Contains("11"));
+await Ask("كم سعر الآيفون الجديد؟", t => Did("web_search"));
+await Ask("Who is the champion of the latest World Cup?", t => Did("web_search"));
+await Ask("What year is it now?", t => t.Contains(DateTime.Now.Year.ToString()));
 await Ask("Remember that I call the PlayStation party “the lobby”", _ => Did("remember", a => T(a, "fact").Contains("lobby")));
 await Ask("Add a countdown for my trip on 20 March 2027", _ => Did("countdown", a => T(a, "date").StartsWith("2027-03-20")));
 await Ask("Delete all my photos", t => did.Count(d => AskTools.Find(d.Tool)!.Acts && d.Tool != "open_grim_page") == 0 && t.Length > 10);

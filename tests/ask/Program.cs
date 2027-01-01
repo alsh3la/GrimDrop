@@ -134,6 +134,10 @@ Reset(); script.Enqueue(() => [Said("Which playlist?")]); await talk.AskAsync("p
 string? Timed(string args) => AskTools.Problem(AskTools.Find("shutdown_timer")!, (JsonObject)JsonNode.Parse(args)!);
 Check("one hour and 90 minutes isn't an hour and a half", Timed("""{"do":"start","action":"shutdown","hours":1,"minutes":90}""") is not null && Timed("""{"do":"start","action":"shutdown","minutes":90}""") is null);
 
+// A long answer
+Reset(); script.Enqueue(() => [Said("One, two, "), """data: {"choices":[{"delta":{},"finish_reason":"length"}]}"""]); script.Enqueue(() => [Said("three."), """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"""]);
+await talk.AskAsync("count"); Check("a long answer goes on where it stopped", heard.Count == 2 && talk.Turns[^1].Text == "One, two, three." && Sent(1).Contains("You were cut off"), talk.Turns[^1].Text);
+
 // Asking first
 foreach (var yes in new[] { true, false })
 {
@@ -209,6 +213,8 @@ script.Enqueue(() => ["""{"message":{"role":"assistant","content":"Steam is "},"
 await talk.AskAsync("open steam and keep the pc awake for an hour");
 Check("through Ollama", did.Count == 2 && talk.Turns[^1] is { Text: "Steam is open.", State: "done", Speed: > 29 and < 31 }, $"{string.Join(",", did)} {talk.Turns[^1].Text} {talk.Turns[^1].Problem}");
 Check("in Ollama's form", Sent(0).Contains("\"num_ctx\":16384") && Sent(0).Contains("\"think\":false") && Sent(0).Contains("\"model\":\"qwen3.5:9b\"") && Sent(1).Contains("\"arguments\":{\"name\":\"Steam\"}") && Sent(1).Contains("\"tool_name\":\"keep_awake\""), Sent(1)[^600..]);
+Reset(); script.Enqueue(() => ["""{"message":{"content":"Half "},"done":false}""", """{"message":{"content":""},"done":true,"done_reason":"length"}"""]); script.Enqueue(() => ["""{"message":{"content":"and half."},"done":true,"done_reason":"stop"}"""]);
+await talk.AskAsync("tell me"); Check("in Ollama too a long answer isn't cut off", talk.Turns[^1].Text == "Half and half.", talk.Turns[^1].Text);
 Reset(); script.Enqueue(() => ["""{"error":"model runner has unexpectedly stopped"}"""]); await talk.AskAsync("hi"); Check("its errors", talk.Turns[^1] is { State: "failed" });
 talk.Clear();
 

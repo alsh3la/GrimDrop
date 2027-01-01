@@ -33,6 +33,10 @@ jobs:
   ollama:
     runs-on: ubuntu-latest
     timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ['qwen3.5:9b', 'gemma4:12b']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -43,8 +47,9 @@ jobs:
           curl -fsSL https://ollama.com/install.sh | sh
           ollama list > /dev/null 2>&1 || (nohup ollama serve > ollama.log 2>&1 &)      # no services on this machine
           for i in $(seq 30); do ollama list > /dev/null 2>&1 && break; sleep 1; done
-          ollama pull qwen3.5:9b 2>&1 | tail -c 300
-          dotnet run -c Release --project tests/ask/models -- qwen3.5:9b
+          ollama pull ${{ matrix.model }} 2>&1 | tail -c 300
+          dotnet run -c Release --project tests/ask/models -- ${{ matrix.model }}
+          ollama ps
 
   # The real app: it downloads the light model, does something, and answers in its small window.
   app:

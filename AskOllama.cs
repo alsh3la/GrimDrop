@@ -116,7 +116,7 @@ public sealed class AskOllama : IDisposable
                 all.Add(new JsonObject { ["index"] = calls++, ["id"] = c["id"]?.ToString(), ["function"] = new JsonObject { ["name"] = c["function"]?["name"]?.ToString(), ["arguments"] = (c["function"]?["arguments"] ?? new JsonObject()).ToJsonString() } });
             delta["tool_calls"] = all;
         }
-        var part = new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["delta"] = delta }) };
+        var part = new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["delta"] = delta, ["finish_reason"] = said["done_reason"]?.ToString() }) };
         if (said["eval_count"] is JsonValue n && said["eval_duration"] is JsonValue t && t.TryGetValue<double>(out var ns) && ns > 0 && n.TryGetValue<double>(out var count))
             part["timings"] = new JsonObject { ["predicted_per_second"] = count / ns * 1e9 };
         return part;

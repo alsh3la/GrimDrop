@@ -52,7 +52,7 @@ public sealed partial class AskChat
     [GeneratedRegex(@"\b(think|debug|refactor|algorithm|compare|versus|vs|pros and cons|step by step|analy[sz]e|solve|prove|figure out|design an?|code|regex|script|(write|fix|make) (me )?an? [\w#+.\- ]{0,30}(function|method|class|program|query))\b|فك[ّ]?ر|قارن|حلل|حل (المسألة|المشكلة|هذي|هذه)|خطوة بخطوة|كود|خوارزمية|سكربت|اكتب (لي )?(دالة|برنامج)", RegexOptions.IgnoreCase)]
     private static partial Regex Deep();
 
-    private const int MostRounds = 8, MostResult = 7_000, MostHistory = 14_000, MostQuestion = 8_000;
+    private const int MostRounds = 8, MostParts = 3, MostResult = 7_000, MostHistory = 14_000, MostQuestion = 8_000;
 
     private readonly Func<CancellationToken, Task<AskRoute>> _engine;
     private readonly AskRules _rules;
@@ -158,7 +158,13 @@ public sealed partial class AskChat
         for (var round = 0; round < MostRounds; round++)
         {
             var last = round == MostRounds - 1;
-            var (text, calls) = await SayAsync(route, turn, messages, last ? [] : tools, think, ct);
+            var (text, calls, cut) = await SayAsync(route, turn, messages, last ? [] : tools, think, "", ct);
+            // Longer than one answer may be: it goes on where it stopped, so nothing ends in the middle.
+            for (var more = 0; cut && calls.Count == 0 && text.Length > 0 && more < MostParts; more++)
+            {
+                JsonArray soFar = [.. messages.Select(m => m!.DeepClone()), Message("assistant", text), Message("user", "You were cut off. Go on exactly where you stopped, without repeating anything or starting again.")];
+                (text, _, cut) = await SayAsync(route, turn, soFar, [], false, text, ct);
+            }
             if (calls.Count == 0)
             {
                 // A command that no tool was called for: small models then say that it's done. One more try, unless it asks something back.
@@ -231,11 +237,11 @@ public sealed partial class AskChat
     private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// One answer of the model, shown while it's written.
-    private async Task<(string Text, List<Call> Calls)> SayAsync(AskRoute route, Turn turn, JsonArray messages, List<AskTool> tools, bool think, CancellationToken ct)
+    private async Task<(string Text, List<Call> Calls, bool Cut)> SayAsync(AskRoute route, Turn turn, JsonArray messages, List<AskTool> tools, bool think, string before, CancellationToken ct)
     {
         var body = new JsonObject
         {
-            ["messages"] = messages.DeepClone(), ["stream"] = true, ["max_tokens"] = think ? 6144 : 2048,
+            ["messages"] = messages.DeepClone(), ["stream"] = true, ["max_tokens"] = think ? 6144 : 3072,
             ["temperature"] = think ? .6 : .3, ["top_p"] = .9, ["top_k"] = 20, ["min_p"] = 0,
             ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = think },
         };
@@ -247,7 +253,8 @@ public sealed partial class AskChat
             Log.Warn("ask", $"The AI answered {(int)answer.StatusCode}: {First(await answer.Content.ReadAsStringAsync(ct), 400)}");
             throw new InvalidOperationException((int)answer.StatusCode == 400 ? "That was too long for it. Start a new talk, or ask for less at once." : "The AI stopped in the middle. Ask again.");
         }
-        var text = new StringBuilder();
+        var text = new StringBuilder(before);
+        var cut = false;
         var calls = new SortedDictionary<int, Call>();
         var shown = DateTime.MinValue;
         var counted = 0;
@@ -269,6 +276,7 @@ public sealed partial class AskChat
             }
             if (part?["error"] is { } error) throw new HttpRequestException(error.ToJsonString());
             if (part?["timings"]?["predicted_per_second"] is JsonValue v && v.TryGetValue<double>(out var speed)) turn.Speed = speed;
+            cut |= (part?["choices"] as JsonArray)?.FirstOrDefault()?["finish_reason"]?.ToString() == "length";
             if ((part?["choices"] as JsonArray)?.FirstOrDefault()?["delta"] is not JsonObject delta) continue;
             foreach (var c in (delta["tool_calls"] as JsonArray ?? []).OfType<JsonObject>())
             {
@@ -284,7 +292,7 @@ public sealed partial class AskChat
         }
         await Show();
         foreach (var (at, c) in calls) if (c.Id == "") c.Id = $"call-{at}";
-        return (Clean(text.ToString()), [.. calls.Values.Where(c => c.Name != "").Take(8)]);
+        return (Clean(text.ToString()), [.. calls.Values.Where(c => c.Name != "").Take(8)], cut);
         Task Show() { var now = Clean(text.ToString()); return OnUi(() => turn.Text = now); }
     }
 
