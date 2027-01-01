@@ -359,6 +359,12 @@ public sealed partial class WebBridge : IDisposable
                         .Where(s => FileKinds.Of(s.Path) == FileKind.Audio).ToList();
                     Post(new { type = "mbReply", text = await _window.MusicBot.AddOwnAsync(partySongs, Str(msg, "how"), Str(msg, "name")) });
                     break;
+                case "mbLists":                                          // the page's playlists of this PC, for /pc in Telegram
+                    _window.MusicBot.SetLists((msg?["lists"] as JsonArray ?? []).OfType<JsonObject>().Take(20).Select(l => (l["name"]?.ToString() ?? "",
+                        (l["songs"] as JsonArray ?? []).OfType<JsonObject>().Take(500).Select(s => new MusicBotLink.OwnSong(
+                            s["drive"] is { } d ? _drive?.FileOf(d.ToString()) ?? "" : s["path"]?.ToString() ?? "", s["title"]?.ToString() ?? "", 0))
+                        .Where(s => FileKinds.Of(s.Path) == FileKind.Audio).ToList())).ToList());
+                    break;
                 case "mbCmd": Post(new { type = "mbReply", text = await _window.MusicBot.CommandAsync(Str(msg, "text")) }); break;
                 case "mbProfiles": await _window.MusicBot.ProfilesAsync(Str(msg, "action"), Str(msg, "id"), Str(msg, "name")); break;
                 case "mbPanel": _window.MusicBot.OpenPanel(); break;

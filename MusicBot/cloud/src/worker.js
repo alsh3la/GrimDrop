@@ -3,10 +3,12 @@
 // One Durable Object ("main") is the bot's brain: queue, now playing, Telegram group(s), web panel.
 // The PC runs a small agent (MusicBot/agent.py) that keeps a WebSocket open to /agent and only plays audio:
 //   cloud → PC:  play {track} · stop · pause {value} · volume {value} · seek · search {id,q,n} · announce {text}
-//                next {url} (what probably plays next, to get it ready)
+//                next {url, title, keep} (what probably plays next, or a file from Telegram, to get it ready)
+//                own {id, q, list, n} (the songs on that PC; answered like a search)
 //   PC → cloud:  status {position, paused, playing, stalled} · ended {id} · search_result {id, tracks|error}
 //                command {id, text, from} (PS chat !commands) → reply {id, text}
-//                ready {wait} (the bot was just turned on; wait: Grim says when someone in the party can hear it)
+//                GET /agent/file?id= (a song someone sent in Telegram; the bot's token stays here)
+//                ready {wait, v} (the bot was just turned on; wait: Grim says when someone in the party can hear it)
 // When the PC is off the bot still answers, keeps the queue, and starts playing as soon as the agent reconnects.
 //
 // Secrets: TELEGRAM_TOKEN, AGENT_KEY, PANEL_TOKEN, WEBHOOK_SECRET, YT_API_KEY (optional: search while the PC is off).
@@ -18,6 +20,8 @@ const HELP =
   "🎵 <b>PS Music Bot</b>\n" +
   "/play &lt;song or link&gt; — pick from 5 results\n" +
   "/p &lt;song&gt; — play the first result\n" +
+  "/pc &lt;song&gt; — a song on the owner's PC · /pc — its playlists\n" +
+  "📎 Or send a song as a file (up to 20 MB)\n" +
   "/playlist &lt;link&gt; — a whole YouTube / Spotify / SoundCloud playlist or album\n" +
   "/skip · /voteskip · /pause · /resume · /stop\n" +
   "/queue · /np · /vol &lt;0-130&gt; · /remove &lt;#&gt; · /jump &lt;# or name&gt;\n" +
@@ -29,13 +33,16 @@ const HELP =
   "/request — bot off? ask the owner to start it";
 
 /** Goes up with every change Grim needs to know about: Grim offers "Update" when the deployed one is older. */
-const WORKER_VERSION = 4;
+const WORKER_VERSION = 5;
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
 /** A song on the owner's PC: Grim's made-up name for it. Only that PC knows the file. */
 const isLocal = (url) => /^local:[0-9a-f]{16}$/.test(url);
+/** A song someone sent in Telegram. Its file is fetched by the PC, through /agent/file. */
+const isSent = (url) => /^tg:[\w-]{4,64}$/.test(url);
+const SENT_MAX = 20 * 1024 * 1024;              // what Telegram lets a bot download
 const rid = () => crypto.randomUUID().slice(0, 8);
 const fmt = (sec) => { sec = Math.max(0, Math.floor(sec || 0)); const m = Math.floor(sec / 60), s = String(sec % 60).padStart(2, "0"); return `${m}:${s}`; };
 const label = (t) => (t.duration ? `${t.title} (${fmt(t.duration)})` : t.title);
@@ -63,6 +70,10 @@ function defaults() {
     idleMinutes: 20, lastActive: 0,  // nobody asked for a song for this long → turn the bot (and the emulator) off
     radio: false, radioSeen: [],     // queue empty → keep going with a related song
     auto: { on: false, url: "", name: "", shuffle: true },   // queue empty → keep going with the owner's playlist (its songs: this.list)
+    own: "me", files: "keep",        // /pc: "me", "all" or "off" · songs sent as files: "keep", "play" or "off"
+    from: "web",                     // /play: "web", or "pc" (a song on the PC first, for whoever may use /pc)
+    songs: "download",               // songs from the internet: "download" first, or "stream"
+    agentV: 0,                       // what the PC's bot files can do (5: /pc and files from Telegram)
     left: null,                      // the related song that was cut when the party was over
     party: null,                     // Grim in a PlayStation party: does someone hear the bot? null: nobody tells (emulator)
     autoDelete: 120, deletes: [],    // group replies/commands deleted after N seconds (0 = keep)
@@ -166,6 +177,16 @@ export class Room extends DurableObject {
       this.lineAt = Date.now();
       setTimeout(() => this.onAgentConnected(pair[1]).catch((e) => console.log("agent hello", e)), 50);
       return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+
+    if (path === "/agent/file") {
+      const key = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!safeEq(key, this.env.AGENT_KEY)) return new Response("Unauthorized", { status: 401 });
+      const sent = await this.ctx.storage.get(`sent:${url.searchParams.get("id")}`);
+      const file = sent && await this.tg("getFile", { file_id: sent.file });
+      if (!file?.file_path) return new Response("Not found", { status: 404 });
+      const r = await fetch(`https://api.telegram.org/file/bot${this.env.TELEGRAM_TOKEN}/${file.file_path}`);
+      return r.ok ? new Response(r.body, { headers: { "content-type": "application/octet-stream" } }) : new Response("Not found", { status: 404 });
     }
 
     if (path === "/telegram" && request.method === "POST") {
@@ -275,6 +296,10 @@ export class Room extends DurableObject {
       num("perUser", 0, 50); num("cooldown", 0, 600); num("voteNeed", 1, 20); num("idleMinutes", 0, 720);
       if (b.autoDelete !== undefined) { num("autoDelete", 0, 3600); if (s.autoDelete) s.autoDelete = Math.max(15, s.autoDelete); }
       for (const k of ["radio", "announce"]) if (typeof b[k] === "boolean") s[k] = b[k];
+      if (["me", "all", "off"].includes(b.own)) s.own = b.own;
+      if (["keep", "play", "off"].includes(b.files)) s.files = b.files;
+      if (["web", "pc"].includes(b.from)) s.from = b.from;
+      if (["download", "stream"].includes(b.songs)) s.songs = b.songs;
       await this.save();
       await this.ensureAlarm();
       return json({ rules: this.rules() });
@@ -298,8 +323,8 @@ export class Room extends DurableObject {
   }
 
   rules() {
-    const { perUser, cooldown, voteNeed, idleMinutes, autoDelete, radio, announce } = this.s;
-    return { perUser, cooldown, voteNeed, idleMinutes, autoDelete, radio, announce };
+    const { perUser, cooldown, voteNeed, idleMinutes, autoDelete, radio, announce, own, files, from, songs } = this.s;
+    return { perUser, cooldown, voteNeed, idleMinutes, autoDelete, radio, announce, own, files, from, songs };
   }
 
   /** The owner, or one of the profiles. */
@@ -374,6 +399,7 @@ export class Room extends DurableObject {
         break;
       case "ready":
         this.fails = 0;
+        this.s.agentV = Number(m.v) || 0;
         if (m.wait && this.s.party && Date.now() - (this.toldAt || 0) < 10000) break;      // Grim was faster
         this.s.party = m.wait ? false : null;
         if (m.wait) this.dropOwn();
@@ -386,7 +412,7 @@ export class Room extends DurableObject {
         if (p) {
           clearTimeout(p.timer);
           this.pending.delete(m.id);
-          m.error ? p.reject(new Error(m.error)) : p.resolve(m.tracks || []);
+          m.error ? p.reject(new Error(m.error)) : p.resolve(p.whole ? m : m.tracks || []);
         }
         break;
       }
@@ -401,7 +427,7 @@ export class Room extends DurableObject {
         break;
       }
       case "command": {
-        const reply = await this.command(String(m.text || ""), String(m.from || "ps"));
+        const reply = await this.command(String(m.text || ""), String(m.from || "ps"), { role: "admin", sure: false });
         await this.save();
         try { ws.send(JSON.stringify({ type: "reply", id: m.id, text: reply })); } catch {}
         break;
@@ -443,12 +469,14 @@ export class Room extends DurableObject {
     const key = t && `${s.current.id} ${t.url}`;
     if (!t || key === this.hinted || s.maxMinutes && t.duration > s.maxMinutes * 60) return;
     this.hinted = key;
-    this.toAgent({ type: "next", url: t.url });
+    this.getReady(t);
   }
+
+  getReady(t) { return this.toAgent({ type: "next", url: t.url, title: t.title, keep: this.s.files === "keep" }); }
 
   playNow(resume = false) {
     this.playedAt = Date.now();
-    return this.toAgent({ type: "play", track: this.s.current, volume: this.s.volume, resume });
+    return this.toAgent({ type: "play", track: this.s.current, volume: this.s.volume, resume, keep: this.s.files === "keep", stream: this.s.songs === "stream" });
   }
 
   /** The PC plays something else than it should, or nothing: a message got lost. Sends the song again, and the second time goes on. */
@@ -541,6 +569,99 @@ export class Room extends DurableObject {
       try { return await this.youtube(q, n); } catch (e) { console.log("api search", e.message); }
     }
     return this.youtubeWeb(q, n);
+  }
+
+  // ---------------------------------------------------------------- songs on the PC, and sent as files
+
+  /** Why this person can't use the songs on the owner's PC, or "". */
+  ownLimit(me) {
+    const owner = me.sure ?? me.role === "admin";
+    if (this.s.own === "off") return "🔒 The songs on the PC are turned off in Grim.";
+    if (this.s.own !== "all" && !owner) return me.role === "admin" ? "🔒 Only the owner can use the songs on the PC. Is that you? Send /owner and your token to me in a private chat." : "🔒 Only the owner can use the songs on the PC.";
+    if (!this.online()) return "🔌 The PC is offline, and its songs are only there.";
+    return this.s.agentV < 5 ? "⚠ The owner has to press “Fetch files” in Grim first, then turn the bot off and on." : "";
+  }
+
+  /** {q}: songs that match · {}: the playlists · {list}: one playlist's songs. Only names leave the PC. */
+  async askOwn(what) {
+    const id = rid();
+    const m = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error("The PC didn't answer.")); }, 15000);
+      this.pending.set(id, { resolve, reject, timer, whole: true });
+      if (!this.toAgent({ type: "own", id, ...what })) { clearTimeout(timer); this.pending.delete(id); reject(new Error("The PC is offline.")); }
+    });
+    return { lists: (m.lists || []).slice(0, 20), tracks: (m.tracks || []).filter((t) => isLocal(t.url)) };
+  }
+
+  /** What /play finds: on the PC first when Grim says so and this person may use it, else on the internet. */
+  async find(q, n, me) {
+    if (this.s.from === "pc" && !/^https?:\/\//i.test(q) && !this.ownLimit(me)) {
+      const own = await this.askOwn({ q, n: Math.min(n, 3) }).then((r) => r.tracks, () => []);
+      if (own.length >= n) return own;
+      if (own.length) return [...own.map((t) => ({ ...t, own: true })), ...await this.search(q, n - own.length).catch(() => [])];
+    }
+    return this.search(q, n);
+  }
+
+  /** The song in this Telegram message: {file, url, title, duration, size}, or null. Voice messages are people talking. */
+  sentSong(m) {
+    const a = m?.audio || (m?.document && (/^audio\//.test(m.document.mime_type || "") || /\.(mp3|m4a|aac|flac|ogg|opus|wav|wma)$/i.test(m.document.file_name || "")) ? m.document : null);
+    if (!a?.file_id || !isSent(`tg:${a.file_unique_id}`)) return null;
+    const name = String(a.file_name || "").replace(/\.\w{2,4}$/, "").replace(/_/g, " ").trim();
+    const title = a.title ? (a.performer ? `${a.performer} - ${a.title}` : a.title) : name || "Song from Telegram";
+    return { file: a.file_id, url: `tg:${a.file_unique_id}`, title: title.slice(0, 120), duration: Number(a.duration) || 0, size: Number(a.file_size) || 0 };
+  }
+
+  async onSent(m, song, who, me) {
+    const s = this.s, chatId = m.chat.id;
+    if (s.files === "off") return;
+    const told = m.media_group_id && m.media_group_id === this.toldGroup;      // ten songs at once: one "that's too many"
+    let wait = s.agentV < 5 ? "⚠ The owner has to press “Fetch files” in Grim first, then turn the bot off and on." : this.limitCheck(who, me, false);
+    if (!wait && song.size > SENT_MAX) wait = `📎 ${song.title} is too big. Telegram lets me fetch files up to 20 MB: send it as MP3, or try /play with its name.`;
+    let text = wait;
+    if (!wait) {
+      const track = { url: song.url, title: song.title, duration: song.duration, requested_by: who };
+      await this.ctx.storage.put(`sent:${song.url.slice(3)}`, { file: song.file, at: Date.now() });
+      try {
+        const pos = await this.add(track);
+        s.lastAdd[who] = Date.now();
+        if (pos) this.getReady(track);
+        this.log(`telegram:${who}: file → ${track.title}`);
+        text = (pos === 0 ? `▶ ${label(track)}` : `📎 Added #${pos}: ${label(track)}`) + (this.online() ? "" : "\n🔌 PC offline: plays when it's back.");
+      } catch (e) { text = `⚠ ${e.message}`; }
+      await this.tidySent();
+    } else if (m.media_group_id) this.toldGroup = m.media_group_id;
+    if (!(wait && told)) await this.reply(chatId, esc(text), m.message_id);
+    await this.save();
+    await this.refreshPanels();
+    await this.ensureAlarm();
+  }
+
+  /** Remembers the newest 500 files. */
+  async tidySent() {
+    const all = [...await this.ctx.storage.list({ prefix: "sent:" })];
+    if (all.length > 500) await this.ctx.storage.delete(all.sort((a, b) => a[1].at - b[1].at).slice(0, Math.min(100, all.length - 500)).map(([k]) => k));
+  }
+
+  async pickOwn(chatId, arg, replyTo, me) {
+    const no = this.ownLimit(me);
+    if (no) return this.reply(chatId, esc(no), replyTo);
+    let r;
+    try { r = await this.askOwn(arg ? { q: arg, n: 8 } : {}); } catch (e) { return this.reply(chatId, `⚠ ${esc(e.message)}`, replyTo); }
+    const found = arg ? r.tracks.slice(0, 8) : r.lists;
+    if (!found.length) return this.reply(chatId, arg ? `💻 No song on the PC matches “${esc(arg)}”. /play searches the internet.` : "💻 No playlists on the PC yet. /pc &lt;song&gt; searches its songs.", replyTo);
+    const key = this.keepPicks(found);
+    const buttons = found.map((t, i) => [{ text: arg ? `${i + 1}. ${label(t).slice(0, 60)}` : `📃 ${String(t.name).slice(0, 45)} (${t.count})`, callback_data: `${arg ? "pick" : "pcl"}:${key}:${i}` }]);
+    buttons.push([{ text: "✖ Cancel", callback_data: `pick:${key}:x` }]);
+    return this.reply(chatId, arg ? `💻 <b>${esc(arg)}</b> on the PC: pick one` : "💻 <b>Playlists on the PC</b> · tap one to add it, or /pc &lt;song&gt;", replyTo, buttons);
+  }
+
+  keepPicks(list) {
+    const key = rid();
+    this.s.picks[key] = list;
+    const keys = Object.keys(this.s.picks);
+    if (keys.length > 30) delete this.s.picks[keys[0]];
+    return key;
   }
 
   // ---------------------------------------------------------------- playlists
@@ -887,7 +1008,7 @@ export class Room extends DurableObject {
     if (me.role === "user") {
       if (name === "playnext" || name === "pn") name = "play";        // friends always queue at the end
       const allowed = ["jump", "playnow", "j", "playlist", "pl", "fav", "unfav", "favs", "myfav", "top", "history", "hist", "lists",
-        "play", "p", "add", "skip", "s", "next", "voteskip", "vs", "remove", "rm", "np", "now", "queue", "q", "help", "h", "request", "start", "wake"];
+        "pc", "play", "p", "add", "skip", "s", "next", "voteskip", "vs", "remove", "rm", "np", "now", "queue", "q", "help", "h", "request", "start", "wake"];
       if (!allowed.includes(name)) return "🔒 Only the owner can do that.";
       if (["remove", "rm"].includes(name)) {
         const t = s.queue[parseInt(arg, 10) - 1];
@@ -963,13 +1084,26 @@ export class Room extends DurableObject {
         const requester = me.name && me.role !== "admin" ? me.name : who.replace(/^telegram:/, "");
         const wait = this.limitCheck(requester, me);
         if (wait) return wait;
-        const [track] = await this.search(arg, 1);
+        const [track] = await this.find(arg, 1, me);
         track.requested_by = requester;
         const pos = await this.add(track, name === "playnext" || name === "pn");
         s.lastAdd[requester] = Date.now();
         const hint = this.playlistKind(arg) === "part" ? "\n📃 That link is in a playlist: /playlist <link> adds all of it." : "";
         if (pos === 0 && this.online() && this.s.announce && !hint) return "";   // the announcement says it
         return (pos === 0 ? `▶ Playing: ${label(track)}` : `♪ Added #${pos}: ${label(track)}`) + offline + hint;
+      }
+      case "pc": {                                       // the panel and the PlayStation chat: the best match
+        const no = this.ownLimit(me);
+        if (no) return no;
+        if (!arg) return "💻 Usage: /pc <song on the PC>";
+        const requester = me.name && me.role !== "admin" ? me.name : who.replace(/^telegram:/, "");
+        const wait = this.limitCheck(requester, me);
+        if (wait) return wait;
+        const [track] = (await this.askOwn({ q: arg, n: 1 })).tracks;
+        if (!track) return `💻 No song on the PC matches “${arg}”.`;
+        const pos = await this.add({ ...this.plain(track), requested_by: requester });
+        s.lastAdd[requester] = Date.now();
+        return pos === 0 ? `▶ Playing: ${label(track)}` : `♪ Added #${pos}: ${label(track)}`;
       }
       case "skip": case "s": case "next": {
         const t = s.current;
@@ -1095,13 +1229,13 @@ export class Room extends DurableObject {
   }
 
   /** Anti-spam for everyone but the owner. Returns a message to send back, or "" if the song may be added. */
-  limitCheck(name, me) {
+  limitCheck(name, me, pause = true) {
     if (me.role === "admin") return "";
     const s = this.s;
     const waiting = s.queue.filter((t) => t.requested_by === name && !t.radio).length;
     if (s.perUser > 0 && waiting >= s.perUser) return `🚦 ${name}, you already have ${waiting} songs waiting. Add more when one has played.`;
     const left = Math.ceil((s.cooldown * 1000 - (Date.now() - (s.lastAdd[name] || 0))) / 1000);
-    if (s.cooldown > 0 && left > 0) return `🚦 Wait ${left}s before adding another song.`;
+    if (pause && s.cooldown > 0 && left > 0) return `🚦 Wait ${left}s before adding another song.`;
     return "";
   }
 
@@ -1155,7 +1289,7 @@ export class Room extends DurableObject {
       allowed_updates: ["message", "callback_query"], drop_pending_updates: true,
     });
     await this.tg("setMyCommands", { commands: [
-      { command: "play", description: "Search and pick a song" }, { command: "p", description: "Play the first result" }, { command: "playlist", description: "Add a whole playlist (link)" },
+      { command: "play", description: "Search and pick a song" }, { command: "p", description: "Play the first result" }, { command: "pc", description: "Songs and playlists on the owner's PC" }, { command: "playlist", description: "Add a whole playlist (link)" },
       { command: "skip", description: "Next song" }, { command: "voteskip", description: "Vote to skip" },
       { command: "autoplay", description: "Your playlist, by itself (owner)" }, { command: "radio", description: "Related songs when the queue ends (owner)" },
       { command: "fav", description: "Save this song to your favourites" }, { command: "myfav", description: "Queue your favourites" },
@@ -1183,6 +1317,11 @@ export class Room extends DurableObject {
     const chatId = m.chat.id;
     const who = m.from?.first_name || "someone";
     const waitKey = `${chatId}:${m.from?.id}`;
+    const caption = !text && /^\/(play|p|add)\b/i.test(m.caption || ""), sent = text ? /^\/(play|p|add)(@\w+)?$/i.test(text) && this.sentSong(m.reply_to_message) : this.sentSong(m);
+    if (sent && !m.from?.is_bot) {                        // a song as a file, or /play as the answer to one
+      if (!this.allowed(chatId)) return m.chat.type === "private" && !caption ? this.send(chatId, "📎 Send the song in the group where I play.") : undefined;
+      return this.onSent(m, sent, who, !this.s.ownerChats.length || this.s.ownerChats.includes(m.from?.id) ? { role: "admin", name: who } : { role: "member", name: who });
+    }
     if (!text.startsWith("/")) {
       // The answer to "Send the song…" after a bare /play (picked from Telegram's command menu, which sends at once).
       const w = this.s.awaiting?.[waitKey];
@@ -1202,7 +1341,7 @@ export class Room extends DurableObject {
     const group = Number(chatId) < 0;
     // the owner (sent /owner privately) controls everything; everyone else is a member with limits
     const owner = !this.s.ownerChats.length || this.s.ownerChats.includes(m.from?.id);
-    const me = owner ? { role: "admin", name: who } : { role: "member", name: who };
+    const me = { role: owner ? "admin" : "member", name: who, sure: this.s.ownerChats.includes(m.from?.id) };
 
     if (cmd === "claim") {
       if (!this.isOwner(arg)) return this.send(chatId, "✖ Wrong token.");
@@ -1270,6 +1409,11 @@ export class Room extends DurableObject {
         : "🔕 No message for every song (also in the PlayStation chat). Use /np or /panel to see what's playing; /announce on to turn the messages back on.", m.message_id).then(async (r) => { await this.save(); await this.ensureAlarm(); return r; });
     }
     if (!arg && ["play", "p", "playnext", "pn", "add", "playlist", "pl"].includes(cmd)) return this.askSong(chatId, waitKey, cmd, m.message_id);
+    if (cmd === "pc") {
+      const r = await this.pickOwn(chatId, arg, m.message_id, me);
+      await this.save(); await this.ensureAlarm();
+      return r;
+    }
     if (cmd === "play" && this.playlistKind(arg) !== "list") {
       const wait = this.limitCheck(who, me);
       const r = wait ? await this.reply(chatId, esc(wait), m.message_id) : await this.pick(chatId, arg, m.message_id, who, me);
@@ -1308,19 +1452,16 @@ export class Room extends DurableObject {
 
   async pick(chatId, query, replyTo, who, me = { role: "admin", name: who }) {
     let results;
-    try { results = await this.search(query, 5); }
+    try { results = await this.find(query, 5, me); }
     catch (e) { return this.reply(chatId, `⚠ ${esc(e.message)}`, replyTo); }
     if (results.length === 1) {
-      const reply = await this.command(`play ${results[0].url}`, `telegram:${who}`, me);
+      const reply = await this.command(isLocal(results[0].url) ? `pc ${query}` : `play ${results[0].url}`, `telegram:${who}`, me);
       await this.save();
       return this.reply(chatId, esc(reply || `▶ ${label(results[0])}`), replyTo);
     }
-    const key = rid();
-    this.s.picks[key] = results;
-    const keys = Object.keys(this.s.picks);
-    if (keys.length > 30) delete this.s.picks[keys[0]];
+    const key = this.keepPicks(results);
     await this.save();
-    const buttons = results.map((t, i) => [{ text: `${i + 1}. ${label(t).slice(0, 60)}`, callback_data: `pick:${key}:${i}` }]);
+    const buttons = results.map((t, i) => [{ text: `${i + 1}. ${t.own ? "💻 " : ""}${label(t).slice(0, 60)}`, callback_data: `pick:${key}:${i}` }]);
     buttons.push([{ text: "✖ Cancel", callback_data: `pick:${key}:x` }]);
     return this.reply(chatId, `🔎 <b>${esc(query)}</b>: pick one`, replyTo, buttons);
   }
@@ -1339,16 +1480,32 @@ export class Room extends DurableObject {
     }
     if (!chatId || !this.allowed(chatId)) return this.tg("answerCallbackQuery", { callback_query_id: q.id, text: "Not enabled here." });
     const owner = !this.s.ownerChats.length || this.s.ownerChats.includes(q.from?.id);
-    const me = owner ? { role: "admin", name: who } : { role: "member", name: who };
+    const me = { role: owner ? "admin" : "member", name: who, sure: this.s.ownerChats.includes(q.from?.id) };
     let toast = "";
-    if (data.startsWith("pick:")) {
+    if (data.startsWith("pcl:")) {
+      const [, key, choice] = data.split(":");
+      const list = this.s.picks[key]?.[Number(choice)];
+      toast = this.ownLimit(me) || (list ? this.limitCheck(who, me) : "⌛ That list expired.");
+      if (!toast) {
+        delete this.s.picks[key];
+        let text;
+        try {
+          const { tracks } = await this.askOwn({ list: list.name });
+          const n = await this.addMany(tracks, who, me);
+          text = `📃 <b>${esc(list.name)}</b>: added ${n} of ${tracks.length} songs${n < tracks.length ? (me.role === "admin" ? " (queue full)" : " (limit per person)") : ""}\n<i>by ${esc(who)}</i>`;
+        } catch (e) { text = `⚠ ${esc(e.message)}`; }
+        await this.edit(chatId, msg.message_id, text);
+      }
+    } else if (data.startsWith("pick:")) {
       const [, key, choice] = data.split(":");
       const results = this.s.picks[key];
+      const no = isLocal(results?.[Number(choice)]?.url) ? this.ownLimit(me) : "";
+      if (no) return this.tg("answerCallbackQuery", { callback_query_id: q.id, text: no.slice(0, 190) });
       delete this.s.picks[key];
       if (choice === "x" || !results) {
         await this.edit(chatId, msg.message_id, choice === "x" ? "✖ Cancelled." : "⌛ That search expired.");
       } else {
-        const track = { ...results[Number(choice)], requested_by: who };
+        const track = { ...this.plain(results[Number(choice)]), requested_by: who };
         let text;
         try {
           const wait = this.limitCheck(who, me);

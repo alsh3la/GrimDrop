@@ -14,7 +14,7 @@ document.addEventListener("visibilitychange", watchMusicBot);
 
 function mbFmt(s) { s = Math.max(0, Math.floor(s || 0)); const m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, "0")}`; }
 const mbToast = toast;
-let mbLastError = "";
+let mbLastError = "", mbWasOn = false;
 const playIcon = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>';
 const pauseIcon = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13M16 5.5v13" stroke-width="3.5"/></svg>';
 
@@ -30,6 +30,8 @@ function renderMusicBot(m) {
 
   const s = m.state || {};
   const on = m.online;
+  if ((on || m.running) && !mbWasOn) muTellLists();
+  mbWasOn = on || m.running;
   muDot();
   statusItem("sb-bot", on ? s.current?.title || "Music bot is on" : "");
   if (m.error && m.error !== mbLastError) toast(m.error);      // once, not on every refresh
@@ -66,8 +68,8 @@ function renderMusicBot(m) {
 /** Limits and automation, kept by the bot on Cloudflare. */
 function renderMbRules(r) {
   document.querySelectorAll("#page-music [data-rule]").forEach((el) => {
-    el.disabled = !r;
-    if (!r || document.activeElement === el) return;
+    el.disabled = r?.[el.dataset.rule] === undefined;         // off, or the bot on Cloudflare is older than this option
+    if (el.disabled || document.activeElement === el) return;
     const v = r[el.dataset.rule];
     if (el.type === "checkbox") { el.checked = !!v; return; }
     if (![...el.options].some((o) => o.value === String(v))) el.add(new Option(String(v), v));   // set in Telegram to something else
@@ -77,7 +79,7 @@ function renderMbRules(r) {
 $("page-music").addEventListener("change", (e) => {
   const el = e.target.closest("[data-rule]");
   if (!el) return;
-  send("mbRules", { rules: { [el.dataset.rule]: el.type === "checkbox" ? el.checked : Number(el.value) } });
+  send("mbRules", { rules: { [el.dataset.rule]: el.type === "checkbox" ? el.checked : isNaN(el.value) ? el.value : Number(el.value) } });
   el.blur();
 });
 

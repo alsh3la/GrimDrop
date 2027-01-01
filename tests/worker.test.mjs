@@ -26,10 +26,11 @@ async function room({ online = true, env = {}, pages = {} } = {}) {
     tg.push([String(url).split("/").pop(), body]);
     return new Response(JSON.stringify({ ok: true, result: { message_id: 100 + tg.length } }));
   };
-  const h = { tg, agent, online };
+  const h = { tg, agent, online, store };
   const ctx = {
     storage: { get: async (k) => store.get(k), put: async (k, v) => store.set(k, structuredClone(v)), getAlarm: async () => alarm,
-      setAlarm: async (t) => { alarm = t; }, deleteAlarm: async () => { alarm = null; } },
+      setAlarm: async (t) => { alarm = t; }, deleteAlarm: async () => { alarm = null; },
+      list: async ({ prefix }) => new Map([...store].filter(([k]) => k.startsWith(prefix))), delete: async (ks) => ks.forEach((k) => store.delete(k)) },
     getWebSockets: () => h.lines || (h.online ? [{ send: (m) => agent.push(JSON.parse(m)) }] : []),
     blockConcurrencyWhile: async (f) => f(),
   };
@@ -387,4 +388,96 @@ test("a song that got lost on the way is sent again, then left out, and skip alw
   await h.say("/stop", OWNER, "RS"); r.playedAt -= 9000;
   await say(r, { type: "status", position: 9, paused: false, playing: "ghost" });
   assert.deepEqual(h.agent.at(-1), { type: "stop", id: "ghost" });
+});
+
+/** The PC's answer to the newest /pc question. */
+async function pcSays(r, h, answer) {
+  await new Promise((z) => setTimeout(z, 1));
+  const ask = h.agent.findLast((m) => m.type === "own");
+  await r.webSocketMessage({ send() {} }, JSON.stringify({ type: "search_result", id: ask.id, ...answer }));
+  return ask;
+}
+const MINE = { url: "local:00112233445566aa", title: "Nora Vale - Desert Lights", duration: 201 };
+
+test("/pc: the owner picks from the PC's songs and playlists, friends only when Grim says so", async () => {
+  const [r, h] = await room();
+  await h.say("/pc desert", OWNER, "RS");
+  assert.match(h.last(), /Fetch files/);
+  r.s.agentV = 5;
+  let said = h.say("/pc desert", OWNER, "RS");
+  assert.equal((await pcSays(r, h, { tracks: [MINE, { url: "https://evil", title: "x" }] })).q, "desert");
+  await said;
+  const buttons = h.sent().at(-1).reply_markup.inline_keyboard;
+  assert.equal(buttons.length, 2);
+  await h.tap(buttons[0][0].callback_data, 2, "Ali");
+  assert.equal(r.s.current, null);
+  assert.match(h.tg.at(-1)[1].text, /Only the owner/);
+  await h.tap(buttons[0][0].callback_data, OWNER, "RS");
+  assert.equal(r.s.current.url, MINE.url);
+
+  await h.say("/pc desert");
+  assert.match(h.last(), /Only the owner/);
+  r.s.ownerChats = [];
+  await h.say("/pc desert");
+  assert.match(h.last(), /\/owner/);
+  assert.match(await r.command("pc desert", "ps", { role: "admin", sure: false }), /Only the owner/);
+  r.s.ownerChats = [OWNER];
+
+  await h.http("/api/settings", "first-owner-token", { own: "all", files: "nonsense" });
+  assert.deepEqual([r.s.own, r.s.files], ["all", "keep"]);
+  said = h.say("/pc");
+  await pcSays(r, h, { lists: [{ name: "Road trip", count: 5 }] });
+  await said;
+  said = h.tap(h.sent().at(-1).reply_markup.inline_keyboard[0][0].callback_data, 2, "Ali");
+  assert.equal((await pcSays(r, h, { tracks: Array.from({ length: 5 }, () => MINE) })).list, "Road trip");
+  await said;
+  assert.equal(r.s.queue.length, 3);                                  // the limit per person
+  await h.http("/api/settings", "first-owner-token", { own: "off" });
+  await h.say("/pc x", OWNER, "RS");
+  assert.match(h.last(), /turned off/);
+});
+
+test("/play can look on the PC first, for who may use it", async () => {
+  const [r, h] = await room();
+  r.s.agentV = 5;
+  await h.http("/api/settings", "first-owner-token", { from: "pc", songs: "stream" });
+  const said = h.say("/p desert", OWNER, "RS");
+  await pcSays(r, h, { tracks: [MINE] });
+  await said;
+  assert.equal(r.s.current.url, MINE.url);
+  assert.equal(h.agent.findLast((m) => m.type === "play").stream, true);
+  await h.say("/p desert");
+  assert.match(r.s.queue[0].url, /youtube/);
+});
+
+test("a song sent as a file: queued, fetched by the PC with its key, and the bot's token stays here", async () => {
+  const [r, h] = await room();
+  const file = (x = {}, extra = {}) => r.onMessage({ message_id: 3, chat: { id: GROUP, type: "group" }, from: { id: 2, first_name: "Ali" },
+    audio: { file_id: "F".repeat(60), file_unique_id: "AgADabc_1", title: "Low Sun", performer: "Nora", duration: 180, file_size: 5e6, ...x }, ...extra });
+  await file();
+  assert.match(h.last(), /Fetch files/);
+  r.s.agentV = 5;
+  await file();
+  assert.deepEqual([r.s.current.url, r.s.current.title, r.s.current.requested_by], ["tg:AgADabc_1", "Nora - Low Sun", "Ali"]);
+  assert.equal(h.agent.findLast((m) => m.type === "play").keep, true);
+  await file({ file_unique_id: "AgADabc_2" });
+  assert.deepEqual(h.agent.at(-1), { type: "next", url: "tg:AgADabc_2", title: "Nora - Low Sun", keep: true });
+  await file({ file_size: 30e6, file_unique_id: "AgADabc_3" });
+  assert.match(h.last(), /20 MB/);
+  const before = h.sent().length;
+  for (let i = 4; i < 9; i++) await file({ file_unique_id: `AgADabc_${i}` }, { media_group_id: "g" });
+  assert.equal(r.s.queue.length, 3);
+  assert.equal(h.sent().length - before, 3);                          // two added, one "that's enough"
+  r.s.files = "off";
+  await file({ file_unique_id: "AgADabc_9" });
+  assert.equal(h.sent().length - before, 3);
+  r.s.files = "play"; r.s.queue = [];
+  await r.onMessage({ message_id: 4, text: "/play", chat: { id: GROUP, type: "group" }, from: { id: 2, first_name: "Ali" }, reply_to_message: { document: { file_id: "D", file_unique_id: "AgADdoc", file_name: "my_song.mp3", mime_type: "audio/mpeg" } } });
+  assert.equal(r.s.queue[0].title, "my song");
+
+  const get = (key, id = "AgADabc_1") => r.fetch(new Request(`https://bot.example/agent/file?id=${id}`, { headers: { Authorization: `Bearer ${key}` } }));
+  assert.equal((await get("wrong")).status, 401);
+  globalThis.fetch = async (url) => (String(url).includes("/file/bot") ? new Response("ID3data") : new Response(JSON.stringify({ ok: true, result: { file_path: "music/1.mp3" } })));
+  assert.equal(await (await get("k")).text(), "ID3data");
+  assert.equal((await get("k", "unknown")).status, 404);
 });

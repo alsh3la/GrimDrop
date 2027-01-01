@@ -1,4 +1,5 @@
 """The PC side of the music bot, with fake emulator tools and a fake player.   python -m unittest discover tests"""
+import io
 import json
 import os
 import socket
@@ -152,7 +153,7 @@ class FakePlayer:
     def __init__(self, *a, **k):
         self.current, self.paused, self.volume, self.last_code, self.device = None, False, 70, 0, "x"
         self.played, self.skipped, self.ready = [], 0, []
-        self.loading = self.local = False
+        self.loading = self.local = self.stream = False
 
     def prepare(self, url):
         self.ready.append(url)
@@ -215,6 +216,72 @@ class AgentTests(unittest.TestCase):
         a.on_message(None, '{"type": "next", "url": "local:00aa"}')
         self.assertEqual(a.player.ready, ["https://x/y"])
 
+    def test_finds_songs_and_playlists_without_telling_where_they_are(self):
+        with tempfile.TemporaryDirectory() as d:
+            lib, song = os.path.join(d, "lib.json"), os.path.join(d, "x.mp3")
+            open(song, "w").close()
+            songs = {"a1": {"path": song, "title": "Halo", "by": "Beyoncé", "album": "", "seconds": 200},
+                     "a2": {"path": "C:\\Music\\My Halo mix.mp3", "title": "Mix", "by": "", "album": "", "seconds": 0}}
+            with open(lib, "w", encoding="utf-8") as f:
+                json.dump({"songs": songs, "lists": [{"name": "Road", "songs": ["a2", "gone"]}]}, f)
+            with mock.patch.dict(os.environ, {"GRIM_LIBRARY": lib}):
+                found = agent_mod.own_songs("HALO")
+                self.assertEqual([t["title"] for t in found["tracks"]], ["Beyoncé - Halo", "Mix"])
+                self.assertNotIn(d, json.dumps(found))
+                self.assertEqual(len(agent_mod.own_songs("beyonce halo")["tracks"]), 1)
+                self.assertEqual(agent_mod.own_songs(), {"lists": [{"name": "Road", "count": 2}]})
+                self.assertEqual([t["url"] for t in agent_mod.own_songs(list_name="Road")["tracks"]], ["local:a2"])
+                self.assertEqual(agent_mod.own_song("local:a1"), song)
+                self.a.on_message(None, '{"type": "own", "id": "q", "q": "halo", "n": 1}')
+                self.assertEqual((self.sent[-1]["type"], len(self.sent[-1]["tracks"])), ("search_result", 1))
+            self.assertEqual(agent_mod.own_songs("halo"), {"tracks": []})
+
+    def test_a_file_from_telegram_is_whole_before_it_plays_and_is_kept(self):
+        a, asked = self.a, []
+        answer = {"body": b"ID3" + b"x" * 50}
+        go = threading.Event()
+
+        def fetch(request, timeout=0):
+            asked.append(request)
+            go.wait(5)
+            return io.BytesIO(answer["body"])
+
+        def until(what):
+            end = time.time() + 5
+            while not what() and time.time() < end:
+                time.sleep(0.01)
+            self.assertTrue(what())
+
+        with tempfile.TemporaryDirectory() as d:
+            env = {"GRIM_SENT": os.path.join(d, "From friends"), "GRIM_SENT_LIST": os.path.join(d, "sent.json")}
+            with mock.patch.dict(os.environ, env), mock.patch.object(agent_mod.urllib.request, "urlopen", fetch), mock.patch.object(agent_mod, "SENT", os.path.join(d, "temp")):
+                play = lambda i, name, keep=True: a.on_message(None, json.dumps({"type": "play", "keep": keep, "track": {"id": i, "title": 'AC/DC: "x"', "url": f"tg:{name}"}}))
+                play("s1", "U1")
+                self.assertEqual((a._coming, a.player.current), ("s1", None))
+                go.set()
+                until(lambda: a.player.current)
+                kept = os.path.join(d, "From friends", "AC DC x.mp3")
+                self.assertEqual(a.player.current.url, kept)
+                self.assertEqual((asked[0].full_url, asked[0].headers["Authorization"]), ("https://x/agent/file?id=U1", "Bearer k"))
+                a._sent_here.clear()
+                play("s2", "U1")                                    # known from last time
+                self.assertEqual((len(asked), a.player.current.url), (1, kept))
+                play("s3", "U2", keep=False)
+                until(lambda: a.player.current)
+                self.assertIn("temp", a.player.current.url)
+                answer["body"] = b"#EXTM3U\nhttp://evil"
+                play("s4", "U3")
+                until(lambda: self.sent and self.sent[-1].get("id") == "s4")
+                self.assertTrue(self.sent[-1]["failed"])
+                go.clear()
+                play("s5", "U4")
+                a.on_message(None, '{"type": "stop", "id": "s5"}')
+                self.assertEqual(self.sent[-1], {"type": "ended", "id": "s5", "skipped": True, "failed": False})
+                go.set()
+                until(lambda: len(asked) == 4 and not a._sent_lock.locked())
+        self.assertEqual(agent_mod.file_name("CON"), "_CON")
+        self.assertEqual(agent_mod.file_name("../.."), "Song")
+
     def test_a_broken_line_loses_no_end_and_restarts_no_song(self):
         a = self.a
         a.send = lambda m: False
@@ -232,7 +299,7 @@ class AgentTests(unittest.TestCase):
     def test_says_it_was_turned_on_once(self):
         self.a.cfg["emulator"] = "none"
         self.a.on_open(None); self.a.on_open(None)
-        self.assertEqual([m for m in self.sent if m["type"] == "ready"], [{"type": "ready", "wait": True}])
+        self.assertEqual([m for m in self.sent if m["type"] == "ready"], [{"type": "ready", "v": 5, "wait": True}])
 
     def test_a_stuck_song_is_restarted_once_then_skipped(self):
         a = self.a

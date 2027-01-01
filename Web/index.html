@@ -1130,6 +1130,7 @@
             <input class="search grow" id="mu-q" spellcheck="false" autocomplete="off">
             <button class="btn primary" id="mu-add">Add</button>
             <button class="btn" id="mu-add-next">Play next</button>
+            <button class="btn hidden" id="mu-own">From this PC</button>
           </div>
           <div class="card list hidden" id="mu-found"></div>
           <div class="card list" id="mu-queue"></div>
@@ -1245,6 +1246,24 @@
             <div class="row">
               <div><div class="row-title">Votes to skip a song</div><div class="row-sub">Friends can always skip their own.</div></div>
               <select class="select" data-rule="voteNeed"><option value="1">1 vote</option><option value="2">2 votes</option><option value="3">3 votes</option><option value="4">4 votes</option><option value="5">5 votes</option></select>
+            </div>
+          </details>
+          <details class="card fold" id="mu-share"><summary>Where songs come from<span></span><svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+            <div class="row">
+              <div><div class="row-title">Songs from the internet</div><div class="row-sub">Downloading first stops YouTube from making a song stutter.</div></div>
+              <select class="select" data-rule="songs"><option value="download">Download first</option><option value="stream">Play straight away</option></select>
+            </div>
+            <div class="row">
+              <div><div class="row-title">When someone uses /play</div><div class="row-sub">Your PC comes first only for people who can use /pc.</div></div>
+              <select class="select" data-rule="from"><option value="web">Search the internet</option><option value="pc">Look on this PC first</option></select>
+            </div>
+            <div class="row">
+              <div><div class="row-title">Who can use /pc</div><div class="row-sub">It finds songs and playlists on this PC. Telegram shows their names; the files stay here.</div></div>
+              <select class="select" data-rule="own"><option value="me">Only me</option><option value="all">Everyone</option><option value="off">Nobody</option></select>
+            </div>
+            <div class="row">
+              <div><div class="row-title">Songs sent as files</div><div class="row-sub">Kept songs go to Music › From friends. Up to 20 MB each.</div></div>
+              <select class="select" data-rule="files"><option value="keep">Play and keep</option><option value="play">Only play</option><option value="off">Ignore</option></select>
             </div>
           </details>
           <details class="card fold" id="mu-telegram"><summary>Telegram group<span id="mu-telegram-note"></span><svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
@@ -3112,6 +3131,18 @@
     <div class="dialog adder" role="dialog" aria-modal="true" aria-labelledby="adder-title">
       <div class="adder-top"><h2 id="adder-title">Add a card</h2><button class="icon-btn" id="adder-close" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <div class="adder-body" id="adder-body"></div>
+    </div>
+  </div>
+  <!-- Music: songs of this PC for the party (js/music.js) -->
+  <div class="scrim hidden" id="mu-pick">
+    <div class="dialog adder mu-pick" role="dialog" aria-modal="true" aria-labelledby="mup-title">
+      <div class="adder-top"><h2 id="mup-title">Songs on this PC</h2><button class="icon-btn" id="mup-close" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="mup-bar">
+        <div class="seg" id="mup-tabs"><button class="seg-btn" data-tab="songs">Songs</button><button class="seg-btn" data-tab="albums">Albums</button><button class="seg-btn" data-tab="lists">Playlists</button></div>
+        <input class="search" id="mup-q" spellcheck="false" autocomplete="off" aria-label="Search">
+      </div>
+      <div class="adder-body" id="mup-body"></div>
+      <div class="mup-foot"><span class="row-sub" id="mup-count"></span><button class="link hidden" id="mup-none">Clear</button><span class="spacer"></span><button class="btn" data-pick="auto">Use as my playlist</button><button class="btn" data-pick="next">Play next</button><button class="btn primary" data-pick="add">Add to queue</button></div>
     </div>
   </div>
   <!-- Vault: a file, large; and the questions that need a PIN -->

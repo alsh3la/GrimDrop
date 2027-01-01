@@ -182,7 +182,8 @@ public sealed partial class MainWindow : Window
         Updater.Notice += (title, text) => Notify(title, text, ShowWindow);
         Updater.WhyNotNow = WhyNotRestart;
         Updater.Restart = RestartInto;
-        MusicBot = new MusicBotLink(DispatcherQueue) { PullClone = Git.PullFolderAsync };
+        MusicBot = new MusicBotLink(DispatcherQueue) { PullClone = Git.PullFolderAsync, Library = PartyLibrary };
+        Files.Changed += MusicBot.WriteLibrary;
         // A friend's request shows even with the window in front: clicking it starts the bot.
         MusicBot.Notice += (title, text, onClick) => _tray.Notify(title, text, onClick);
         // The music bot stops when Windows sleeps, so the PC stays awake while it's on (the screen may still turn off).
@@ -348,6 +349,20 @@ public sealed partial class MainWindow : Window
     }
 
     /// Why an update shouldn't restart Grim right now, or null. Asked every minute while one is ready.
+    /// The songs on this PC, for the music bot's /pc.
+    private List<MusicBotLink.OwnSong> PartyLibrary()
+    {
+        var songs = new List<MusicBotLink.OwnSong>();
+        for (var at = 0; at < 20_000; at += 500)
+        {
+            var some = Files.Index.List(new FileQuery("audio", Sort: "title", Descending: false, Offset: at, Limit: 500), null).Files;
+            songs.AddRange(some.Where(f => !f.Cloud).Select(f => new MusicBotLink.OwnSong(f.Path, f.Facts?.Title is { Length: > 0 } t ? t : Path.GetFileNameWithoutExtension(f.Name),
+                (int)(f.Facts?.Seconds ?? 0), f.Facts?.Artist ?? "", f.Facts?.Album ?? "")));
+            if (some.Count < 500) break;
+        }
+        return songs;
+    }
+
     private string? WhyNotRestart()
     {
         if (Session.Boost.ActiveGame is { } game) return $"{game} is running";

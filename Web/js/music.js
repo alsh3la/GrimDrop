@@ -14,7 +14,7 @@ const MU_ICONS = {
   shuffle: hbSvg('<path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/>'),
   loop: hbSvg('<path d="M4 12V9a3 3 0 0 1 3-3h12m0 0-3-3m3 3-3 3M20 12v3a3 3 0 0 1-3 3H5m0 0 3-3m-3 3 3 3"/>'),
 };
-const MU_ALBUMS = -1, MU_SEARCH = -2, MU_ALBUM = -3;         // tokens of its questions; the Files page counts up from 0
+const MU_ALBUMS = -1, MU_SEARCH = -2, MU_ALBUM = -3, MU_PICK = -4, MU_PICKED = -5;         // tokens of its questions; the Files page counts up from 0
 
 const mu = { place: "pc", chosen: false, room: null, albums: null, found: null, lists: [], asked: 0, volume: 0 };
 if (Object.hasOwn(MU_PLACES, flStore("mu-place") || "")) { mu.place = flStore("mu-place"); mu.chosen = true; }
@@ -174,6 +174,7 @@ function muDraw() {
   $("mu-clear").classList.toggle("hidden", !count);
   muHtml($("mu-queue"), s.queue.map((t, i) => muRow(t, i, `<button class="icon-btn" data-jump="${i}" title="Play it now" aria-label="Play ${esc(t.title)} now">${playIcon}</button><button class="icon-btn" data-drop="${i}" title="Remove" aria-label="Remove ${esc(t.title)}">${icons.x}</button>`)).join("")
     + (more ? `<div class="clip-empty">And ${more} more.</div>` : "") || `<div class="clip-empty">${s.on ? "The queue is empty. Add a song above." : "The queue shows here when the bot is on."}</div>`);
+  $("mu-own").classList.toggle("hidden", place !== "party");
   $("mu-q").placeholder = MU_PLACES[place].hint;
   $("mu-q").setAttribute("aria-label", MU_PLACES[place].hint);
   $("mu-add-next").classList.toggle("hidden", place !== "party");
@@ -299,6 +300,7 @@ function muQuestion(token, text, group = "") {
   send("flList", { token, view: "audio", text, folder: "", sort: "title", desc: false, group, heads: false, deep: true, hidden: false, offset: 0 });
 }
 function musicList(m) {
+  if (m.token === MU_PICK || m.token === MU_PICKED) { pickCame(m); return; }
   const songs = m.rows.filter((f) => !f.cloud && !f.dir);
   if (m.token === MU_SEARCH) { if (mu.searched === $("mu-q").value.trim()) { mu.found = [...songs.slice(0, 6), ...drFind(mu.searched).filter((f) => mu.place === "pc" || f.here).slice(0, 6)]; muDrawFound(); } return; }
   const byAlbum = new Map();
@@ -396,6 +398,7 @@ function muSaveList() {
     const songs = flp.order.map((i) => flp.queue[i]).slice(0, 500).map((f) => ({ title: f.title || f.name, ...(f.drive ? { drive: f.id } : { path: flJoin(f) }) }));
     mu.lists = [...mu.lists.filter((l) => l.name.toLowerCase() !== name.toLowerCase()), { name, songs }].sort((a, b) => a.name.localeCompare(b.name));
     flStore("mu-lists", mu.lists);
+    muTellLists();
     toast(`“${name}” is saved.`);
     musicShown();
   }
@@ -412,6 +415,7 @@ $("mu-lists").addEventListener("click", async (e) => {
     if (place === "party") { mbDo(`dellist ${l.name}`); return; }
     mu.lists = mu.lists.filter((x) => x.name !== l.name);
     flStore("mu-lists", mu.lists);
+    muTellLists();
     musicShown();
   } else if (place === "pc") muPlayList(mu.lists.find((x) => x.name === l.name));
   else if (!muState(place).on) toast("Turn the bot on first.");
@@ -419,6 +423,85 @@ $("mu-lists").addEventListener("click", async (e) => {
   else if (place === "party") mbDo(`load ${l.name}`);
   else muAsk("list", { channel: dmRoom()?.channel || "0", id: l.id });
 });
+/** Grim keeps a copy of the playlists for /pc in Telegram. */
+function muTellLists() { send("mbLists", { lists: mu.lists.map((l) => ({ name: l.name, songs: l.songs.map(({ title, path, drive }) => (drive ? { title, drive } : { title, path })) })) }); }
+
+// MARK: Choosing songs of this PC for the party
+
+const pick = { tab: "songs", text: "", rows: [], count: 0, albums: [], chosen: new Map(), timer: 0, asked: "", whole: "" };
+const pickKey = (f) => (f.drive ? `drive:${f.drive === true ? f.id : f.drive}` : (f.path || flJoin(f)).toLowerCase());
+function pickOpen() {
+  pick.chosen.clear();
+  $("mup-q").value = pick.text = "";
+  $("mu-pick").classList.remove("hidden");
+  pickTab("songs");
+  $("mup-q").focus();
+}
+function pickClose() { $("mu-pick").classList.add("hidden"); $("mu-own").focus(); }
+function pickTab(tab) {
+  pick.tab = tab;
+  document.querySelectorAll("#mup-tabs [data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  $("mup-q").placeholder = { songs: "Search your songs", albums: "Search your albums", lists: "Search your playlists" }[tab];
+  pick.rows = []; pick.albums = []; pick.count = -1;
+  pickAsk();
+  pickDraw();
+  $("mup-body").scrollTop = 0;
+}
+function pickAsk(offset = 0) {
+  if (pick.tab === "lists") return;
+  const albums = pick.tab === "albums";
+  send("flList", { token: MU_PICK, view: "audio", text: pick.text, folder: "", sort: "title", desc: false, group: albums ? "album" : "", heads: albums, deep: true, hidden: false, offset });
+}
+function pickCame(m) {
+  if ($("mu-pick").classList.contains("hidden")) return;
+  if (m.token === MU_PICKED) {                            // an album's songs
+    for (const f of m.rows) if (!f.cloud && !f.dir && f.album === pick.whole) pick.chosen.set(pickKey(f), f);
+  } else if (pick.tab === "albums") { if (m.groups) { pick.albums = m.groups.filter((g) => g.name); pick.count = pick.albums.length; } }
+  else if (pick.tab === "songs") {
+    const rows = m.rows.filter((f) => !f.cloud && !f.dir);
+    const drive = m.offset ? [] : (pick.text ? drFind(pick.text) : [...dr.songs.values()]).filter((f) => f.here);
+    pick.rows = m.offset ? [...pick.rows, ...rows] : [...drive, ...rows];
+    pick.count = m.count; pick.read = (m.offset || 0) + m.rows.length;
+  }
+  pickDraw();
+}
+function pickDraw() {
+  const row = (on, key, title, sub, side, file) => `<label class="q-row mup-row"><input type="checkbox" class="check" ${key}${on ? " checked" : ""} aria-label="${esc(title)}"><span class="cover">${muCover(title, file)}</span><div class="app-body"><div class="app-name" dir="auto">${esc(title)}</div><div class="app-sub" dir="auto">${esc(sub)}</div></div><span class="t-pct">${side}</span></label>`;
+  const has = (f) => pick.chosen.has(pickKey(f)), many = (n) => `${n} song${n === 1 ? "" : "s"}`, t = pick.text.toLowerCase();
+  let html;
+  if (pick.tab === "songs") html = pick.rows.map((f, i) => row(has(f), `data-song="${i}"`, f.title || f.name, [f.artist, f.album, f.drive && "Google Drive"].filter(Boolean).join(" · "), f.seconds ? muTime(f.seconds) : "", f)).join("") + (pick.read < pick.count ? '<button class="btn mup-more" id="mup-more">Show more</button>' : "");
+  else if (pick.tab === "albums") html = pick.albums.map((a, i) => row([...pick.chosen.values()].filter((f) => f.album === a.name).length >= a.count, `data-whole="${i}"`, a.name, "", many(a.count))).join("");
+  else html = mu.lists.map((l, i) => (l.name.toLowerCase().includes(t) ? row(l.songs.length > 0 && l.songs.every(has), `data-plist="${i}"`, l.name, "", many(l.songs.length)) : "")).join("");
+  const none = { songs: pick.count < 0 ? "Looking…" : pick.text ? "No song of yours matches." : "No songs found yet. Grim looks in the folders you chose in Files.", albums: pick.count < 0 ? "Looking…" : "No albums found.", lists: mu.lists.length ? "No playlist matches." : "No playlists yet. Make one under This PC: fill the queue, then save it." }[pick.tab];
+  muHtml($("mup-body"), html || `<div class="clip-empty">${none}</div>`);
+  const n = pick.chosen.size;
+  $("mup-count").textContent = n ? `${many(n)} chosen` : "Tick the songs you want";
+  $("mup-none").classList.toggle("hidden", !n);
+  document.querySelectorAll("#mu-pick [data-pick]").forEach((b) => { b.disabled = !n || (b.dataset.pick === "auto" && !mb?.state?.auto); });
+}
+$("mu-own").onclick = pickOpen;
+$("mup-close").onclick = pickClose;
+$("mu-pick").addEventListener("click", (e) => { if (e.target === $("mu-pick")) pickClose(); });
+$("mu-pick").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); pickClose(); } });
+$("mup-tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) pickTab(b.dataset.tab); });
+$("mup-q").addEventListener("input", (e) => { clearTimeout(pick.timer); pick.timer = setTimeout(() => { pick.text = e.target.value.trim(); if (pick.tab === "lists") pickDraw(); else pickAsk(); }, 200); });
+$("mup-none").onclick = () => { pick.chosen.clear(); pickDraw(); };
+$("mup-body").addEventListener("click", (e) => { if (e.target.id === "mup-more") { e.target.disabled = true; pickAsk(pick.read); } });
+$("mup-body").addEventListener("change", (e) => {
+  const d = e.target.dataset, on = e.target.checked, set = (f) => (on ? pick.chosen.set(pickKey(f), f) : pick.chosen.delete(pickKey(f)));
+  if (d.song) set(pick.rows[d.song]);
+  else if (d.plist) mu.lists[d.plist].songs.forEach(set);
+  else if (on) { pick.whole = pick.albums[d.whole].name; muQuestion(MU_PICKED, pick.whole, "album"); return; }
+  else for (const [k, f] of pick.chosen) if (f.album === pick.albums[d.whole].name) pick.chosen.delete(k);
+  pickDraw();
+});
+document.querySelectorAll("#mu-pick [data-pick]").forEach((b) => { b.onclick = () => {
+  const how = b.dataset.pick;
+  if (how !== "auto" && !muState("party").on) { toast("Turn the bot on first."); return; }
+  muToParty([...pick.chosen.values()].slice(0, how === "auto" ? 200 : 50), how, how === "auto" ? "This PC" : "");
+  pickClose();
+}; });
+
 /** A playlist's songs, as they are on this PC and in Google Drive now. */
 function muPlayList(l) {
   mu.wanted = l.songs;

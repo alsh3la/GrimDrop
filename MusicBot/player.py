@@ -270,6 +270,7 @@ class Player:
         self.loop = False
         self.started_at = 0.0
         self.loading = False                       # the song is still coming
+        self.stream = False                        # play straight from the internet instead of downloading first
         self.local = False                         # it plays from this PC, not from the internet
         self._songs: dict[str, Download] = {}      # url → this song and the next one
         shutil.rmtree(SONGS, ignore_errors=True)   # left over from a bot that was closed the hard way
@@ -375,7 +376,7 @@ class Player:
     def prepare(self, url: str) -> None:
         """Gets the song that comes next ready while this one plays."""
         with self._lock:
-            if self._stopping or self.loading or not self.current or url in self._songs:
+            if self.stream or self._stopping or self.loading or not self.current or url in self._songs:
                 return
             for old in [u for u in self._songs if u != self.current.url]:
                 self._songs.pop(old).drop()
@@ -389,6 +390,8 @@ class Player:
             for old in [u for u in self._songs if u != track.url]:
                 self._songs.pop(old).drop()
             song = self._songs.get(track.url)
+            if self.stream and not (song and song.file()):
+                return ""
             if song is None or not song.busy and not song.file():
                 song = self._songs[track.url] = Download(track.url)
         end = time.time() + DOWNLOAD_WAIT
