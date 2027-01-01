@@ -53,7 +53,7 @@ public static class AskTools
         ["empty_recycle_bin"] = ("win.recycle", "Empty the Recycle Bin", true),
     };
 
-    public static readonly string[] Pages = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "translate", "remote", "vault", "ask", "settings"];
+    public static readonly string[] Pages = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "translate", "remote", "vault", "settings"];
 
     public static readonly IReadOnlyList<AskTool> All =
     [

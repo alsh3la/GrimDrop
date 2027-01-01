@@ -67,9 +67,8 @@ public sealed partial class WebBridge : IDisposable
         ListenToCapture(true);
         _window.Remote.Changed += PushRemote;
         _window.Translate.Changed += PushTranslate;
-        _window.Ask.Changed += PushAsk;
-        _window.Ask.PageDo = (id, args) => Post(new { type = "askDo", id, args });
         ListenToVault(true);
+        ListenToAddOns(true);
         _window.Updater.Changed += PushUpdate;
         _window.Spotlight.Changed += PushSpotlight;
         _window.Shelf.Changed += PushSpotlight;
@@ -116,6 +115,7 @@ public sealed partial class WebBridge : IDisposable
                                                CoreWebView2HostResourceAccessKind.DenyCors);
         // Game pictures, straight from their folder: they'd be too big to send as text.
         core.SetVirtualHostNameToFolderMapping(ArtHost, _window.Games.Art.Folder, CoreWebView2HostResourceAccessKind.DenyCors);
+        MapAddOns(core, _window);
         core.WebMessageReceived += OnMessage;
         ServeThumbs(core);
         // Never leave the app page (links open in the default browser).
@@ -193,8 +193,8 @@ public sealed partial class WebBridge : IDisposable
                     PushCapture();
                     PushRemote();
                     PushTranslate();
-                    PushAsk();
                     PushVault();
+                    PushAddOns();
                     PushAwake();
                     PushPowerTimer();
                     _ = _window.Displays.RefreshAsync();
@@ -276,6 +276,7 @@ public sealed partial class WebBridge : IDisposable
                     }
                     break;
                 case { } timer when timer.StartsWith("pt"): OnPowerTimer(timer, msg); break;
+                case { } addOn when addOn.StartsWith("addon"): await OnAddOnAsync(addOn, msg); break;
                 case "awakeScreen": _window.Awake.SetKeepScreenOn(msg?["on"]?.GetValue<bool>() ?? false); break;
                 case "awakeApps": Post(new { type = "awakeApps", apps = await Task.Run(Awake.RunningApps) }); break;
                 case "dispRefresh": await _window.Displays.RefreshAsync(); break;
@@ -447,7 +448,6 @@ public sealed partial class WebBridge : IDisposable
                 case { } tool when tool.StartsWith("ts") || tool.StartsWith("ap") || tool.StartsWith("in"): await OnToolsAsync(tool, msg); break;
                 case { } capture when capture.StartsWith("cp"): await OnCaptureAsync(capture, msg); break;
                 case { } translate when translate.StartsWith("tr"): await OnTranslateAsync(translate, msg); break;
-                case { } question when question.StartsWith("ak"): await OnAskAsync(question, msg); break;
                 case { } remote when remote.StartsWith("rc"): await OnRemoteAsync(remote, msg); break;
                 case { } vault when vault.StartsWith("vt"): await OnVaultAsync(vault, msg); break;
                 case { } info when info is "giOpen" or "giClose" or "giFind" or "giStop" or "giChoose" or "giSkip" or "giAuto" or "giShot" or "giLink": await OnGameInfoAsync(info, msg); break;
@@ -1121,8 +1121,8 @@ public sealed partial class WebBridge : IDisposable
         ListenToCapture(false);
         _window.Remote.Changed -= PushRemote;
         _window.Translate.Changed -= PushTranslate;
-        _window.Ask.Changed -= PushAsk;
         ListenToVault(false);
+        ListenToAddOns(false);
         _window.Updater.Changed -= PushUpdate;
         _window.Spotlight.Changed -= PushSpotlight;
         _window.Shelf.Changed -= PushSpotlight;

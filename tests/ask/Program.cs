@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Drop;
 
-// As the AI's server: what AskEngine starts in the test of starting and stopping.
+// As the AI's server: what AiEngine starts in the test of starting and stopping.
 if (args.Length > 0 && args[0] == "-m")
 {
     string Arg(string name) => args[Array.IndexOf(args, name) + 1];
@@ -49,7 +49,7 @@ Check("asks before the big ones", Asks("shutdown_timer", """{"do":"start","actio
 Check("not before the small ones", !Asks("shutdown_timer", """{"do":"cancel"}""") && !Asks("pc_action", """{"action":"screenshot"}""") && !Asks("music_bot", """{"which":"party","on":true}"""));
 
 // MARK: Rules
-var rules = new AskRules(Path.Combine(folder, "ask"));
+var rules = new AskRules(Path.Combine(folder, "ask"), Path.Combine(folder, "ask", "here"));
 rules.Prepare();
 Check("the first rules", string.Join(",", rules.All().Select(r => $"{r.Name}:{r.Use}")) == "about-me.md:always,how-to-answer.md:always,coding.md:coding,learned.md:always", string.Join(",", rules.All().Select(r => $"{r.Name}:{r.Use}")));
 Check("rules for code only with code", rules.System(true, true).Contains("@concurrent") && !rules.System(false, true).Contains("@concurrent") && rules.System(false, true).Contains("switch between them"));
@@ -73,7 +73,7 @@ rules.Good("شغّل أغاني الجيم", ["x"]); Check("Arabic with and with
 for (var i = 0; i < 4; i++) rules.Did("Play the playlist “Gym”", noon.AddDays(i));
 rules.Did("Open Steam", noon);
 Check("habits with their time", rules.Noticed() is [var h] && h == "Play the playlist “Gym”: 4 times, mostly 16:00 to 19:00" , string.Join("|", rules.Noticed()));
-var again = new AskRules(Path.Combine(folder, "ask"));
+var again = new AskRules(Path.Combine(folder, "ask"), Path.Combine(folder, "ask", "here"));
 Check("kept", again.Examples == 2 && again.Noticed().Count == 1);
 again.ForgetHabits(); again.ForgetExamples(); Check("forgotten", again.Examples == 0 && again.Noticed().Count == 0);
 
@@ -104,7 +104,7 @@ var gate = new Lock();
 var did = new List<string>();
 Func<AskTool, JsonObject, AskResult> does = (t, a) => new AskResult("Done.");
 var web = true;
-AskRoute route = new(client);
+AiRoute route = new(client);
 var think = "hard";
 AskChat Talk() => new(_ => Task.FromResult(route), rules, (t, a, q, ct) => { did.Add($"{t.Name}{a.ToJsonString()}"); return Task.FromResult(does(t, a)); }, run => { lock (gate) run(); }) { Choices = () => new(web, true, think), Now = () => noon };
 string Sent(int i) => heard[i].ToJsonString(new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
@@ -270,36 +270,36 @@ _ = Task.Run(async () =>
     }
 });
 var here = $"http://127.0.0.1:{sitePort}";
-using (var net = new AskWeb { Search = here + "/html/", Wikipedia = here, AllowPrivate = true })
+using (var net = new Internet { Search = here + "/html/", Wikipedia = here, AllowPrivate = true })
 {
     var hits = await net.SearchAsync("moon", default);
-    Check("results, without the ad", hits.Count == 2 && hits[0] == new AskWeb.Hit("First hit & more", "https://example.com/a?x=1", "About the first") && hits[1].Url == "https://example.org/b", string.Join("|", hits));
+    Check("results, without the ad", hits.Count == 2 && hits[0] == new Internet.Hit("First hit & more", "https://example.com/a?x=1", "About the first") && hits[1].Url == "https://example.org/b", string.Join("|", hits));
     blocked = true; hits = await net.SearchAsync("moon", default);
     Check("Wikipedia when it's refused", hits is [{ Title: "Moon Landing (Wikipedia)", About: "The moon landing" }] && hits[0].Url.EndsWith("/wiki/Moon_Landing"), string.Join("|", hits));
     var (title, text) = await net.ReadAsync(here + "/page", "", 1000, default);
     Check("a page's words", title == "A & B" && text == "Head\nOne <two>\nقمر", text);
-    async Task<bool> Refused(AskWeb w, string url) { try { await w.ReadAsync(url, "", 100, default); return false; } catch (HttpRequestException) { return true; } }
+    async Task<bool> Refused(Internet w, string url) { try { await w.ReadAsync(url, "", 100, default); return false; } catch (HttpRequestException) { return true; } }
     Check("not a picture or a file", await Refused(net, here + "/picture") && await Refused(net, "file:///etc/passwd"));
-    using var real = new AskWeb();
+    using var real = new Internet();
     Check("never inside the home", await Refused(real, here + "/page") && await Refused(real, $"http://localhost:{sitePort}/page"));
 }
-using (var ollama = new AskOllama(here))
+using (var ollama = new AiOllama(here))
 {
     var has = await ollama.ListAsync();
     Check("what Ollama has, without its cloud", has is not null && string.Join(",", has.Select(m => $"{m.Name}:{m.Tools}")) == "qwen3.5:9b:True,qwen3.8:27b:True,old:1b:False", has?.Count);
-    Check("the one that fits", AskOllama.Best(has!, 12.9)?.Name == "qwen3.5:9b" && AskOllama.Best(has!, 4) is null);
-    using var none = new AskOllama("http://127.0.0.1:9"); Check("no Ollama", await none.ListAsync() is null);
-    Check("its port", AskOllama.Port(null) == 11434 && AskOllama.Port("0.0.0.0:5000") == 5000 && AskOllama.Port("somewhere.example") == 11434);
+    Check("the one that fits", AiOllama.Best(has!, 12.9)?.Name == "qwen3.5:9b" && AiOllama.Best(has!, 4) is null);
+    using var none = new AiOllama("http://127.0.0.1:9"); Check("no Ollama", await none.ListAsync() is null);
+    Check("its port", AiOllama.Port(null) == 11434 && AiOllama.Port("0.0.0.0:5000") == 5000 && AiOllama.Port("somewhere.example") == 11434);
 }
-bool Public(string a) => AskWeb.IsPublic(IPAddress.Parse(a));
+bool Public(string a) => Internet.IsPublic(IPAddress.Parse(a));
 Check("which addresses are the internet", Public("1.1.1.1") && Public("2606:4700::1111") && !new[] { "10.0.0.1", "192.168.1.1", "172.20.1.1", "100.100.1.1", "169.254.1.1", "::1", "fe80::1", "fd00::1", "::ffff:192.168.1.1", "0.0.0.0" }.Any(Public));
 var longText = string.Join('\n', Enumerable.Range(0, 200).Select(i => i == 150 ? "The price of the moon is 42" : $"Line {i} about nothing at all"));
-Check("keeps the part that matters", AskWeb.Best(longText, "moon price", 500) is var best && best.Contains("42") && best.Length <= 500);
+Check("keeps the part that matters", Internet.Best(longText, "moon price", 500) is var best && best.Contains("42") && best.Length <= 500);
 
 // MARK: The download, and starting it
 var goodHash = Convert.ToHexStringLower(SHA256.HashData(file));
-var model = new AskModel("t", "Test", "", "me/test", "main", "model.gguf", .003, 1, goodHash);
-using (var engine = new AskEngine(Path.Combine(folder, "engine")) { OtherProgram = Environment.ProcessPath, Hub = here })
+var model = new AiModel("t", "Test", "", "me/test", "main", "model.gguf", .003, 1, goodHash);
+using (var engine = new AiEngine(Path.Combine(folder, "engine")) { OtherProgram = Environment.ProcessPath, Hub = here })
 {
     var seenProgress = 0.0;
     await engine.FetchAsync(model, x => seenProgress = x, default);

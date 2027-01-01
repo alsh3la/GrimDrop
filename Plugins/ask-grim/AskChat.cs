@@ -56,14 +56,14 @@ public sealed partial class AskChat
 
     private const int MostRounds = 8, MostParts = 3, MostResult = 7_000, MostHistory = 14_000, MostQuestion = 8_000;
 
-    private readonly Func<CancellationToken, Task<AskRoute>> _engine;
+    private readonly Func<CancellationToken, Task<AiRoute>> _engine;
     private readonly AskRules _rules;
     private readonly Func<AskTool, JsonObject, string, CancellationToken, Task<AskResult>> _do;
     private readonly Action<Action> _run;
     private CancellationTokenSource? _stop;
 
     /// `perform` gets the tool, what the AI filled in, and the question it's for.
-    public AskChat(Func<CancellationToken, Task<AskRoute>> engine, AskRules rules, Func<AskTool, JsonObject, string, CancellationToken, Task<AskResult>> perform, Action<Action> run) =>
+    public AskChat(Func<CancellationToken, Task<AiRoute>> engine, AskRules rules, Func<AskTool, JsonObject, string, CancellationToken, Task<AskResult>> perform, Action<Action> run) =>
         (_engine, _rules, _do, _run) = (engine, rules, perform, run);
 
     public List<Turn> Turns { get; } = [];
@@ -249,7 +249,7 @@ public sealed partial class AskChat
     private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// One answer of the model, shown while it's written.
-    private async Task<(string Text, List<Call> Calls, bool Cut)> SayAsync(AskRoute route, Turn turn, JsonArray messages, List<AskTool> tools, bool think, string before, CancellationToken ct)
+    private async Task<(string Text, List<Call> Calls, bool Cut)> SayAsync(AiRoute route, Turn turn, JsonArray messages, List<AskTool> tools, bool think, string before, CancellationToken ct)
     {
         var body = new JsonObject
         {
@@ -258,7 +258,7 @@ public sealed partial class AskChat
             ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = think },
         };
         if (tools.Count > 0) { body["tools"] = AskTools.ToJson(tools); body["tool_choice"] = "auto"; }
-        using var ask = new HttpRequestMessage(HttpMethod.Post, route.Ollama is null ? "/v1/chat/completions" : "/api/chat") { Content = JsonContent.Create(route.Ollama is null ? body : AskOllama.Body(body, route, think)) };
+        using var ask = new HttpRequestMessage(HttpMethod.Post, route.Ollama is null ? "/v1/chat/completions" : "/api/chat") { Content = JsonContent.Create(route.Ollama is null ? body : AiOllama.Body(body, route, think)) };
         using var answer = await route.Client.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!answer.IsSuccessStatusCode)
         {
@@ -277,7 +277,7 @@ public sealed partial class AskChat
             if (route.Ollama is not null)
             {
                 if (line.Length == 0) continue;
-                part = AskOllama.Line(line, ref counted);
+                part = AiOllama.Line(line, ref counted);
             }
             else
             {

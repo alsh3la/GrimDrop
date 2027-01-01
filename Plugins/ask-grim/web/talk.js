@@ -1,5 +1,6 @@
-// The talk with Ask Grim, drawn the same on its page (js/ask.js) and in Spotlight's window (spotlight.js). Needs esc() from either.
-"use strict";
+// The talk with Ask Grim, drawn the same on its page (page.js) and in Spotlight's window (panel.js).
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const AV_ICONS = {
   asks: '<path d="M12 8v5M12 16.5h.01"/><circle cx="12" cy="12" r="9"/>', done: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', failed: '<path d="M7 7l10 10M17 7 7 17"/>', refused: '<path d="M6 12h12"/>',
@@ -56,11 +57,11 @@ function avText(text) {
 
 /** Typing something longer than a plain command: the AI is loaded meanwhile. */
 let avWarmed = false;
-function avTyped(text) {
+export function avTyped(text, send) {
   if (text.trim().length < 12) { avWarmed = avWarmed && text.length > 0; return; }
   if (avWarmed || /^\s*(skip|next|previous|pause|resume|stop|cancel|volume|set (the )?volume|shut ?down|turn off|restart|الصوت|خل|وقف|كمل|الغ|اطفي|طفي|الاغن|الأغن)/i.test(text)) return;
   avWarmed = true;
-  send("akWarm");
+  send("aiWarm");
 }
 
 function avStep(s) {
@@ -83,7 +84,7 @@ function avTurn(t, view) {
 }
 
 /** Draws only the answers that changed, so a selection or a pressed button in the others stays. Follows the end while it is in view. */
-function avDraw(box, view, scroller = box) {
+export function avDraw(box, view, scroller = box) {
   const near = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
   const more = view.turns.length > box.children.length;
   view.turns.forEach((t, i) => {
@@ -100,17 +101,17 @@ function avDraw(box, view, scroller = box) {
 }
 
 /** The buttons in the talk. `after(what, id)` hears what was pressed. */
-function avListen(box, send, getView, after = () => {}) {
+export function avListen(box, send, getView, after = () => {}) {
   box.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
     const d = b.dataset;
-    if (d.avYes) send("akAnswer", { id: d.avYes, on: true });
-    else if (d.avNo) send("akAnswer", { id: d.avNo, on: false });
-    else if (d.avGood) { send("akRate", { id: d.avGood, good: b.classList.contains("on") ? null : true }); after("good", d.avGood); }
-    else if (d.avBad) { send("akRate", { id: d.avBad, good: b.classList.contains("on") ? null : false }); after("bad", d.avBad); }
-    else if (d.avUrl) send("akLink", { url: d.avUrl });
-    else if ("avCopy" in d) { send("akCopy", { text: b.closest(".av-code").querySelector("pre").textContent }); after("copy"); }
-    else if (d.avAll) { send("akCopy", { text: getView().turns.find((t) => t.id === d.avAll)?.text || "" }); after("copy"); }
+    if (d.avYes) send("answer", { id: d.avYes, on: true });
+    else if (d.avNo) send("answer", { id: d.avNo, on: false });
+    else if (d.avGood) { send("rate", { id: d.avGood, good: b.classList.contains("on") ? null : true }); after("good", d.avGood); }
+    else if (d.avBad) { send("rate", { id: d.avBad, good: b.classList.contains("on") ? null : false }); after("bad", d.avBad); }
+    else if (d.avUrl) send("link", { url: d.avUrl });
+    else if ("avCopy" in d) { send("copy", { text: b.closest(".av-code").querySelector("pre").textContent }); after("copy"); }
+    else if (d.avAll) { send("copy", { text: getView().turns.find((t) => t.id === d.avAll)?.text || "" }); after("copy"); }
   });
 }

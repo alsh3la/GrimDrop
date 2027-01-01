@@ -7,4 +7,6 @@
     <Platform Solution="*|ARM64" Project="ARM64" />
     <Platform Solution="*|x64" Project="x64" />
   </Project>
+  <Project Path="Plugins/GrimPlugin/GrimPlugin.csproj" />
+  <Project Path="Plugins/ask-grim/ask-grim.csproj" />
 </Solution>

@@ -5,6 +5,7 @@ Needs: pip install playwright && playwright install chromium
 import functools
 import http.server
 import io
+import mimetypes
 import os
 import re
 import sys
@@ -14,7 +15,7 @@ import wave
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Web")
-PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "translate", "remote", "vault", "ask", "settings"]
+PAGES = ["home", "send", "files", "clipboard", "games", "boost", "maint", "git", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "translate", "remote", "vault", "addons", "settings"]
 shots = sys.argv[1] if len(sys.argv) > 1 else None
 
 
@@ -36,6 +37,11 @@ with sync_playwright() as p:
     page.on("dialog", lambda d: (errors.append("browser dialog: " + d.message), d.dismiss()))
     # Only Grim itself answers for these addresses.
     page.route("https://*.grim.invalid/**", lambda r: r.fulfill(status=200, body=""))
+    # The page of an add-on comes from the add-on's own folder.
+    def add_on_files(route):
+        add_on, file = re.match(r"https://[^/]+/(.+)-[0-9a-f]{8}/(.+)", route.request.url).groups()
+        route.fulfill(path=os.path.join(WEB, "..", "Plugins", add_on, "web", file), headers={"Access-Control-Allow-Origin": "*", "Content-Type": mimetypes.guess_type(file)[0]})
+    page.route("https://addons.grim.invalid/**", add_on_files)
     page.on("response", lambda r: r.status >= 400 and not r.url.endswith("/favicon.ico") and errors.append(f"{r.status} {r.url}"))
     page.goto(URL)
     page.wait_for_timeout(300)
@@ -146,7 +152,7 @@ with sync_playwright() as p:
     # what Grim has saved wins; an old state still on its way does not undo a change; bad data is repaired
     page.evaluate("""() => { const s = JSON.stringify({ v: 1, items: ["settings", "home", "home", "gone", 5, null, { name: "", icon: "constructor", items: ["git", "git"] }] });
         onMessage({ ...state, sidebar: s }); }""")
-    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "translate", "remote", "vault", "ask", "settings", "home", ["Group", "git"]], order()
+    assert order() == ["send", "files", "clipboard", "games", "boost", "maint", "music", "countdowns", "shortcuts", "apps", "internet", "convert", "capture", "translate", "remote", "vault", "addons", "settings", "home", ["Group", "git"]], order()
     assert page.evaluate("() => navLayout.at(-1).icon") == "folder"
     page.click(".group-btn"); page.evaluate("() => onMessage(state)")
     assert page.is_hidden('[data-page="git"]'), "an old state must not reopen the group"
@@ -1170,7 +1176,7 @@ with sync_playwright() as p:
     page.evaluate("() => { window.itemsWas = cpItems; onMessage({ type: 'captures', items: [] }); }"); assert page.is_visible("#cp-none")
     page.evaluate("() => onMessage({ type: 'captures', items: itemsWas })")
     page.click("#cp-keys"); assert page.is_visible("#cpShot-change")
-    page.click("#cpShot-change"); page.keyboard.press("Control+Shift+9"); assert any("cpShotHotkey" in s for s in sent[-9:]), sent[-9:]
+    page.click("#cpShot-change"); page.keyboard.press("Control+Shift+9"); assert any("cpShotHotkey" in s for s in sent[-8:]), sent[-8:]
     page.click("#cpRec-clear"); expect("cpRecClearHotkey", "no shortcut")
     page.click('[data-page="capture"]'); page.click("#cp-shots"); assert page.is_visible("#page-files")
 
@@ -1233,64 +1239,95 @@ with sync_playwright() as p:
     del errors[errors_were:]                        # the 404 itself
     small.close()
 
+    # add-ons: the list, getting one, its page out of its own folder, its shortcut, its place in the sidebar, and gone again
+    page.click('[data-page="home"]'); page.click('[data-page="addons"]'); expect("addonsShow", "look what is published")
+    assert page.locator("#ad-list .ad").count() == 2 and page.locator("#ad-list b").count() == 0, "an add-on's words are only text"
+    page.click('[data-id="ask-grim"] [data-ad="add"]'); expect("addonAdd {id: ask-grim}", "add it")
+    page.click('[data-id="two"] [data-ad="turn"]'); expect("addonTurn {id: two, on: true}", "turn it on"); page.click('[data-id="two"] [data-ad="update"]'); expect("addonUpdate {id: two}", "the newer one")
+    page.click('[data-id="two"] [data-ad="remove"]'); page.click("#ask-yes"); expect("addonRemove {id: two}", "remove it")
+    page.evaluate("""() => { const was = send; window.send = (cmd, x = {}) => (cmd === "addon" ? console.log("→", `${x.id}.${x.name}`, x.data) : was(cmd, x)); window.adWas = addOns;
+      window.adIs = (over) => onMessage({ ...adWas, list: [{ ...adWas.list[0], ...over }, adWas.list[1]] }); window.tell = (message) => onMessage({ type: "addon", id: "ask-grim", message }); adIs({ fetching: .4 }); }""")
+    assert "40%" in page.inner_text('[data-id="ask-grim"]')
+    page.evaluate("() => adIs({ added: true, on: true, runs: true, page: 'https://addons.grim.invalid/ask-grim-12345678', shortcut: 'Ctrl + Alt + G' })"); page.wait_for_selector('[data-page="addon-ask-grim"]')
+    assert order()[-2:] == ["addon-ask-grim", "settings"], order()
+    page.click("#addon-ask-grim-change"); page.keyboard.press("Control+Shift+7"); assert any("addon-ask-grimHotkey" in s for s in sent[-9:]), sent[-9:]
+    page.click('[data-id="ask-grim"] [data-ad="noKeys"]'); expect("addonClearHotkey {id: ask-grim}", "no shortcut")
+    page.click('[data-id="ask-grim"] [data-ad="open"]'); expect("ask-grim.show", "its page is opened")
+    if shots:
+        page.click('[data-page="addons"]'); page.screenshot(path=os.path.join(shots, "addons.png")); page.click('[data-page="addon-ask-grim"]')
+
     # ask grim: the talk, what has to be allowed, what it can do, the rules, models and options
-    page.click('[data-page="home"]'); page.click('[data-page="ask"]'); expect("akShow", "look at the models")
-    page.evaluate("() => akGo('talk')")
+    page.evaluate("async () => { window.was = (await import('https://addons.grim.invalid/ask-grim-12345678/preview.js')).default; was.forEach(tell); }")
+    for width in (2560, 980, 600):
+        page.set_viewport_size({"width": width, "height": 800})
+        for tab in ("talk", "try", "rules", "options"):
+            page.click(f'#ak-tabs [data-tab="{tab}"]'); page.wait_for_timeout(30)
+            assert page.evaluate("() => document.querySelector('.main').scrollWidth <= document.querySelector('.main').clientWidth"), f"Ask Grim › {tab} is too wide at {width}"
+    page.set_viewport_size({"width": 1240, "height": 800}); page.click('#ak-tabs [data-tab="talk"]')
     assert page.locator("#ak-talk b").count() == 3 and "<b>" in page.inner_text("#ak-talk") and page.locator("#ak-talk .av-code").count() == 1, "an answer's own HTML is only text"
-    assert page.is_visible("#nav-ask"), "something waits to be allowed"
-    page.click('#ak-talk [data-av-yes="s4"]'); expect("akAnswer {id: s4, on: true}", "allow it")
-    page.click('#ak-talk [data-av-no="s4"]'); expect("akAnswer {id: s4, on: false}", "don't")
-    page.click("#ak-talk .av-links .av-link >> nth=0"); expect("akLink {url: https://dotnet.microsoft.com/}", "open a source")
-    page.click("#ak-talk [data-av-copy]"); expect("akCopy {text: Get-ChildItem", "copy the code")
-    page.click('#ak-talk [data-av-good="a2"]'); expect("akRate {id: a2, good: true}", "good")
-    page.click('#ak-talk [data-av-bad="a3"]'); expect("akRate {id: a3, good: false}", "not what I wanted")
-    page.fill("#ak-wrong-text", "Always give the release date"); page.press("#ak-wrong-text", "Enter"); expect("akRemember {text: Always give the release date}", "becomes a rule"); assert page.is_hidden("#ak-wrong")
-    page.fill("#ak-q", "Hello"); page.press("#ak-q", "Shift+Enter"); assert "\n" in page.input_value("#ak-q"); page.press("#ak-q", "Enter"); expect("akAsk {text: Hello}", "ask"); assert page.input_value("#ak-q") == ""
-    page.evaluate("() => { window.akWas = [akView, ak]; onMessage({ ...akView, busy: true }); }"); assert page.is_visible("#ak-stop") and page.is_hidden("#ak-send"); page.click("#ak-stop"); expect("akStop", "stop")
-    page.evaluate("() => onMessage(akWas[0])"); page.click("#ak-new"); expect("akClear", "a new talk")
-    page.evaluate("() => onMessage({ ...akWas[0], turns: [] })"); assert page.is_visible("#ak-empty"); page.click("#ak-first [data-try] >> nth=0"); expect("akAsk {text: Write a PowerShell script that lists my 10 biggest files}", "an example")
-    page.evaluate("() => onMessage({ ...akWas[0], ready: false, turns: [] })"); assert page.is_visible("#ak-get") and page.is_hidden("#ak-bar"); page.click('#ak-get [data-ak-get="qwen4"]'); expect("akFetch {id: qwen4}", "download one")
-    page.click('#ak-get [data-ak-use="ollama:qwen3.8:27b"]'); expect("akSet {key: model, text: ollama:qwen3.8:27b}", "one from Ollama")
-    page.evaluate("() => { onMessage(akWas[0]); onMessage({ ...akWas[1], fetching: 'gemma12', progress: .3 }); }"); page.click('#ak-tabs [data-tab="options"]'); assert "30%" in page.inner_text("#ak-models"); page.click("#ak-models [data-ak-stop]"); expect("akFetchStop", "stop the download")
-    page.evaluate("() => onMessage(akWas[1])"); page.click('#ak-models [data-ak-remove="qwen9"]'); page.click("#ask-yes"); expect("akRemove {id: qwen9}", "remove a model")
-    page.select_option("#ak-think", "always"); expect("akSet {key: think, text: always}", "think first")
-    page.select_option("#ak-keep", "0"); expect("akSet {key: keep, text: 0}", "keep it loaded"); page.click("#ak-free"); expect("akFree", "free the memory")
-    page.click('#ak-tabs [data-tab="talk"]'); page.fill("#ak-q", "skip this song"); assert "akWarm" not in "".join(sent[-2:]), "a plain command doesn't load the AI"; page.fill("#ak-q", "why is my pc slow"); expect("akWarm", "loads while it's typed"); page.fill("#ak-q", "")
-    page.click('#ak-tabs [data-tab="try"]'); page.click('#ak-tries [data-try="شغل قائمة الجيم"]'); expect("akAsk {text: شغل قائمة الجيم}", "in Arabic"); assert page.is_visible("#ak-talk")
+    assert page.is_visible('[data-page="addon-ask-grim"] .nav-dot'), "something waits to be allowed"
+    page.click('#ak-talk [data-av-yes="s4"]'); expect("ask-grim.answer {id: s4, on: true}", "allow it")
+    page.click('#ak-talk [data-av-no="s4"]'); expect("ask-grim.answer {id: s4, on: false}", "don't")
+    page.click("#ak-talk .av-links .av-link >> nth=0"); expect("ask-grim.link {url: https://dotnet.microsoft.com/}", "open a source")
+    page.click("#ak-talk [data-av-copy]"); expect("ask-grim.copy {text: Get-ChildItem", "copy the code")
+    page.click('#ak-talk [data-av-good="a2"]'); expect("ask-grim.rate {id: a2, good: true}", "good")
+    page.click('#ak-talk [data-av-bad="a3"]'); expect("ask-grim.rate {id: a3, good: false}", "not what I wanted")
+    page.fill("#ak-wrong-text", "Always give the release date"); page.press("#ak-wrong-text", "Enter"); expect("ask-grim.remember {text: Always give the release date}", "becomes a rule"); assert page.is_hidden("#ak-wrong")
+    page.fill("#ak-q", "Hello"); page.press("#ak-q", "Shift+Enter"); assert "\n" in page.input_value("#ak-q"); page.press("#ak-q", "Enter"); expect("ask-grim.ask {text: Hello}", "ask"); assert page.input_value("#ak-q") == ""
+    page.evaluate("() => { tell({ ...was[0], busy: true }); }"); assert page.is_visible("#ak-stop") and page.is_hidden("#ak-send"); page.click("#ak-stop"); expect("ask-grim.stop", "stop")
+    page.evaluate("() => tell(was[0])"); page.click("#ak-new"); expect("ask-grim.clear", "a new talk")
+    page.evaluate("() => tell({ ...was[0], turns: [] })"); assert page.is_visible("#ak-empty"); page.click("#ak-first [data-try] >> nth=0"); expect("ask-grim.ask {text: Write a PowerShell script that lists my 10 biggest files}", "an example")
+    page.evaluate("() => tell({ ...was[0], ready: false, turns: [] })"); assert page.is_visible("#ak-get") and page.is_hidden("#ak-bar"); page.click('#ak-get [data-ak-get="qwen4"]'); expect("ask-grim.aiFetch {id: qwen4}", "download one")
+    page.click('#ak-get [data-ak-use="ollama:qwen3.8:27b"]'); expect("ask-grim.aiSet {key: model, text: ollama:qwen3.8:27b}", "one from Ollama")
+    page.evaluate("() => { tell(was[0]); tell({ ...was[1], ai: { ...was[1].ai, fetching: 'gemma12', progress: .3 } }); }"); page.click('#ak-tabs [data-tab="options"]'); assert "30%" in page.inner_text("#ak-models"); page.click("#ak-models [data-ak-stop]"); expect("ask-grim.aiFetchStop", "stop the download")
+    page.evaluate("() => tell(was[1])"); page.click('#ak-models [data-ak-remove="qwen9"]'); page.click("#ask-yes"); expect("ask-grim.aiRemove {id: qwen9}", "remove a model")
+    page.select_option("#ak-think", "always"); expect("ask-grim.set {key: think, text: always}", "think first")
+    page.select_option("#ak-keep", "0"); expect("ask-grim.aiSet {key: keep, text: 0}", "keep it loaded"); page.click("#ak-free"); expect("ask-grim.aiFree", "free the memory")
+    page.click('#ak-tabs [data-tab="talk"]'); page.fill("#ak-q", "skip this song"); assert "aiWarm" not in "".join(sent[-2:]), "a plain command doesn't load the AI"; page.fill("#ak-q", "why is my pc slow"); expect("ask-grim.aiWarm", "loads while it's typed"); page.fill("#ak-q", "")
+    page.click('#ak-tabs [data-tab="try"]'); page.click('#ak-tries [data-try="شغل قائمة الجيم"]'); expect("ask-grim.ask {text: شغل قائمة الجيم}", "in Arabic"); assert page.is_visible("#ak-talk")
     page.click('#ak-tabs [data-tab="rules"]'); page.click('#ak-rules [data-rule="coding.md"]'); assert "Fix the cause" in page.input_value("#ak-rule-text") and page.is_disabled("#ak-rule-save")
-    page.fill("#ak-rule-text", "- Only C#"); page.evaluate("() => onMessage({ ...akWas[1], examples: 4 })"); assert page.input_value("#ak-rule-text") == "- Only C#", "what is being written stays"
+    page.fill("#ak-rule-text", "- Only C#"); page.evaluate("() => tell({ ...was[1], examples: 4 })"); assert page.input_value("#ak-rule-text") == "- Only C#", "what is being written stays"
     page.click('#ak-rules [data-rule="about-me.md"]'); page.click("#ask-no"); assert page.input_value("#ak-rule-name") == "coding.md"
-    page.click("#ak-rule-save"); expect("akRuleSave {name: coding.md, use: coding, about: Read only when", "save a rule file")
-    page.evaluate("() => onMessage({ type: 'askRule', problem: null })"); assert page.is_disabled("#ak-rule-save")
-    page.click("#ak-rule-new"); page.fill("#ak-rule-name", "work"); page.fill("#ak-rule-text", "x"); page.click("#ak-rule-save"); expect("akRuleSave {name: work, use: always", "a new file")
-    page.evaluate("() => onMessage({ type: 'askRule', problem: 'Use letters.' })"); assert page.inner_text("#ak-rule-problem") == "Use letters."
-    page.click('#ak-rules [data-rule="learned.md"]'); page.click("#ask-yes"); page.click("#ak-rule-delete"); page.click("#ask-yes"); expect("akRuleDelete {name: learned.md}", "delete a file")
-    page.click("#ak-forget-habits"); expect("akForget {what: habits}", "forget the habits"); page.click("#ak-rule-folder"); expect("akRuleFolder", "the folder")
-    page.click('#ak-tabs [data-tab="options"]'); page.click("#ak-keys"); page.click("#ak-change"); page.keyboard.press("Control+Shift+7"); assert any("akHotkey" in s for s in sent[-10:]), sent[-10:]
+    page.click("#ak-rule-save"); expect("ask-grim.ruleSave {name: coding.md, use: coding, about: Read only when", "save a rule file")
+    page.evaluate("() => tell({ type: 'rule', problem: null })"); assert page.is_disabled("#ak-rule-save")
+    page.click("#ak-rule-new"); page.fill("#ak-rule-name", "work"); page.fill("#ak-rule-text", "x"); page.click("#ak-rule-save"); expect("ask-grim.ruleSave {name: work, use: always", "a new file")
+    page.evaluate("() => tell({ type: 'rule', problem: 'Use letters.' })"); assert page.inner_text("#ak-rule-problem") == "Use letters."
+    page.click('#ak-rules [data-rule="learned.md"]'); page.click("#ask-yes"); page.click("#ak-rule-delete"); page.click("#ask-yes"); expect("ask-grim.ruleDelete {name: learned.md}", "delete a file")
+    page.click("#ak-forget-habits"); expect("ask-grim.forget {what: habits}", "forget the habits"); page.click("#ak-rule-folder"); expect("ask-grim.ruleFolder", "the folder")
+    page.click('#ak-tabs [data-tab="options"]'); page.click("#ak-keys"); assert page.is_visible("#page-addons")
     # the music it asks this page for
-    does = lambda **args: (page.evaluate("(args) => onMessage({ type: 'askDo', id: 'm1', args })", args), page.wait_for_timeout(80), sent[-1])[2]
+    does = lambda **args: (page.evaluate("(args) => onMessage({ type: 'musicDo', id: 'm1', args })", args), page.wait_for_timeout(80), sent[-1])[2]
     page.evaluate("() => { window.muWas = mu.lists; mu.lists = [{ name: 'Gym', songs: [{ title: 'a', path: 'C:/a.mp3' }] }, { name: 'أغاني الجيم', songs: [] }]; }")
-    assert "akDone {id: m1, text: Playing “Gym”" in does(do="play_playlist", name="my gym playlist", place="pc"), sent[-1]
+    assert "addonMusicDid {id: m1, text: Playing “Gym”" in does(do="play_playlist", name="my gym playlist", place="pc"), sent[-1]
     assert "أغاني الجيم" in does(do="play_playlist", name="اغاني الجيم", place="pc") and "no playlist called" in does(do="play_playlist", name="Jazz", place="pc") and "failed: true" in sent[-1]
     assert "text: The volume" in does(do="volume", volume=30, place="pc") and page.evaluate("Math.round(flpVolume() * 100)") == 30
     assert "command: vol 50" in does(do="volume", volume=50, place="party") and "command: play Halo" in does(do="play_song", name="Halo", place="party")
-    page.evaluate("() => onMessage({ type: 'askDo', id: 'm2', args: { do: 'play_song', name: 'Nothing like it', place: 'pc' } })"); page.wait_for_timeout(300); expect("akDone {id: m2, text: No song like", "says that it isn't there")
-    page.evaluate("() => { mu.lists = muWas; onMessage(akWas[0]); onMessage(akWas[1]); akGo('talk'); }")
+    page.evaluate("() => onMessage({ type: 'musicDo', id: 'm2', args: { do: 'play_song', name: 'Nothing like it', place: 'pc' } })"); page.wait_for_timeout(300); expect("addonMusicDid {id: m2, text: No song like", "says that it isn't there")
+    page.evaluate("() => { mu.lists = muWas; }")
+
+    # turned off: its page is gone, its place in the sidebar is kept
+    page.evaluate("() => { navLayout = navLayout.filter((x) => x !== 'addon-ask-grim'); navLayout.unshift('addon-ask-grim'); saveLayout(); goTo('addon-ask-grim'); adIs({ added: true }); }"); page.wait_for_timeout(50)
+    assert page.locator("#page-addon-ask-grim").count() == 0 and page.is_visible("#page-addons") and page.evaluate("() => navOrder()[0]") == "home" and page.locator(".nav > .nav-item").count() == 20, order()
+    page.evaluate("() => adIs({ added: true, on: true, runs: true, page: 'https://addons.grim.invalid/ask-grim-87654321' })"); page.wait_for_selector('[data-page="addon-ask-grim"]'); assert order()[0] == "addon-ask-grim", order()
+    page.evaluate("() => { onMessage(adWas); navLayout = navPages(); saveLayout(); }"); assert page.evaluate("layoutText()") == ""
 
     # the same talk in Spotlight's window
     spot = page.context.browser.new_context().new_page(); told = []
     spot.on("pageerror", lambda e: errors.append(str(e))); spot.add_init_script("window.chrome = { webview: { addEventListener() {}, postMessage: (m) => window.told(JSON.stringify(m)) } }"); spot.expose_function("told", lambda t: told.append(t))
+    spot.route("https://addons.grim.invalid/**", add_on_files)
     spot.set_viewport_size({"width": 720, "height": 640}); spot.goto(URL.replace("index.html", "spotlight.html"))
-    spot.evaluate("() => { onMessage({ type: 'show', accent: 'violet', ask: true }); onMessage({ type: 'askChat', ready: false, busy: false, model: 'Qwen', turns: [] }); }")
-    spot.click("#talk [data-page]"); spot.wait_for_timeout(60); assert '"askPage"' in told[-1]
-    spot.evaluate("() => onMessage({ type: 'askChat', ready: true, busy: false, model: 'Qwen', turns: [] })"); spot.fill("#q", "Lock my PC"); spot.press("#q", "Enter"); spot.wait_for_timeout(60); assert any('"akAsk","text":"Lock my PC"' in t for t in told) and spot.input_value("#q") == ""
-    spot.evaluate("() => onMessage({ type: 'askChat', ready: true, busy: true, model: 'Qwen', turns: [{ id: 't', question: 'x', text: '', state: 'working', steps: [{ id: 'k', says: 'Restart the PC now', state: 'asks', links: [] }] }] })")
-    spot.press("#q", "Enter"); spot.wait_for_timeout(60); assert not any('"akAnswer"' in t for t in told), "Enter never allows"
+    spot.evaluate("() => { window.PANEL = { id: 'ask-grim', icon: '', page: 'https://addons.grim.invalid/ask-grim-12345678', placeholder: 'Ask' }; window.says = (m) => onMessage({ type: 'panelSays', message: { type: 'talk', busy: false, ready: true, model: 'Qwen', turns: [], ...m } }); onMessage({ type: 'show', accent: 'violet', panel: PANEL }); }"); spot.wait_for_selector("#panel .none"); spot.evaluate("() => says({ ready: false })")
+    spot.click("#panel [data-choose]"); spot.wait_for_timeout(60); assert '"panelPage"' in told[-1]
+    spot.evaluate("() => says({})"); spot.fill("#q", "Lock my PC"); spot.press("#q", "Enter"); spot.wait_for_timeout(60); assert any('"ask","data":{"text":"Lock my PC"}' in t for t in told) and spot.input_value("#q") == ""
+    spot.evaluate("() => says({ busy: true, turns: [{ id: 't', question: 'x', text: '', state: 'working', steps: [{ id: 'k', says: 'Restart the PC now', state: 'asks', links: [] }] }] })")
+    spot.press("#q", "Enter"); spot.wait_for_timeout(60); assert not any('"answer"' in t for t in told), "Enter never allows"
     if shots:
         spot.screenshot(path=os.path.join(shots, "ask-spotlight.png"))
-    spot.click("[data-av-yes]"); spot.wait_for_timeout(60); assert any('"akAnswer","id":"k","on":true' in t for t in told)
-    spot.press("#q", "Backspace"); spot.wait_for_timeout(60); assert spot.is_hidden("#talk") and any('"asking","on":false' in t for t in told), "back to searching"
-    spot.evaluate("() => onMessage({ type: 'results', seq, items: [{ id: 'ask:why so slow', kind: 'ask', title: 'Ask Grim', glyph: 'ask' }] })"); spot.press("#q", "Enter"); spot.wait_for_timeout(60); assert spot.is_visible("#talk")
+    spot.click("[data-av-yes]"); spot.wait_for_timeout(60); assert any('"answer","data":{"id":"k","on":true}' in t for t in told)
+    spot.press("#q", "Backspace"); spot.wait_for_timeout(60); assert spot.is_hidden("#panel") and any('"panel","id":""' in t for t in told), "back to searching"
+    spot.evaluate("() => onMessage({ type: 'results', seq, items: [{ id: 'panel:ask-grim', kind: 'panel', title: 'Ask Grim', svg: PANEL.icon }] })"); spot.fill("#q", "why so slow"); spot.evaluate("() => onMessage({ type: 'results', seq, items: [{ id: 'panel:ask-grim', kind: 'panel', title: 'Ask Grim', svg: '' }] })"); spot.press("#q", "Enter"); spot.wait_for_timeout(60)
+    assert any('"panel","id":"ask-grim","text":"why so slow"' in t for t in told); spot.evaluate("() => { says({}); onMessage({ type: 'panel', panel: PANEL, text: 'why so slow' }); says({}); }"); spot.wait_for_timeout(60)
+    assert spot.is_visible("#panel") and any('"ask","data":{"text":"why so slow"}' in t for t in told), told[-4:]
     spot.close()
 
     # remote: installing, on and off, the ways in, who is connected, the options

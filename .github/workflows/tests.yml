@@ -75,6 +75,10 @@ jobs:
         run: dotnet run --project tests/translate
       - name: Ask Grim (the talk, the rules, the tools, searching)
         run: dotnet run --project tests/ask
+      - name: Add-ons (getting, checking, starting and removing each one)
+        run: |
+          python Plugins/pack.py packed
+          dotnet run --project tests/addons -- packed
       - name: Lyrics (in the song, and LRCLIB)
         run: dotnet run --project tests/lyrics
       - name: Songs from Google Drive

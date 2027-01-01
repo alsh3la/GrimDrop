@@ -40,7 +40,6 @@ public sealed partial class MainWindow : Window
     public MusicBotLink MusicBot { get; }
     public DiscordMusic DiscordMusic { get; }
     public Spotlight Spotlight { get; }
-    public AskGrim Ask { get; }
     public Shelf Shelf { get; }
     public PhoneSpeaker Speaker { get; }
     public WebBridge Bridge => _bridge;
@@ -49,6 +48,7 @@ public sealed partial class MainWindow : Window
     public Capture Capture { get; }
     public ScreenTranslate Translate { get; }
     public Awake Awake { get; }
+    public AddOns AddOns { get; }
     public PowerTimer PowerTimer { get; }
     private readonly PowerWarning _powerWarning;
     public Displays Displays { get; } = new();
@@ -199,9 +199,8 @@ public sealed partial class MainWindow : Window
         Speaker.Changed += () => Session.SetQuiet(Speaker.ConnectedId != null);
         Session.IncomingCall += peer => Notify($"Incoming call on {peer}", "Answer on the phone, or in Phone Link if it's set up.", ShowWindow);
         Session.SpeakerRequested += (peer, on) => { if (on) _ = Speaker.ConnectByNameAsync(peer); else Speaker.Disconnect(); };
-        Ask = new AskGrim(this);
-        Ask.Notice += (title, text) => Notify(title, text, () => { ShowWindow(); _bridge?.Navigate("ask"); });
         Spotlight = new Spotlight(this, DispatcherQueue);
+        AddOns = new AddOns(this);
         MyApps = new MyApps(Spotlight.Search, AppPaths.File("apps.json"), ui);
 
         _bridge = new WebBridge(this, Web, Session);
@@ -212,6 +211,7 @@ public sealed partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            AddOns.Dispose();
             Vault.Dispose();
             _shortcutKeys.Dispose();
             NetUsage.Dispose();
@@ -229,7 +229,6 @@ public sealed partial class MainWindow : Window
             Grab.Dispose();
             Capture.Dispose();
             Translate.Dispose();
-            Ask.Dispose();
             _tray.Dispose();
             _bridge.Dispose();
             Session.Dispose();
@@ -246,6 +245,7 @@ public sealed partial class MainWindow : Window
                                 "Start Grim (or Visual Studio) normally to drag and drop. The Files and Folder buttons still work.";
 
         _ = _bridge.StartAsync();
+        _ = AddOns.StartAsync();
         Remote.Start();
         _ = Session.StartAsync();
     }
@@ -378,7 +378,6 @@ public sealed partial class MainWindow : Window
         if (DiscordMusic.Playing) return "music plays in Discord";
         if (_bridge?.PlaysSound == true) return "a song or video plays in Grim";
         if (Capture.Now != Capture.Phase.Off) return "the screen is being recorded";
-        if (Ask.Chat.Busy || Ask.Fetching is not null) return "Ask Grim is working";
         if (Remote.Guests.Count > 0 || Remote.Busy is not null) return "this PC is being controlled from another device";
         if (Awake.IsOn) return "Grim keeps the PC awake";
         if (PowerTimer.On) return "the shutdown timer is on";
@@ -387,6 +386,7 @@ public sealed partial class MainWindow : Window
         if (Files.Ops.Progress is not null) return "files are being moved or copied";
         if (Apps.Updates.Busy == "updating" || Apps.Busy is not null) return "apps are being updated or uninstalled";
         if (Converter.Busy) return "files are being converted";
+        if (AddOns.Busy is { } addOn) return addOn;
         if (NetUsage.Live is not null) return "Grim measures the internet use";
         // A window someone may be using: only after 10 minutes without mouse or keyboard.
         if (AppWindow.IsVisible && AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized } && IdleMinutes() < 10)
@@ -527,6 +527,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// Tray notification, only while the window isn't in front (otherwise the page already shows it).
+    /// Somebody looks at Grim's window.
     public bool InFront => _active && AppWindow.IsVisible;
 
     public void Notify(string title, string text, Action? onClick = null)
@@ -621,6 +622,25 @@ public sealed partial class MainWindow : Window
         picker.FileTypeFilter.Add(SetupBackup.Extension);
         InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
         return (await picker.PickSingleFileAsync())?.Path;
+    }
+
+    /// A file of one of these types (".html"), or null.
+    public async Task<string?> PickFileAsync(string[] types)
+    {
+        var picker = new FileOpenPicker();
+        foreach (var type in types.DefaultIfEmpty("*")) picker.FileTypeFilter.Add(type);
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return (await picker.PickSingleFileAsync())?.Path;
+    }
+
+    /// Where to save a file with this name, or null.
+    public async Task<string?> PickTargetAsync(string name)
+    {
+        var type = Path.GetExtension(name);
+        var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = Path.GetFileNameWithoutExtension(name) };
+        picker.FileTypeChoices.Add(type.TrimStart('.').ToUpperInvariant(), [type]);
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return (await picker.PickSaveFileAsync())?.Path;
     }
 
     /// A folder chosen by the user, or null.

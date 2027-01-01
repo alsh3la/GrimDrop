@@ -14,8 +14,8 @@
     <LangVersion>preview</LangVersion>
     <!-- ScreenRecorder.cs calls Direct3D itself -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- tests\protocol is a project of its own -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**</DefaultItemExcludes>
+    <!-- tests\protocol is a project of its own, and so is each add-on in Plugins: they aren't part of Grim -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;Plugins\**</DefaultItemExcludes>
     <!-- Program.cs has Main (sets the DLL path for the one-file Grim.exe) -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
 
@@ -71,6 +71,11 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.*" />
     <!-- Apps: updates through winget (AppUpdates.cs) -->
     <PackageReference Include="Microsoft.WindowsPackageManager.ComInterop" Version="1.29.380" />
+  </ItemGroup>
+
+  <!-- What Grim and its add-ons know of each other (AddOns.cs); nothing else of Plugins goes in -->
+  <ItemGroup>
+    <ProjectReference Include="Plugins\GrimPlugin\GrimPlugin.csproj" GlobalPropertiesToRemove="Platform;PublishProfile;PublishDir;OutDir;OutputPath;_CommandLineDefinedOutputPath" SetPlatform="" />
   </ItemGroup>
 
   <!-- Set by the Release workflow: only published builds install and update themselves (AppInstall.cs) -->

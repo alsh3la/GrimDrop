@@ -306,22 +306,6 @@ stop a recording; a third, for the whole screen at once, has no keys until you c
 - Good to know: a recorded window is its place on the screen, so what is moved over it is recorded too. Screens wider than 4096 pixels are made smaller.
   A recording ends by itself when less than 1 GB is free. Until it is complete the file is called `.part`; one cut off by a crash can't be played.
 
-## Ask Grim
-Sidebar › **Ask Grim**, or Ctrl+Alt+G from anywhere (the small window is Spotlight's). An AI on this PC that answers and does things in Grim. English and Arabic.
-- **The model only understands, Grim acts** (`AskTools.cs`): music on this PC and in the party and Discord bots, the shutdown timer, keep awake, apps, files, countdowns, PC status,
-  Grim's pages. Every tool has fixed choices that are checked before anything happens. It can't delete, type, click or run commands.
-- **Asks first** before shutting down, restarting, sleeping or signing out, and before anything that follows words from the internet (`AskGrim.cs`).
-- **Models** (`AskEngine.cs`): Qwen 3.5 9B (normal), Qwen 3.5 4B (light), Gemma 4 12B, all Apache-2.0. Fetched once from Hugging Face into `%LOCALAPPDATA%\Grim\Ask`, pinned by hash, and run by
-  llama.cpp (MIT, Vulkan, so any graphics card) as a process of its own that only listens on this PC and ends with Grim.
-- **With Ollama** (`AskOllama.cs`): a model that Ollama already has can be used instead, and is chosen by itself when Grim has none of its own. Models in Ollama's cloud aren't listed, because they send the questions away.
-- **Plain commands** such as "skip" or "shut down in 2 hours" (`AskQuick.cs`) are done without the AI, so nothing is loaded.
-- **Memory**: loaded while a longer question is typed, freed after 10 minutes (adjustable) and when a game starts.
-- **Thinking first** is only for hard questions by default (`AskChat.Hard`); commands are answered straight away.
-- **Your rules** (`AskRules.cs`, `AskStart.cs`): Markdown files in `%LOCALAPPDATA%\Grim\Ask\Rules`, edited in Grim or any editor. `coding.md` and its kind are only sent with questions about code. What it learned (facts,
-  corrections, habits) is a list you can edit. The model itself isn't trained. All of it is in the backup, except the habits.
-- **The internet** (`AskWeb.cs`): a search without a key or account; only the search words and the address of an opened page leave the PC. The sources are shown. Can be turned off.
-- Tests: `tests/ask` (a fake model), `tests/ask/models` (the real ones) and `tests/ask/app.py` (the real app), the last two in the *Ask Grim* workflow.
-
 ## Translate
 Sidebar › **Translate** reads text and codes on the screen (`ScreenTranslate.cs`). Default shortcuts: Ctrl+Alt+L for text, Ctrl+Alt+Q for a QR code. Also in Spotlight.
 - **Text**: drag over an area or click a window. Windows OCR reads it (`ScreenText.cs`), lines become whole sentences (`TranslateRules.cs`), and a small window beside it
@@ -333,6 +317,17 @@ Sidebar › **Translate** reads text and codes on the screen (`ScreenTranslate.c
   when you say so; only web and mail addresses can be opened.
 - **In games** nothing is drawn over the game: the whole screen is read and the answer waits on the page.
 - The page also translates typed text, and lists recent ones (in memory only).
+
+## Add-ons
+Sidebar › **Add-ons**: extra tools that aren't part of Grim. Each one is a program of its own in [`Plugins`](Plugins/README.md), published beside Grim and downloaded only when you press **Add**.
+- **Off or not added, it uses nothing**: Grim doesn't load it. **Remove** deletes it, its data and what it downloaded.
+- **Getting them** (`AddOnStore.cs`): from this repository's release `addons-v1`. The list there has each file's fingerprint (SHA-256); a file that doesn't match is thrown away, and it's checked again at each start.
+  Nothing is asked of the internet while no add-on is added and the page isn't opened.
+- **Updates**: with Grim's automatic updates on, a newer add-on is taken a moment after Grim starts, when it isn't busy. Otherwise the page has an **Update** button.
+- **What they get from Grim** (`AddOns.cs`, `AddOnActions.cs`): a page in the sidebar, a part of Spotlight's window, a shortcut, and a fixed list of things to do. An add-on runs inside Grim with the same rights,
+  so there are only the ones from this repository.
+- **Publishing**: *Actions › Add-ons › Run workflow* publishes them without a new Grim; the Release workflow does it too.
+- The ones there are: [Ask Grim](Plugins/ask-grim/README.md).
 
 ## Remote
 Sidebar › **Remote** shows this PC in a browser on another device, such as the iPhone, and lets it be controlled there. The work is done by
@@ -519,6 +514,10 @@ python -m unittest discover tests      # the music bot on the PC
 dotnet run --project tests/party       # the music bot in a PlayStation party without an emulator
 dotnet run --project tests/botfiles    # fetching the music bot's files from GitHub
 dotnet run --project tests/sync        # signing in and syncing, with the account service running here
+python Plugins/pack.py packed && dotnet run --project tests/addons -- packed   # the add-ons: getting, checking, starting and removing each one
+dotnet run --project tests/ask         # Ask Grim with a fake model: the talk, the rules, the tools, searching
+dotnet run --project tests/ask/models -- qwen4  # the same questions to a real model (downloads 3 to 7 GB)
+python tests/ask/app.py Grim.exe       # add-ons and Ask Grim in the real app (Windows, a build machine)
 dotnet run --project tests/backup      # backing up and restoring the setup
 dotnet run --project tests/files       # the list of files behind the Files page, folders, tags, storage
 dotnet run --project tests/changes     # moving, copying, deleting and undoing files, also when cut off in the middle
@@ -534,9 +533,6 @@ dotnet run --project tests/categories  # your own app categories: what is allowe
 dotnet run --project tests/shortcutkeys # typing them into a real text box (Windows)
 dotnet run --project tests/apps        # installed apps, uninstalling one, updates (Windows, a build machine: it updates an app)
 dotnet run --project tests/capture     # a screenshot and two recordings of a real window (Windows, with a desktop)
-dotnet run --project tests/ask         # Ask Grim with a fake model: the talk, the rules, the tools, searching
-dotnet run --project tests/ask/models -- qwen4  # the same questions to a real model (downloads 3 to 7 GB)
-python tests/ask/app.py Grim.exe       # Ask Grim in the real app (Windows, a build machine)
 dotnet run --project tests/translate   # translating and codes: the rules, codes, a real download
 python tests/translate/app.py Grim.exe  # text and a code on the screen in the real app (Windows, a build machine)
 dotnet run --project tests/remote      # the Remote page with the real TailRemote (Windows, a build machine: it installs it; only the rules: -- --rules)

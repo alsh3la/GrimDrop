@@ -8,19 +8,19 @@ using System.Security.Cryptography;
 namespace Drop;
 
 /// An AI that runs on this PC. Gigabytes is its download, Memory what it takes on the graphics card with room for a talk.
-public sealed record AskModel(string Id, string Name, string About, string Repo, string Commit, string File, double Gigabytes, double Memory, string Hash);
+public sealed record AiModel(string Id, string Name, string About, string Repo, string Commit, string File, double Gigabytes, double Memory, string Hash);
 
 /// Gets and runs the AI behind Ask Grim: llama.cpp's own server (MIT, https://github.com/ggml-org/llama.cpp) and a model file from Hugging Face.
 /// Both are pinned and checked. The server listens on this PC only, wants a key that changes every time, and ends with Grim.
-public sealed class AskEngine(string folder) : IDisposable
+public sealed class AiEngine(string folder) : IDisposable
 {
-    public static readonly IReadOnlyList<AskModel> Models =
+    public static readonly IReadOnlyList<AiModel> Models =
     [
         new("qwen9", "Qwen 3.5 9B", "The best balance for a 12 GB graphics card", "unsloth/Qwen3.5-9B-GGUF", "main", "Qwen3.5-9B-Q4_K_M.gguf", 5.7, 7.5, "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"),
         new("qwen4", "Qwen 3.5 4B", "Lighter and quicker, and makes more mistakes", "unsloth/Qwen3.5-4B-GGUF", "main", "Qwen3.5-4B-Q4_K_M.gguf", 2.7, 4.5, "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
         new("gemma12", "Gemma 4 12B", "Google's. The largest one that fits in 12 GB", "unsloth/gemma-4-12B-it-qat-GGUF", "main", "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf", 6.7, 9, "90fd44e29e0d7cffeb0fd00dc73cfdab9ed0b0e95306ecf7821ea634c940c370"),
     ];
-    public static AskModel Model(string id) => Models.FirstOrDefault(m => m.Id == id) ?? Models[0];
+    public static AiModel Model(string id) => Models.FirstOrDefault(m => m.Id == id) ?? Models[0];
 
     /// The build that works with every graphics card (Vulkan), and with the processor when there is none.
     private const string Build = "b13171";
@@ -29,7 +29,7 @@ public sealed class AskEngine(string folder) : IDisposable
 
     public string Folder => folder;
     private string ProgramFolder => Path.Combine(folder, $"llama-{Build}");
-    private string FileOf(AskModel m) => Path.Combine(folder, "models", m.File);
+    private string FileOf(AiModel m) => Path.Combine(folder, "models", m.File);
 
     /// For tests: another program, another address and other fingerprints.
     public string? OtherProgram { get; init; }
@@ -37,14 +37,14 @@ public sealed class AskEngine(string folder) : IDisposable
     public string Releases { get; init; } = "https://github.com/ggml-org/llama.cpp/releases/download";
 
     private string? Program => OtherProgram ?? (File.Exists(Path.Combine(ProgramFolder, "ready")) ? Directory.EnumerateFiles(ProgramFolder, "llama-server.exe", SearchOption.AllDirectories).FirstOrDefault() : null);
-    public bool Here(AskModel m) => Program is not null && File.Exists(FileOf(m));
+    public bool Here(AiModel m) => Program is not null && File.Exists(FileOf(m));
     /// What is left of a download that was stopped, from 0 to 1.
-    public double Begun(AskModel m) => new FileInfo(FileOf(m) + ".part") is { Exists: true } f ? Math.Min(.99, f.Length / (m.Gigabytes * 1e9)) : 0;
+    public double Begun(AiModel m) => new FileInfo(FileOf(m) + ".part") is { Exists: true } f ? Math.Min(.99, f.Length / (m.Gigabytes * 1e9)) : 0;
 
     // MARK: Getting it
 
     /// `progress` goes from 0 to 1. A download that was stopped goes on from where it was.
-    public async Task FetchAsync(AskModel m, Action<double> progress, CancellationToken ct)
+    public async Task FetchAsync(AiModel m, Action<double> progress, CancellationToken ct)
     {
         Directory.CreateDirectory(Path.Combine(folder, "models"));
         if (new DriveInfo(Path.GetFullPath(folder)).AvailableFreeSpace is var free && !File.Exists(FileOf(m)) && free < m.Gigabytes * (1 - Begun(m)) * 1e9 + 2e9)
@@ -116,7 +116,7 @@ public sealed class AskEngine(string folder) : IDisposable
         File.Move(part, file, overwrite: true);
     }
 
-    public void Remove(AskModel m)
+    public void Remove(AiModel m)
     {
         if (_running == m) Stop();
         for (var i = 0; ; i++)
@@ -130,16 +130,16 @@ public sealed class AskEngine(string folder) : IDisposable
     private Process? _process;
     private ProcessJob? _job;
     private HttpClient? _client;
-    private AskModel? _running;
+    private AiModel? _running;
     private readonly Queue<string> _said = new();
 
-    public AskModel? Running => _process is { HasExited: false } ? _running : null;
+    public AiModel? Running => _process is { HasExited: false } ? _running : null;
     public bool Starting { get; private set; }
     /// It started, or it's gone.
     public event Action? Changed;
 
     /// A client that talks to the model, which is started first when it isn't running.
-    public async Task<HttpClient> StartAsync(AskModel m, CancellationToken ct)
+    public async Task<HttpClient> StartAsync(AiModel m, CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
         try

@@ -1,6 +1,7 @@
-"""Opens the real Grim, downloads the light model in it and asks it to do things.   python tests/ask/app.py Grim.exe [folder for screenshots]
+"""Opens the real Grim, adds Ask Grim on the Add-ons page, downloads the light model in it, asks it to do things, and removes it again.   python tests/ask/app.py Grim.exe [folder for screenshots]
 
-For a build machine with a desktop: run as administrator. It presses keys and writes Grim's settings. Needs: pip install playwright pillow
+For a build machine with a desktop: run as administrator. It presses keys and writes Grim's settings. The add-ons have to be beside Grim.exe: python Plugins/pack.py <its folder>/Plugins
+Needs: pip install playwright pillow
 """
 import ctypes
 import json
@@ -64,30 +65,43 @@ try:
             raise SystemExit(f"{name} didn't open: {seen}")
 
         page = find("/index.html")
-        page.wait_for_function("() => ak !== null", timeout=30000)
-        page.click('[data-page="ask"]')
-        check(len(page.evaluate("ak.rules.map((r) => r.name)")) == 4, "the first rules are there", page.evaluate("ak.rules"))
+        page.wait_for_function("() => addOns !== null", timeout=30000)
+        page.evaluate("""() => { window.said = {}; wv.addEventListener("message", (e) => { if (e.data.type === "addon") said[e.data.message.type] = e.data.message; }); }""")
+        page.click('[data-page="addons"]')
+        page.wait_for_selector('[data-id="ask-grim"] [data-ad="add"]', timeout=30000)
+        page.screenshot(path=str(shots / "0-add-ons.png"))
+        check(page.locator('[data-page="addon-ask-grim"]').count() == 0, "nothing of it is there before")
+        page.click('[data-id="ask-grim"] [data-ad="add"]')
+        try:
+            page.wait_for_selector('[data-page="addon-ask-grim"]', timeout=60000)
+        finally:
+            page.screenshot(path=str(shots / "0-added.png"))
+            print("    ", page.inner_text("#ad-list").replace("\n", " | "), flush=True)
+        check(page.evaluate("addOns.list.find((a) => a.id === 'ask-grim').shortcut") == "Ctrl + Alt + G", "its shortcut works", page.evaluate("addOns.list"))
+        page.click('[data-page="addon-ask-grim"]')
+        page.wait_for_function("() => said.all && said.talk", timeout=30000)
+        check(len(page.evaluate("said.all.rules.map((r) => r.name)")) == 4, "the first rules are there", page.evaluate("said.all.rules"))
         check(page.is_visible("#ak-get"), "it asks for a model first")
         page.screenshot(path=str(shots / "1-choose.png"))
         page.click('#ak-get [data-ak-get="qwen4"]')
         try:
-            page.wait_for_function("() => akView.ready || ak.problem", timeout=900000)
+            page.wait_for_function("() => said.talk.ready || said.all.ai.problem", timeout=900000)
         finally:
             page.screenshot(path=str(shots / "2-downloaded.png"))
-        check(page.evaluate("akView.ready"), "the model is downloaded", page.evaluate("ak.problem"))
+        check(page.evaluate("said.talk.ready"), "the model is downloaded", page.evaluate("said.all.ai.problem"))
 
         def ask(text, allow=None, seconds=420):
-            before = page.evaluate("akView.turns.length")
-            page.evaluate("(t) => akAsk(t)", text)
-            page.wait_for_function("(n) => akView.turns.length > n", arg=before, timeout=20000)
+            before = page.evaluate("said.talk.turns.length")
+            page.evaluate("(t) => send('addon', { id: 'ask-grim', name: 'ask', data: { text: t } })", text)
+            page.wait_for_function("(n) => said.talk.turns.length > n", arg=before, timeout=20000)
             until = time.time() + seconds
-            while time.time() < until and page.evaluate("akView.busy"):
-                waits = page.evaluate("akView.turns.at(-1).steps.find((s) => s.state === 'asks')?.id")
+            while time.time() < until and page.evaluate("said.talk.busy"):
+                waits = page.evaluate("said.talk.turns.at(-1).steps.find((s) => s.state === 'asks')?.id")
                 if waits and allow is not None:
                     page.screenshot(path=str(shots / "allow.png"))
                     page.click(f'#ak-talk [{"data-av-yes" if allow else "data-av-no"}="{waits}"]')
                 time.sleep(.5)
-            t = page.evaluate("akView.turns.at(-1)")
+            t = page.evaluate("said.talk.turns.at(-1)")
             print("    ", text, "→", [(s["says"], s["state"], s.get("note")) for s in t["steps"]], "|", t["text"][:200], "|", t.get("problem"), flush=True)
             return t
 
@@ -111,14 +125,32 @@ try:
         time.sleep(1)
         press("G")
         spot = find("/spotlight.html")
-        spot.wait_for_function("() => asking && view.turns.length > 0", timeout=20000)
+        spot.wait_for_function("() => panel?.view && document.querySelectorAll('#panel .av-turn').length > 0", timeout=20000)
         time.sleep(1)
         ImageGrab.grab().save(shots / "4-small-window.png")
-        check(spot.is_visible("#talk"), "the shortcut opens the talk")
+        check(spot.is_visible("#panel"), "the shortcut opens the talk")
 
-        page.evaluate("() => send('akFree')")
+        page.evaluate("() => send('addon', { id: 'ask-grim', name: 'aiFree', data: {} })")
         time.sleep(3)
         check(servers() == 0, "the memory is free again", servers())
+
+        home = data / "Plugins"
+        user32.ShowWindow(user32.FindWindowW(None, "Grim"), 9)
+        page.click('[data-page="addons"]')
+        page.click('[data-id="ask-grim"] [data-ad="turn"]')
+        page.wait_for_selector('[data-page="addon-ask-grim"]', state="detached", timeout=10000)
+        check((home / "Data" / "ask-grim" / "keep").is_dir(), "turned off: what it keeps stays")
+        page.click('[data-id="ask-grim"] [data-ad="turn"]')
+        page.click('[data-page="addon-ask-grim"]', timeout=20000)
+        check(page.is_visible("#ak-bar"), "turned on again: the model is still there")
+        page.screenshot(path=str(shots / "5-on-again.png"))
+        page.click('[data-page="addons"]')
+        page.click('[data-id="ask-grim"] [data-ad="remove"]')
+        page.click("#ask-yes")
+        page.wait_for_selector('[data-id="ask-grim"] [data-ad="add"]', timeout=20000)
+        time.sleep(1)
+        left = [str(f.relative_to(home)) for f in home.rglob("*") if f.is_file()]
+        check(sorted(left) == ["catalog.json", "installed.json"], "removed: nothing of it is left, the model neither", left)
 finally:
     grim.kill()
     grim.wait()
@@ -126,5 +158,5 @@ finally:
     check(servers() == 0, "the AI ends with Grim", servers())
     log = data / "Logs"
     for file in sorted(log.glob("*"))[-1:] if log.is_dir() else []:
-        print("\n".join(l for l in file.read_text(encoding="utf-8", errors="replace").splitlines() if "ask" in l.lower() or "ERR" in l)[-4000:])
+        print("\n".join(l for l in file.read_text(encoding="utf-8", errors="replace").splitlines() if "ask" in l.lower() or "add-on" in l or "ERR" in l)[-4000:])
 raise SystemExit(1 if failed else 0)

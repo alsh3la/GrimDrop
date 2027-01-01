@@ -6,6 +6,7 @@
 
 // A page's name, or { id, name, icon, open, items: [page names] }. Groups don't go inside groups.
 const NAV_DEFAULT = [...document.querySelectorAll(".nav-item")].map((b) => b.dataset.page);
+const ADDON_PAGE = /^addon-[a-z][a-z0-9-]{1,39}$/;       // the page of an add-on: its button comes and goes (addons.js), its place is remembered
 const navButtons = Object.fromEntries([...document.querySelectorAll(".nav-item")].map((b) => [b.dataset.page, b]));
 const nav = document.querySelector(".nav");
 const MAX_GROUPS = 20, MAX_GROUP_NAME = 24;
@@ -56,9 +57,11 @@ let navFromApp = null;                       // the text Grim sent last
 function parseLayout(text) {
   let items = null;
   try { items = JSON.parse(text || "null")?.items; } catch {}
-  if (!Array.isArray(items)) return [...NAV_DEFAULT];
+  if (!Array.isArray(items)) return navPages();
   const left = new Set(NAV_DEFAULT), ids = new Set(), out = [];
-  const take = (p) => typeof p === "string" && left.delete(p);
+  Object.keys(navButtons).forEach((p) => left.add(p));
+  const gone = new Set();
+  const take = (p) => typeof p === "string" && (left.delete(p) || (!navButtons[p] && ADDON_PAGE.test(p) && !gone.has(p) && !!gone.add(p)));
   for (const e of items) {
     if (take(e)) out.push(e);
     else if (e && typeof e === "object" && Array.isArray(e.items) && ids.size < MAX_GROUPS) {
@@ -78,10 +81,23 @@ const isGroup = (e) => typeof e === "object";
 const groupById = (id) => navLayout.find((e) => isGroup(e) && e.id === id);
 const listOf = (group) => (group ? groupById(group).items : navLayout);
 /** Pages in the order they are shown: Ctrl+1…9 and search use it. */
-const navOrder = () => navLayout.flatMap((e) => (isGroup(e) ? e.items : [e]));
+const navOrder = () => navLayout.flatMap((e) => (isGroup(e) ? e.items : [e])).filter((p) => navButtons[p]);
+/** The pages as they come: an add-on's before Settings. */
+const navPages = () => [...NAV_DEFAULT.slice(0, -1), ...Object.keys(navButtons).filter((p) => ADDON_PAGE.test(p)), NAV_DEFAULT.at(-1)];
+
+/** An add-on's page came (with its button) or went (without). */
+function navAddOn(page, button) {
+  if (button) navButtons[page] = button; else delete navButtons[page];
+  if (button && !navLayout.some((e) => e === page || (isGroup(e) && e.items.includes(page)))) {
+    const at = navLayout.indexOf("settings");
+    navLayout.splice(at < 0 ? navLayout.length : at, 0, page);
+  }
+  renderNav();
+}
 
 function layoutText() {
-  const plain = navLayout.length === NAV_DEFAULT.length && navLayout.every((e, i) => e === NAV_DEFAULT[i]);
+  const pages = navPages(), shown = navLayout.filter((e) => isGroup(e) || navButtons[e]);
+  const plain = shown.length === pages.length && shown.every((e, i) => e === pages[i]);
   return plain ? "" : JSON.stringify({ v: 1, items: navLayout });
 }
 function saveLayout() {
@@ -107,11 +123,14 @@ function renderNav() {
   const focused = nav.contains(document.activeElement) ? document.activeElement : null;
   const focusedGroup = focused?.closest(".group-head")?.parentElement.dataset.group;
   const focusedEdit = focused?.classList.contains("group-edit");
-  nav.replaceChildren(...navLayout.map((e) => (isGroup(e) ? groupElement(e) : navButtons[e])));
+  nav.replaceChildren(...navLayout.map((e) => (isGroup(e) ? groupElement(e) : navButtons[e] || navHole())));
   if (focusedGroup) nav.querySelector(`[data-group="${CSS.escape(focusedGroup)}"] ${focusedEdit ? ".group-edit" : ".group-btn"}`)?.focus();
   else focused?.focus();
   applySidebar();
 }
+
+/** Keeps the place of an add-on that isn't here now. */
+function navHole() { const i = document.createElement("i"); i.hidden = true; return i; }
 
 function groupElement(g) {
   const el = document.createElement("div");
@@ -125,7 +144,8 @@ function groupElement(g) {
   el.querySelector("span").textContent = g.name;
   el.querySelector(".group-edit").setAttribute("aria-label", `Name and icon of ${g.name}`);
   const items = el.querySelector(".group-items");
-  if (g.items.length) items.append(...g.items.map((p) => navButtons[p]));
+  const here = g.items.filter((p) => navButtons[p]);
+  if (here.length) items.append(...here.map((p) => navButtons[p]));
   else items.innerHTML = '<div class="group-empty">Drag pages here</div>';
   return el;
 }
@@ -146,13 +166,14 @@ nav.addEventListener("click", (e) => {
 function openGroupMenu(g, head) {
   menu.innerHTML = '<div class="menu-title"></div>';
   menu.firstChild.textContent = g.name;
-  for (const p of g.items) {
+  const here = g.items.filter((p) => navButtons[p]);
+  for (const p of here) {
     const b = document.createElement("button");
     b.textContent = navButtons[p].querySelector("span").textContent;
     b.onclick = () => goTo(p);                              // the click then closes the menu
     menu.append(b);
   }
-  if (!g.items.length) menu.insertAdjacentHTML("beforeend", '<div class="menu-title">No pages in this group yet.</div>');
+  if (!here.length) menu.insertAdjacentHTML("beforeend", '<div class="menu-title">No pages in this group yet.</div>');
   menu.classList.remove("hidden");
   const r = head.getBoundingClientRect();
   menu.style.minWidth = "";
@@ -178,7 +199,7 @@ $("side-done").onclick = () => setSideEditing(false);
 $("side-reset").onclick = async () => {
   if (!await ask("Reset the sidebar?", "Your groups are removed and every page goes back to its first place.", "Reset", true)) return;
   closeGroupEditor();
-  navLayout = [...NAV_DEFAULT];
+  navLayout = navPages();
   saveLayout();
 };
 $("side-add").onclick = (e) => {
@@ -359,6 +380,7 @@ function spotAt(y, whole) {
   let end = null;
   for (const [i, entry] of navLayout.entries()) {
     const el = nav.children[i], r = el.getBoundingClientRect();
+    if (el.hidden) continue;
     end = r;
     if (y > r.bottom) continue;
     if (whole || !isGroup(entry)) {
@@ -368,10 +390,11 @@ function spotAt(y, whole) {
     const head = el.querySelector(".group-head"), h = head.getBoundingClientRect();
     if (y < h.top + h.height * 0.3) return { group: null, index: i, line: line(r, r.top) };
     if (!entry.open && y > h.bottom - h.height * 0.2) return { group: null, index: i + 1, line: line(r, r.bottom) };
-    if (!entry.open || !entry.items.length) return { group: entry.id, index: entry.items.length, into: head };
+    const pages = entry.items.filter((p) => navButtons[p]);
+    if (!entry.open || !pages.length) return { group: entry.id, index: entry.items.length, into: head };
     const rows = [...el.querySelectorAll(".nav-item")].map((b) => b.getBoundingClientRect());
     const at = rows.findIndex((b) => y < b.top + b.height / 2);
-    return at < 0 ? { group: entry.id, index: rows.length, line: line(rows.at(-1), rows.at(-1).bottom) } : { group: entry.id, index: at, line: line(rows[at], rows[at].top) };
+    return at < 0 ? { group: entry.id, index: entry.items.length, line: line(rows.at(-1), rows.at(-1).bottom) } : { group: entry.id, index: entry.items.indexOf(pages[at]), line: line(rows[at], rows[at].top) };
   }
   return { group: null, index: navLayout.length, line: line(end, end.bottom) };
 }

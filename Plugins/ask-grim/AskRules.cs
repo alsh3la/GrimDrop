@@ -7,7 +7,8 @@ namespace Drop;
 
 /// What makes Ask Grim yours: rules in plain .md files you can edit anywhere, answers you marked as good, and what you ask for most.
 /// The model itself never changes. What fits the question is read again each time, so an edit counts from the next question on, and everything can be seen and taken back.
-public sealed partial class AskRules(string folder)
+/// What goes along in a backup is in `folder`; what belongs to this PC (the habits) is in `here`.
+public sealed partial class AskRules(string folder, string here)
 {
     /// `Use` is when the file is read: always, coding (only for questions about code) or never.
     public sealed record Rule(string Name, string Use, string About, string Text);
@@ -25,17 +26,14 @@ public sealed partial class AskRules(string folder)
         public int[] Hours { get; set; } = new int[24];
         public DateTime Last { get; set; }
     }
-    private sealed class Learned
-    {
-        public List<Example> Examples { get; set; } = [];
-        public List<Habit> Habits { get; set; } = [];
-    }
+    private sealed class Learned { public List<Example> Examples { get; set; } = []; public List<Habit> Habits { get; set; } = []; }
 
     public const string LearnedFile = "learned.md";
     public static readonly string[] Uses = ["always", "coding", "never"];
     private const int MostText = 20_000, MostInPrompt = 9_000, MostExamples = 200, MostHabits = 100;
     public string Folder => Path.Combine(folder, "Rules");
     private string LearnedPath => Path.Combine(folder, "learned.json");
+    private string HabitsPath => Path.Combine(here, "habits.json");
 
     private readonly Lock _gate = new();
     private Learned? _learned;
@@ -76,6 +74,7 @@ public sealed partial class AskRules(string folder)
     /// Returns what is wrong with the name, or null when it's saved.
     public string? Save(string name, string use, string about, string text)
     {
+        if (!name.Contains('.')) name += ".md";
         if (!FileName().IsMatch(name)) return "Use letters, numbers, spaces and dashes for the name.";
         if (text.Length > MostText) return "That's too long for one file. Split it into two.";
         Directory.CreateDirectory(Folder);
@@ -109,8 +108,7 @@ public sealed partial class AskRules(string folder)
         get
         {
             if (_learned is not null) return _learned;
-            try { _learned = JsonSerializer.Deserialize<Learned>(File.ReadAllText(LearnedPath)); } catch (Exception ex) { if (ex is not (FileNotFoundException or DirectoryNotFoundException)) Log.Quiet(ex); }
-            _learned ??= new();
+            _learned = new() { Examples = Read<Example>(LearnedPath), Habits = Read<Habit>(HabitsPath) };
             _learned.Habits.RemoveAll(h => h.Hours is not { Length: 24 });
             return _learned;
         }
@@ -162,9 +160,14 @@ public sealed partial class AskRules(string folder)
             })];
     }
 
+    private static List<T> Read<T>(string path)
+    {
+        try { return File.Exists(path) ? JsonSerializer.Deserialize<List<T>>(File.ReadAllText(path)) ?? [] : []; } catch (Exception ex) { Log.Quiet(ex); return []; }
+    }
+
     private void SaveLearned()
     {
-        try { Directory.CreateDirectory(folder); SafeWrite(LearnedPath, JsonSerializer.Serialize(Data)); } catch (Exception ex) { Log.Quiet(ex); }
+        try { Directory.CreateDirectory(folder); SafeWrite(LearnedPath, JsonSerializer.Serialize(Data.Examples)); Directory.CreateDirectory(here); SafeWrite(HabitsPath, JsonSerializer.Serialize(Data.Habits)); } catch (Exception ex) { Log.Quiet(ex); }
     }
 
     // MARK: What the model reads

@@ -1,0 +1,38 @@
+# Builds the add-ons in the Plugins folder and publishes them in the release "addons-v1", where Grim's Add-ons page finds them. They aren't part of Grim.exe.
+#   Actions › Add-ons › Run workflow     → publishes the add-ons as they are on main; Grim itself doesn't change
+#   the Release workflow                 → the same, together with a new Grim
+#   a pull request                       → build check only
+name: Add-ons
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths: ['Plugins/**', 'ProcessJob.cs', '.github/workflows/addons.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  addons:
+    runs-on: ubuntu-latest
+    env:
+      TAG: addons-v1          # the number is AddOnStore.Api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build
+        run: |
+          grep -q "Api = ${TAG#addons-v};" AddOnStore.cs
+          python3 Plugins/pack.py out
+      - name: Publish
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A pre-release: Grim's own updates look only at full releases.
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title "Add-ons" --notes "The add-ons for Grim. Add them in Grim, on the Add-ons page."
+          gh release upload "$TAG" out/*.zip --clobber
+          gh release upload "$TAG" out/catalog.json --clobber

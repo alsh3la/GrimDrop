@@ -116,7 +116,7 @@ function watchConverter() {
   send("cvShow", { on: (cvWatching = on) });
   document.querySelector("#drag-overlay .drag-box").textContent = on ? "Drop to convert" : "Drop to send";
 }
-document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", watchConverter));
+onNav(watchConverter);
 
 // The Files page: Convert… for what is selected.
 flMenuParts.push(({ n, rows }) => n && rows.length && rows.every((f) => !f.dir) && rows.some((f) => ["picture", "video", "audio", "document"].includes(f.kind))

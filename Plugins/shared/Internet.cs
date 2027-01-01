@@ -8,7 +8,7 @@ namespace Drop;
 
 /// Ask Grim's way to the internet: a search without an account or a key (DuckDuckGo's plain page, Wikipedia when that doesn't answer), and reading pages as text.
 /// Only the search words and the addresses of the pages leave this PC. It never opens an address inside the home network, whatever a page says.
-public sealed partial class AskWeb : IDisposable
+public sealed partial class Internet : IDisposable
 {
     public sealed record Hit(string Title, string Url, string About);
 
@@ -20,7 +20,7 @@ public sealed partial class AskWeb : IDisposable
     public string Wikipedia { get; init; } = "https://{0}.wikipedia.org";
     public bool AllowPrivate { get; init; }
 
-    public AskWeb()
+    public Internet()
     {
         _http = new HttpClient(new SocketsHttpHandler
         {

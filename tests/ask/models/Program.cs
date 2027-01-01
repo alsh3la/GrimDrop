@@ -7,18 +7,18 @@ using Drop;
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 // A name with a colon is a model in Ollama, which has to run here and have it.
 var other = args[0].Contains(':');
-var model = AskEngine.Model(other ? "qwen9" : args[0]);
+var model = AiEngine.Model(other ? "qwen9" : args[0]);
 var name = other ? $"Ollama {args[0]}" : model.Name;
 var need = args.Length > 1 ? int.Parse(args[1]) : 85;
 var folder = Path.Combine(Path.GetTempPath(), "grim-ask-models");
 
-using var engine = new AskEngine(folder);
+using var engine = new AiEngine(folder);
 var clock = Stopwatch.StartNew();
 var told = -1;
 if (!other) await engine.FetchAsync(model, p => { var n = (int)(p * 10); if (n > told) Console.WriteLine($"{model.Name}: {(told = n) * 10}%"); }, default);
 Console.WriteLine($"Downloaded and checked in {clock.Elapsed.TotalSeconds:0} s");
 
-using var web = new AskWeb();
+using var web = new Internet();
 var hits = await web.SearchAsync("newest .NET version", default);
 Console.WriteLine($"Searching works: {hits.Count} results, the first: {hits.FirstOrDefault()?.Url}");
 
@@ -35,13 +35,14 @@ AskResult Do(AskTool t, JsonObject a)
         _ => $"Done: {t.Says(a)}.",
     });
 }
-var rules = new AskRules(Path.Combine(folder, $"talk-{Guid.NewGuid():N}"));
+var place = Path.Combine(folder, $"talk-{Guid.NewGuid():N}");
+var rules = new AskRules(place, place);
 rules.Prepare();
 var gate = new Lock();
-using var ollama = new AskOllama();
+using var ollama = new AiOllama();
 var mine = other ? (await ollama.ListAsync())?.FirstOrDefault(m => m.Name == args[0]) ?? throw new InvalidOperationException("Ollama doesn't have it") : null;
 if (mine is not null) Console.WriteLine(mine);
-AskChat chat = new(async ct => mine is not null ? ollama.Route(mine, 10) : new AskRoute(await engine.StartAsync(model, ct)), rules, (t, a, _, _) => Task.FromResult(Do(t, a)), run => { lock (gate) run(); }) { Quick = false };      // the model has to manage plain commands too
+AskChat chat = new(async ct => mine is not null ? ollama.Route(mine, 10) : new AiRoute(await engine.StartAsync(model, ct)), rules, (t, a, _, _) => Task.FromResult(Do(t, a)), run => { lock (gate) run(); }) { Quick = false };      // the model has to manage plain commands too
 chat.Changed += () => { if (chat.Turns.LastOrDefault()?.Steps.FirstOrDefault(s => s.State == "asks") is { } s) ThreadPool.QueueUserWorkItem(_ => chat.Answer(s.Id, true)); };
 
 var (good, all, speeds) = (0, 0, new List<double>());

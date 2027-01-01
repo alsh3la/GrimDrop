@@ -58,10 +58,6 @@ function onMessage(msg) {
   else if (msg.type === "remote") renderRemote(msg);
   else if (msg.type === "translate") renderTranslate(msg);
   else if (msg.type === "translated") trAnswer(msg);
-  else if (msg.type === "ask") renderAsk(msg);
-  else if (msg.type === "askChat") renderAskChat(msg);
-  else if (msg.type === "askDo") askDo(msg);
-  else if (msg.type === "askRule") akRuleSaved(msg);
   else if (msg.type === "vault") renderVault(msg);
   else if (msg.type === "vaultList") renderVaultList(msg);
   else if (msg.type === "vaultSaid") vaultSaid(msg);
@@ -83,6 +79,9 @@ function onMessage(msg) {
   else if (msg.type === "backupPicked") confirmRestore(msg);
   else if (msg.type === "restored") pageRestored(msg.page || {});
   else if (msg.type === "go") goTo(msg.page);
+  else if (msg.type === "addons") renderAddOns(msg);
+  else if (msg.type === "addon") adSaid(msg);
+  else if (msg.type === "musicDo") muDo(msg);
   else if (msg.type === "countdowns") renderCountdowns(msg);
   else if (msg.type === "remoteFiles") renderRemoteFiles(msg);
   else if (msg.type === "remoteFetch") remoteFetched(msg);

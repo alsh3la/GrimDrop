@@ -51,6 +51,7 @@ jobs:
               default { "$($base.Major).$($base.Minor).$($base.Build + 1)" }
             }
             "RELEASE=1" >> $env:GITHUB_ENV
+            if ($last) { "LAST=$last" >> $env:GITHUB_ENV }
           } else {
             $v = $project
           }
@@ -89,4 +90,11 @@ jobs:
         shell: pwsh
         run: |
           $notes = "Download **Grim.exe** below, or let Grim update itself (Settings › Updates).`n`nSHA-256: ``${{ steps.exe.outputs.sha }}```n"
-          gh release create "v$env:VERSION" publish\Grim.exe --target $env:GITHUB_SHA --title "Grim $env:VERSION" --notes $notes --generate-notes
+          $since = if ($env:LAST) { @('--notes-start-tag', $env:LAST) } else { @() }      # not the add-ons' release
+          gh release create "v$env:VERSION" publish\Grim.exe --target $env:GITHUB_SHA --title "Grim $env:VERSION" --notes $notes --generate-notes @since
+
+  # The add-ons aren't in Grim.exe: they are published beside it, and Grim gets the ones you add.
+  addons:
+    needs: build
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/addons.yml

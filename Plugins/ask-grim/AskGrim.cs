@@ -1,0 +1,189 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using GrimPlugins;
+
+namespace Drop;
+
+/// The Ask Grim add-on: a question in plain words, and Grim does it. The AI runs on this PC (shared/LocalAi.cs) and only chooses among the tools in AskTools.cs;
+/// Grim does what they stand for (IGrim.DoAsync), as with its own buttons. The talk is in AskChat.cs, the rules the user can edit in AskRules.cs.
+///   to the page (web/page.js and web/panel.js): {type:"talk"} the questions and answers, {type:"all"} models, options and rules, {type:"rule"} a saved rule file or what's wrong with it
+public sealed class AskGrim : GrimPlugin
+{
+    public sealed class Config
+    {
+        public bool Web { get; set; } = true;
+        public bool Learn { get; set; } = true;
+        public string Think { get; set; } = "hard";       // never, hard (only questions that need it) or always
+    }
+
+    private readonly Internet _web = new();
+    private readonly HashSet<string> _pages = new(StringComparer.OrdinalIgnoreCase), _told = [];
+    private IGrim _grim = null!;
+    private LocalAi _ai = null!;
+    private AskRules _rules = null!;
+    private AskChat _chat = null!;
+    private Timer _tell = null!;
+    private Config _config = new();
+    private string _file = "";
+    private bool _telling, _stale = true, _ended;
+    private string? _sent;
+    private (List<AskRules.Rule> Rules, List<string> Noticed) _read = ([], []);
+
+    public override string? Busy => _chat.Busy || _ai.Fetching is not null ? "Ask Grim is working" : null;
+
+    public override void Start(IGrim grim)
+    {
+        _grim = grim;
+        Log.To = grim.Log;
+        // What goes along in backups: the options, the rules and the examples.
+        var keep = Path.Combine(grim.Folder, "keep");
+        Directory.CreateDirectory(keep);
+        _file = Path.Combine(keep, "options.json");
+        try { if (File.Exists(_file)) _config = JsonSerializer.Deserialize<Config>(File.ReadAllText(_file)) ?? new(); } catch (Exception ex) { Log.Quiet(ex); }
+        _rules = new(keep, grim.Folder);
+        try { _rules.Prepare(); } catch (Exception ex) { Log.Quiet(ex); }
+        _ai = new(grim);
+        _chat = new(_ai.RouteAsync, _rules, RunAsync, grim.Run) { Choices = () => new(_config.Web, _config.Learn, _config.Think) };
+        // Words arrive many times a second; the page gets them together.
+        _tell = new(_ => grim.Run(() => { _telling = false; if (!_ended) Push(); }));
+        _chat.Changed += Tell;
+        _ai.Changed += Tell;
+        _ai.Freeing += _chat.Stop;
+    }
+
+    private void Tell() { if (_telling || _ended) return; _telling = true; _tell.Change(70, Timeout.Infinite); }
+
+    public override void OnShortcut() => _grim.TogglePanel();
+
+    // MARK: The page
+
+    private void Push()
+    {
+        // Something has to be allowed and nobody looks.
+        if (!_grim.Watched && _chat.Turns.LastOrDefault()?.Steps.LastOrDefault(s => s.State == "asks") is { } step && _told.Add(step.Id)) _grim.Notice("Ask Grim wants to do something", $"{step.Says}? Click to allow it or not.");
+        _grim.Show(new
+        {
+            type = "talk", ready = _ai.Ready, busy = _chat.Busy, starting = _ai.Engine.Starting, model = _ai.ModelName,
+            turns = _chat.Turns.Select(t => new
+            {
+                t.Id, t.Question, t.Text, t.State, t.Problem, t.Good, t.Quick, speed = Math.Round(t.Speed),
+                steps = t.Steps.Select(s => new { s.Id, s.Says, s.State, s.Note, links = s.Links.Select(l => new { l.Title, l.Url }) }),
+            }),
+        });
+        // The rest only when it changed: the files would be read each time.
+        if (_chat.Busy) _stale = true;
+        else if (_stale) { _read = (_rules.All(), _rules.Noticed()); _stale = false; }
+        var rest = new { type = "all", ai = _ai.View(), settings = new { _config.Web, _config.Learn, _config.Think }, rules = _read.Rules, noticed = _read.Noticed, examples = _rules.Examples };
+        var text = JsonSerializer.Serialize(rest);
+        if (text == _sent) return;
+        _sent = text;
+        _grim.Show(rest);
+    }
+
+    private void PushAll() { _sent = null; _stale = true; Push(); }
+
+    public override async Task OnMessageAsync(string what, JsonObject data)
+    {
+        string T(string key) => data[key]?.ToString() ?? "";
+        var on = T("on") == "true";
+        if (await _ai.OnMessageAsync(what, data)) return;
+        switch (what)
+        {
+            case "show": PushAll(); await _ai.LookAsync(); break;
+            case "ask": await AskAsync(T("text")); break;
+            case "stop": _chat.Stop(); break;
+            case "clear": _chat.Clear(); if (_chat.Turns.Count == 0) _pages.Clear(); break;
+            case "answer": _chat.Answer(T("id"), on); break;
+            case "rate": _chat.Rate(T("id"), T("good") switch { "true" => true, "false" => false, _ => null }); _stale = true; Tell(); break;
+            case "link": _grim.OpenLink(T("url")); break;
+            case "copy": _grim.Copy(T("text")); break;
+            case "set":
+                switch (T("key"))
+                {
+                    case "web": _config.Web = on; break;
+                    case "learn": _config.Learn = on; break;
+                    case "think" when T("text") is "never" or "hard" or "always": _config.Think = T("text"); break;
+                }
+                try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch (Exception ex) { Log.Quiet(ex); }
+                PushAll();
+                break;
+            case "ruleSave":
+                _grim.Show(new { type = "rule", problem = _rules.Save(T("name"), T("use"), T("about"), T("text")) });
+                PushAll();
+                break;
+            case "ruleDelete": _rules.Delete(T("name")); PushAll(); break;
+            case "ruleFolder": _rules.Prepare(); _grim.ShowInFolder(Path.Combine(_rules.Folder, AskRules.LearnedFile)); break;
+            case "remember": _rules.Remember(T("text")); PushAll(); break;
+            case "forget": if (T("what") == "habits") _rules.ForgetHabits(); else _rules.ForgetExamples(); PushAll(); break;
+        }
+    }
+
+    private async Task AskAsync(string question)
+    {
+        if (_chat.Busy || question.Trim().Length == 0) return;
+        _ai.Problem = null;
+        // Only pages it was led to may be opened: an address can carry words out of this PC.
+        foreach (var word in question.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) if (Address(word) is { } u) lock (_pages) _pages.Add(u);
+        using (_ai.Use()) await _chat.AskAsync(question);
+        _grim.Run(() => { if (!_ended && !_grim.Watched && _chat.Turns.LastOrDefault() is { State: "done" or "failed" } t) _grim.Notice(t.State == "done" ? "Ask Grim" : "Ask Grim couldn't answer", t.Problem ?? t.Text); });
+    }
+
+    // MARK: Doing
+
+    private async Task<AskResult> RunAsync(AskTool tool, JsonObject a, string question, CancellationToken ct)
+    {
+        string T(string key) => AskTools.T(a, key);
+        switch (tool.Name)
+        {
+            case "web_search": return await SearchAsync(T("query"), question, ct);
+            case "read_page":
+                bool known;
+                var url = Address(T("url"));
+                lock (_pages) known = url is not null && _pages.Contains(url);
+                if (!known) return AskResult.Wrong("Only pages from the search results, or addresses the user wrote, can be read. Search first.");
+                var (title, text) = await _web.ReadAsync(url!, question, 6000, ct);
+                return new($"{title}\n{text}", Links: [new(title, url!)]);
+            case "remember": _rules.Remember(T("fact")); return new("It's in learned.md now, where the user can change it.");
+        }
+        var with = (JsonObject)a.DeepClone();
+        if (tool.Name == "pc_action") with["action"] = AskTools.Actions[T("action")].Command;
+        var did = await _grim.DoAsync(tool.Name, with, ct);
+        return new(tool.Name == "pc_status" ? did.Text + "\nYou yourself use a part of the graphics card and its memory." : did.Text, did.Failed);
+    }
+
+    private async Task<AskResult> SearchAsync(string words, string question, CancellationToken ct)
+    {
+        var hits = await _web.SearchAsync(words, ct);
+        if (hits.Count == 0) return AskResult.Wrong("Nothing was found.");
+        lock (_pages) foreach (var h in hits) if (Address(h.Url) is { } u) _pages.Add(u);
+        // The first pages are read at once: small models seldom ask for them, and the short texts alone are often old.
+        var read = await Task.WhenAll(hits.Take(2).Select(async h =>
+        {
+            using var soon = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            soon.CancelAfter(TimeSpan.FromSeconds(8));
+            try { return (await _web.ReadAsync(h.Url, $"{words} {question}", 1800, soon.Token)).Text; }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { Log.Quiet(ex); return ""; }
+        }));
+        var text = new StringBuilder();
+        for (var i = 0; i < Math.Min(6, hits.Count); i++)
+        {
+            text.Append($"{i + 1}. {hits[i].Title}\n{hits[i].Url}\n{hits[i].About}\n");
+            if (i < read.Length && read[i].Length > 0) text.Append($"From the page: {read[i]}\n");
+            text.Append('\n');
+        }
+        return new(text.ToString(), Links: [.. hits.Take(4).Select(h => new AskLink(h.Title, h.Url))]);
+    }
+
+    private static string? Address(string text) =>
+        Uri.TryCreate(text.Trim('(', ')', ',', '<', '>', '"'), UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? u!.AbsoluteUri : null;
+
+    public override void Dispose()
+    {
+        _ended = true;
+        _tell.Dispose();
+        _chat.Stop();
+        _ai.Dispose();
+        _web.Dispose();
+    }
+}

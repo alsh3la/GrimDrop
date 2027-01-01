@@ -1,0 +1,15 @@
+# Ask Grim
+An add-on for Grim: add it on the **Add-ons** page. Then Sidebar › **Ask Grim**, or Ctrl+Alt+G from anywhere (the small window is Spotlight's). An AI on this PC that answers and does things in Grim. English and Arabic.
+- **The model only understands, Grim acts** (`AskTools.cs`): music on this PC and in the party and Discord bots, the shutdown timer, keep awake, apps, files, countdowns, PC status,
+  Grim's pages. Every tool has fixed choices that are checked before anything happens. It can't delete, type, click or run commands.
+- **Asks first** before shutting down, restarting, sleeping or signing out, and before anything that follows words from the internet (`AskGrim.cs`).
+- **Models** (`../shared/AiEngine.cs`, `../shared/LocalAi.cs`): Qwen 3.5 9B (normal), Qwen 3.5 4B (light), Gemma 4 12B, all Apache-2.0. Fetched once from Hugging Face into `%LOCALAPPDATA%\Grim\Plugins\Data\shared\ai`, pinned by hash, and run by
+  llama.cpp (MIT, Vulkan, so any graphics card) as a process of its own that only listens on this PC and ends with Grim.
+- **With Ollama** (`../shared/AiOllama.cs`): a model that Ollama already has can be used instead, and is chosen by itself when Grim has none of its own. Models in Ollama's cloud aren't listed, because they send the questions away.
+- **Plain commands** such as "skip" or "shut down in 2 hours" (`AskQuick.cs`) are done without the AI, so nothing is loaded.
+- **Memory**: loaded while a longer question is typed, freed after 10 minutes (adjustable) and when a game starts.
+- **Thinking first** is only for hard questions by default (`AskChat.Hard`); commands are answered straight away.
+- **Your rules** (`AskRules.cs`, `AskStart.cs`): Markdown files in `%LOCALAPPDATA%\Grim\Plugins\Data\ask-grim\keep\Rules`, edited in Grim or any editor. `coding.md` and its kind are only sent with questions about code. What it learned (facts,
+  corrections, habits) is a list you can edit. The model itself isn't trained. All of it is in the backup, except the habits.
+- **The internet** (`../shared/Internet.cs`): a search without a key or account; only the search words and the address of an opened page leave the PC. The sources are shown. Can be turned off.
+- Tests: `tests/ask` (a fake model), `tests/ask/models` (the real ones) and `tests/ask/app.py` (the real app), the last two in the *Ask Grim* workflow.

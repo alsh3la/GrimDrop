@@ -5,18 +5,18 @@ using System.Text.Json.Nodes;
 namespace Drop;
 
 /// Where a question goes: Grim's own AI, or a model in Ollama when that has a name.
-public sealed record AskRoute(HttpClient Client, string? Ollama = null, bool Thinks = true, string Keep = "10m");
+public sealed record AiRoute(HttpClient Client, string? Ollama = null, bool Thinks = true, string Keep = "10m");
 
 /// Models that are in Ollama already (https://ollama.com), so nothing is downloaded twice. Grim only talks to the Ollama on this PC,
 /// and leaves out its cloud models: with those, every question would be sent away.
-public sealed class AskOllama : IDisposable
+public sealed class AiOllama : IDisposable
 {
     public sealed record Model(string Name, double Gigabytes, bool Tools, bool Thinks);
 
     public const string Prefix = "ollama:";
     private readonly HttpClient _http;
 
-    public AskOllama(string? address = null)
+    public AiOllama(string? address = null)
     {
         _http = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(2) })
         { BaseAddress = new Uri(address ?? $"http://127.0.0.1:{Port(Environment.GetEnvironmentVariable("OLLAMA_HOST"))}"), Timeout = Timeout.InfiniteTimeSpan };
@@ -58,7 +58,7 @@ public sealed class AskOllama : IDisposable
     /// The one to start with when nothing was chosen: able to use tools, and the largest that leaves room on the graphics card.
     public static Model? Best(IEnumerable<Model> models, double room) => models.Where(m => m.Tools && m.Gigabytes < room * .8).MaxBy(m => m.Gigabytes);
 
-    public AskRoute Route(Model m, int keepMinutes) => new(_http, m.Name, m.Thinks, keepMinutes > 0 ? $"{keepMinutes}m" : "-1m");
+    public AiRoute Route(Model m, int keepMinutes) => new(_http, m.Name, m.Thinks, keepMinutes > 0 ? $"{keepMinutes}m" : "-1m");
 
     /// Loads the model ahead, or lets go of it.
     public async Task LoadAsync(string name, int keepMinutes, CancellationToken ct) => await SetAsync(name, keepMinutes > 0 ? $"{keepMinutes}m" : "-1m", ct);
@@ -66,12 +66,12 @@ public sealed class AskOllama : IDisposable
 
     private async Task SetAsync(string name, string keep, CancellationToken ct)
     {
-        using var answer = await _http.PostAsJsonAsync("/api/generate", new { model = name, keep_alive = keep, stream = false, options = new { num_ctx = AskEngine.Context } }, ct);
+        using var answer = await _http.PostAsJsonAsync("/api/generate", new { model = name, keep_alive = keep, stream = false, options = new { num_ctx = AiEngine.Context } }, ct);
         answer.EnsureSuccessStatusCode();
     }
 
     /// The same talk in Ollama's own form. (Its OpenAI form can't set how much of the talk is kept, which is too little by default.)
-    public static JsonObject Body(JsonObject ask, AskRoute to, bool think)
+    public static JsonObject Body(JsonObject ask, AiRoute to, bool think)
     {
         var names = new Dictionary<string, string>();
         var messages = new JsonArray();
@@ -95,7 +95,7 @@ public sealed class AskOllama : IDisposable
             ["model"] = to.Ollama, ["messages"] = messages, ["stream"] = true, ["think"] = think && to.Thinks, ["keep_alive"] = to.Keep, ["truncate"] = false,
             ["options"] = new JsonObject
             {
-                ["num_ctx"] = AskEngine.Context, ["num_predict"] = ask["max_tokens"]!.DeepClone(), ["temperature"] = ask["temperature"]!.DeepClone(),
+                ["num_ctx"] = AiEngine.Context, ["num_predict"] = ask["max_tokens"]!.DeepClone(), ["temperature"] = ask["temperature"]!.DeepClone(),
                 ["top_p"] = ask["top_p"]!.DeepClone(), ["top_k"] = ask["top_k"]!.DeepClone(),
             },
         };

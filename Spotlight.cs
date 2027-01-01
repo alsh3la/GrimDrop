@@ -34,7 +34,8 @@ public sealed class Spotlight : IDisposable
     private readonly List<Command> _commands;
     private Window? _window;
     private WebView2? _web;
-    private bool _ready, _visible, _registered, _asking;
+    private bool _ready, _visible, _registered;
+    private string? _panel;                              // the add-on that has the window instead of the search
     private int _seq;
     private CancellationTokenSource? _filesCancel;
     private DateTime _hiddenAt;
@@ -81,7 +82,6 @@ public sealed class Spotlight : IDisposable
             Log.Warn("spotlight", HotkeyError);
         }
         _ = _search.RefreshAppsAsync(force: true);
-        _main.Ask.Changed += PushAsk;
     }
 
     public event Action? Changed;
@@ -159,24 +159,23 @@ public sealed class Spotlight : IDisposable
 
     public bool Visible => _visible;
 
-    /// Ask Grim's own shortcut: the same window, for a question instead of a search.
-    public void ToggleAsk()
+    /// An add-on's own shortcut: the same window, for that instead of a search.
+    public void TogglePanel(string id)
     {
-        if (_visible && _asking) Hide();
-        else if (_visible || (DateTime.Now - _hiddenAt).TotalMilliseconds > 200) _ = ShowAsync(ask: true);
+        if (_visible && _panel == id) Hide();
+        else if (_visible || (DateTime.Now - _hiddenAt).TotalMilliseconds > 200) _ = ShowAsync(id);
     }
 
-    private async void OpenAsk()
-    {
-        PushAsk();
-        try { await _main.Ask.LookAsync(); } catch (Exception ex) { Log.Quiet(ex); }
-    }
+    public void OnAddOn(string id, JsonElement message) { if (_visible && _panel == id) Post(new { type = "panelSays", message }); }
+    /// It was turned off or removed.
+    public void ClosePanel(string id) { if (_panel == id) Hide(); _panel = _panel == id ? null : _panel; }
 
-    private void PushAsk() { if (_visible && _asking) Post(_main.Ask.View()); }
+    private object? PanelInfo(string? id) => id is null || _main.AddOns.Panels.FirstOrDefault(p => p.Id == id) is not { Info: { } info } ? null
+        : new { id, info.Icon, page = WebBridge.AddOnBase(_main.AddOns.PageOf(id)), placeholder = info.Panel!.Placeholder };
 
-    public async Task ShowAsync(bool ask = false)
+    public async Task ShowAsync(string? panel = null)
     {
-        _asking = ask;
+        _panel = panel;
         if (_window is null) await CreateAsync();
         var app = _window!.AppWindow;
         var hwnd = WindowNative.GetWindowHandle(_window);
@@ -190,8 +189,7 @@ public sealed class Spotlight : IDisposable
         SetForegroundWindow(hwnd);
         _visible = true;
         _web!.Focus(FocusState.Programmatic);
-        Post(new { type = "show", theme = _main.Session.Theme, accent = _main.Session.Accent, hotkey = Hotkey, ask });
-        if (ask) OpenAsk();
+        Post(new { type = "show", theme = _main.Session.Theme, accent = _main.Session.Accent, hotkey = Hotkey, panel = PanelInfo(panel) });
         _ = _search.RefreshAppsAsync();
     }
 
@@ -239,6 +237,7 @@ public sealed class Spotlight : IDisposable
             if (!e.Uri.StartsWith($"https://{WebBridge.Host}/", StringComparison.OrdinalIgnoreCase)) e.Cancel = true;
         };
         core.NewWindowRequested += (_, e) => e.Handled = true;
+        WebBridge.MapAddOns(core, _main);
         core.WebMessageReceived += OnMessage;
         var loaded = new TaskCompletionSource();
         core.NavigationCompleted += (_, _) => loaded.TrySetResult();
@@ -278,12 +277,12 @@ public sealed class Spotlight : IDisposable
                     }
                     break;
                 case "hide": Hide(); break;
-                case "asking":
-                    _asking = msg["on"]?.GetValue<bool>() ?? false;
-                    if (_asking) OpenAsk();
+                case "panel":
+                    _panel = msg["id"]?.GetValue<string>() is { Length: > 0 } wanted ? wanted : null;
+                    if (_panel is not null) Post(new { type = "panel", panel = PanelInfo(_panel), text = msg["text"]?.GetValue<string>() });
                     break;
-                case "askPage": Hide(); _main.ShowWindow(); _main.Bridge.Navigate("ask"); break;
-                case { } question when question.StartsWith("ak"): await _main.Bridge.AskCommandAsync(question, msg); break;
+                case "panelPage" when _panel is { } addOn: Hide(); _main.ShowWindow(); _main.Bridge.Navigate("addon-" + addOn); break;
+                case "addon": await _main.AddOns.OnMessageAsync(msg["id"]?.GetValue<string>() ?? "", msg["name"]?.GetValue<string>() ?? "", msg["data"] as JsonObject ?? []); break;
                 case "pin": TogglePin(msg["id"]?.GetValue<string>() ?? ""); break;
             }
         }
@@ -385,7 +384,7 @@ public sealed class Spotlight : IDisposable
     }
 
     /// Top hit first (the best of everything), then groups in a fixed order.
-    private static List<SpotItem> Compose(List<SpotItem> quick, List<SpotItem> apps, List<SpotItem> commands,
+    private List<SpotItem> Compose(List<SpotItem> quick, List<SpotItem> apps, List<SpotItem> commands,
                                           List<SpotItem> files, List<SpotItem> clips, string q)
     {
         var list = new List<SpotItem>(quick);
@@ -395,7 +394,10 @@ public sealed class Spotlight : IDisposable
         list.AddRange(commands.Where(i => i != best));
         list.AddRange(files.Where(i => i != best));
         list.AddRange(clips);
-        if (!q.StartsWith('>')) list.Add(new SpotItem { Id = "ask:" + q, Kind = "ask", Title = $"Ask Grim: “{q}”", Sub = "The AI on this PC answers, or does it", Tag = "AI", Glyph = "ask", Path = q });
+        if (!q.StartsWith('>'))
+            foreach (var (id, info) in _main.AddOns.Panels)
+                if (info.Panel!.Result is { } result)
+                    list.Add(new SpotItem { Id = $"panel:{id}", Kind = "panel", Title = result.Replace("{0}", q), Sub = info.Panel.ResultAbout, Tag = "Add-on", Svg = info.Icon, Path = q, Peer = info.Name });
         list.Add(SpotlightSearch.WebSearch(q));
         return list;
     }
@@ -411,14 +413,14 @@ public sealed class Spotlight : IDisposable
             noFiles = _config.Files && !_search.FileSearchAvailable,
             items = items.Select(i => new
             {
-                i.Id, i.Kind, i.Title, i.Sub, i.Tag, i.Icon, i.Glyph, i.Confirm, i.CanFolder, i.CanAdmin,
+                i.Id, i.Kind, i.Title, i.Sub, i.Tag, i.Icon, i.Glyph, i.Svg, i.Confirm, i.CanFolder, i.CanAdmin,
                 pinned = IsPinned(i.Id), canPin = CanPin(i),
                 canCopy = i.Copy is not null,
                 group = i.Kind switch
                 {
                     "app" => "Apps", "cmd" => "Actions", "file" or "folder" => i.Id.StartsWith("path:") ? null : "Files",
                     "phone" => $"On {i.Peer}",
-                    "clip" => "Clipboard", "ask" => "Ask Grim", "web" => "Web", _ => null,
+                    "clip" => "Clipboard", "panel" => i.Peer, "web" => "Web", _ => null,
                 },
             }),
         });
@@ -528,7 +530,7 @@ public sealed class Spotlight : IDisposable
         }
     }
 
-    /// One of the actions by its key, for Ask Grim. What needs asking was asked there.
+    /// One of the actions by its key, for an add-on. What needs asking was asked there.
     public bool RunCommand(string key)
     {
         if (_commands.FirstOrDefault(c => c.Key == key) is not { } command) return false;
@@ -687,7 +689,6 @@ public sealed class Spotlight : IDisposable
             new("grim.speakerOff", "Stop iPhone audio on this PC", "Experimental", "speaker bluetooth stop audio", "sound", () => _main.Speaker.Disconnect()),
             new("grim.grab", "Grab text from the screen", "Drag over text to copy it (OCR)", "ocr text screenshot copy read", "grab", () => _ = _main.Grab.GrabAsync()),
             new("grim.translate", "Translate text on the screen", "Drag over it to read it in Arabic or English", "translate translation arabic english language screen ترجمة", "grab", () => _ = _main.Translate.TranslateScreenAsync()),
-            new("grim.ask", "Ask Grim", "A question or a command in your own words", "ask ai helper assistant chat question local model qwen gemma اسأل ذكاء", "ask", () => Page("ask")),
             new("grim.code", "Read a QR code on the screen", "Grim › Translate", "qr code barcode scan read link wifi", "grab", () => _ = _main.Translate.ReadCodeAsync()),
             new("grim.shot", "Take a screenshot", "An area or a window", "screenshot capture picture snip print screen area window", "grab", () => _ = _main.Capture.ShootAsync()),
             new("grim.shotAll", "Take a screenshot of the whole screen", "Grim › Capture", "screenshot capture picture print screen full", "grab", () => _ = _main.Capture.ShootAsync(whole: true)),
@@ -736,7 +737,6 @@ public sealed class Spotlight : IDisposable
 
     public void Dispose()
     {
-        _main.Ask.Changed -= PushAsk;
         UnregisterHotKey(_mainHwnd, HotkeyId);
         RemoveWindowSubclass(_mainHwnd, _proc, 5);
     }

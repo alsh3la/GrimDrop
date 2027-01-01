@@ -4,7 +4,7 @@ name: Ask Grim
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['Ask*.cs', 'tests/ask/**', '.github/workflows/ask.yml']
+    paths: ['Plugins/ask-grim/**', 'Plugins/shared/**', 'Plugins/GrimPlugin/**', 'AddOn*.cs', 'tests/ask/**', '.github/workflows/ask.yml']
 
 permissions:
   contents: read
@@ -69,6 +69,8 @@ jobs:
           pip install --quiet playwright pillow
           dotnet build Drop.csproj -c Debug -p:Platform=x64 -o app -v q --nologo
           if ($LASTEXITCODE) { throw 'The build failed' }
+          python Plugins/pack.py app\Plugins
+          if ($LASTEXITCODE) { throw 'The add-ons failed' }
           python tests/ask/app.py app\Grim.exe shots
       - uses: actions/upload-artifact@v4
         if: always()
