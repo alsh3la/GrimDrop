@@ -335,6 +335,8 @@ public sealed partial class WebBridge : IDisposable
                     break;
                 case "pySignOut": await _window.MusicBot.Party.SignOutAsync(); break;
                 case "pyAuto": _window.MusicBot.Party.Auto = msg?["on"]?.GetValue<bool>() ?? true; break;
+                case "pyFollow": _window.MusicBot.Party.Follow = Str(msg, "name"); break;
+                case "pyWake": _window.MusicBot.Party.Wake = msg?["on"]?.GetValue<bool>() ?? false; break;
                 case "pyJoin": _window.MusicBot.Party.Join(Str(msg, "id")); break;
                 case "pyLeave": _window.MusicBot.Party.Leave(); break;
                 case "mbStart": _window.MusicBot.Start(); break;
@@ -819,7 +821,7 @@ public sealed partial class WebBridge : IDisposable
             },
             party = new
             {
-                signedIn = m.Party.SignedIn, name = m.Party.Name, auto = m.Party.Auto, state = m.Party.Now.State, text = m.Party.Now.Text,
+                signedIn = m.Party.SignedIn, name = m.Party.Name, auto = m.Party.Auto, follow = m.Party.Follow, wake = m.Party.Wake, state = m.Party.Now.State, text = m.Party.Now.Text,
                 rooms = m.Party.Now.Rooms.Select(r => new { id = r.Id, title = r.Title, members = r.Members }),
             },
         });

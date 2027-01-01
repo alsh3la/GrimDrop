@@ -365,7 +365,7 @@ class Player:
                 f"--audio-device={self.device}", f"--volume={self.volume}", "--volume-max=130",
                 f"--input-ipc-server={PIPE}", "--ytdl-format=bestaudio/best",
                 f"--script-opts=ytdl_hook-ytdl_path={find_ytdlp_exe()}",
-                "--audio-samplerate=48000", "--cache=yes", "--demuxer-max-bytes=50MiB"]
+                "--audio-samplerate=48000", "--cache=yes", "--demuxer-max-bytes=16MiB", "--demuxer-max-back-bytes=4MiB"]
         if self.audio_filter:
             args.append(f"--af={self.audio_filter}")
         flags = subprocess.CREATE_NO_WINDOW if IS_WINDOWS else 0

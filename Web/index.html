@@ -1205,6 +1205,21 @@
               <button class="btn small primary" id="mb-padd">Add friend</button>
             </div>
           </div>
+          <div class="section-label">Your playlist</div>
+          <div class="card" id="ap">
+            <div class="row">
+              <input class="search grow" id="ap-link" placeholder="YouTube, Spotify or SoundCloud playlist link" spellcheck="false" autocomplete="off" aria-label="Playlist link">
+              <button class="btn small primary" id="ap-save">Use it</button>
+            </div>
+            <label class="row switch-row">
+              <div><div class="row-title">Play it by itself</div><div class="row-sub" id="ap-sub"></div></div>
+              <input type="checkbox" class="switch" id="ap-on">
+            </label>
+            <label class="row switch-row">
+              <div><div class="row-title">Shuffle</div></div>
+              <input type="checkbox" class="switch" id="ap-shuffle">
+            </label>
+          </div>
           <div class="card mu-gap">
             <label class="row switch-row">
               <div><div class="row-title">Keep going with related songs</div><div class="row-sub">A friend's song always comes first.</div></div>
@@ -1253,6 +1268,14 @@
             <label class="row switch-row hidden" data-py>
               <div><div class="row-title">Join by itself when invited</div><div class="row-sub">Otherwise the parties are listed above and you choose one.</div></div>
               <input type="checkbox" class="switch" id="py-auto">
+            </label>
+            <div class="row hidden" data-py>
+              <div><div class="row-title">Join without an invitation</div><div class="row-sub">A player whose open party the bot joins. They have to be its friend on PlayStation.</div></div>
+              <input class="search" id="py-follow" placeholder="PlayStation name" maxlength="16" spellcheck="false" autocomplete="off" aria-label="Player to follow">
+            </div>
+            <label class="row switch-row hidden" data-py>
+              <div><div class="row-title">Turn on when there's a party</div><div class="row-sub">While the bot is off, Grim looks every half minute and starts it.</div></div>
+              <input type="checkbox" class="switch" id="py-wake">
             </label>
             <div class="row hidden" data-py>
               <div><div class="row-title">The bot's PlayStation account</div><div class="row-sub" id="py-name"></div></div>

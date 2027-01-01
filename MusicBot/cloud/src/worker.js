@@ -5,6 +5,7 @@
 //   cloud → PC:  play {track} · stop · pause {value} · volume {value} · seek · search {id,q,n} · announce {text}
 //   PC → cloud:  status {position, paused, playing} · ended {id} · search_result {id, tracks|error}
 //                command {id, text, from} (PS chat !commands) → reply {id, text}
+//                ready {wait} (the bot was just turned on; wait: Grim says when someone in the party can hear it)
 // When the PC is off the bot still answers, keeps the queue, and starts playing as soon as the agent reconnects.
 //
 // Secrets: TELEGRAM_TOKEN, AGENT_KEY, PANEL_TOKEN, WEBHOOK_SECRET, YT_API_KEY (optional: search while the PC is off).
@@ -22,11 +23,12 @@ const HELP =
   "/shuffle · /loop · /panel · /announce on|off\n" +
   "⭐ /fav [song] · /favs · /myfav · /unfav &lt;#&gt; · 🏆 /top · 🕘 /history\n" +
   "💾 Owner: /save &lt;name&gt; · /load &lt;name&gt; · /lists · /dellist &lt;name&gt;\n" +
+  "🎶 Owner: /autoplay &lt;playlist link&gt; — plays it by itself · /autoplay on|off|shuffle|order\n" +
   "Owner: /radio on|off · /idle &lt;min|off&gt; · /autodelete &lt;sec|off&gt; · /limit &lt;songs&gt; &lt;sec&gt; &lt;votes&gt;\n" +
   "/request — bot off? ask the owner to start it";
 
 /** Goes up with every change Grim needs to know about: Grim offers "Update" when the deployed one is older. */
-const WORKER_VERSION = 3;
+const WORKER_VERSION = 4;
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -57,6 +59,9 @@ function defaults() {
     perUser: 3, cooldown: 10, voteNeed: 2, lastAdd: {}, votes: { id: "", voters: [] },
     idleMinutes: 20, lastActive: 0,  // nobody asked for a song for this long → turn the bot (and the emulator) off
     radio: false, radioSeen: [],     // queue empty → keep going with a related song
+    auto: { on: false, url: "", name: "", shuffle: true },   // queue empty → keep going with the owner's playlist (its songs: this.list)
+    left: null,                      // the related song that was cut when the party was over
+    party: null,                     // Grim in a PlayStation party: does someone hear the bot? null: nobody tells (emulator)
     autoDelete: 120, deletes: [],    // group replies/commands deleted after N seconds (0 = keep)
     favs: {},                        // person → [{title, url, duration}]   (/fav, /myfav)
     lists: {},                       // playlist name → [tracks]             (/save, /load)
@@ -74,6 +79,7 @@ export class Room extends DurableObject {
     this.live = { position: 0, at: 0, playing: null };
     ctx.blockConcurrencyWhile(async () => {
       this.s = { ...defaults(), ...((await ctx.storage.get("s")) || {}) };
+      this.list = (await ctx.storage.get("auto")) || { tracks: [], order: [], at: 0 };   // apart from "s", which is saved all the time
     });
   }
 
@@ -114,7 +120,7 @@ export class Room extends DurableObject {
     const s = this.s;
     if (!this.online() || !(s.idleMinutes > 0)) return false;
     const human = (t) => t && !t.radio;
-    const busy = (human(s.current) && !s.paused) || s.queue.some(human);
+    const busy = ((human(s.current) || s.party && s.current?.auto) && !s.paused) || s.queue.some(human);
     if (busy || now - (s.lastActive || now) < s.idleMinutes * 60 * 1000) return false;
     if (!this.toAgent({ type: "shutdown" })) return false;
     s.lastActive = now;
@@ -173,7 +179,7 @@ export class Room extends DurableObject {
       ...this.state(), me: { name: me.name, role: me.role }, version: WORKER_VERSION,
       ...(me.role === "admin" ? {
         lists: Object.entries(this.s.lists).map(([name, tracks]) => ({ name, count: tracks.length })),
-        rules: this.rules(), telegram: { owner: this.s.ownerChats.length > 0, groups: this.s.allowedChats.length },
+        rules: this.rules(), auto: { ...this.s.auto, count: this.list.tracks.length }, telegram: { owner: this.s.ownerChats.length > 0, groups: this.s.allowedChats.length },
       } : {}),
     });
     if (path === "/api/command" && request.method === "POST") {
@@ -227,6 +233,14 @@ export class Room extends DurableObject {
       if (me.role !== "admin") return json({ error: "Owner only" }, 403);
       const body = await request.json().catch(() => ({}));
       this.toAgent({ type: "seek", seconds: Number(body.seconds) || 0 });
+      return json({ ok: true });
+    }
+    if (path === "/api/party" && request.method === "POST") {           // Grim, in the party: someone hears the bot, or nobody does
+      const b = await request.json().catch(() => ({}));
+      this.toldAt = Date.now();
+      await this.partyHears(b.here === true);
+      await this.save();
+      await this.ensureAlarm();
       return json({ ok: true });
     }
     if (path === "/api/settings" && request.method === "POST") {
@@ -321,12 +335,22 @@ export class Room extends DurableObject {
             const prev = this.s.current;
             if (m.failed) this.log(`couldn't play ${prev.title}`);
             this.s.current = null;
-            if (!this.s.queue.length && this.s.radio) await this.radioFill(prev);
+            this.fails = m.failed ? (this.fails || 0) + 1 : 0;
+            if (!this.s.queue.length) await this.keepGoing(prev);
             await this.next();
           }
           await this.save();
           await this.refreshPanels();
         }
+        break;
+      case "ready":
+        this.fails = 0;
+        if (m.wait && this.s.party && Date.now() - (this.toldAt || 0) < 10000) break;      // Grim was faster
+        this.s.party = m.wait ? false : null;
+        if (m.wait) this.dropOwn();
+        else await this.startOwn();
+        await this.save();
+        await this.refreshPanels();
         break;
       case "search_result": {
         const p = this.pending.get(m.id);
@@ -570,6 +594,132 @@ export class Room extends DurableObject {
     walk(data);
     if (!found.length) throw new Error(`Nothing found for “${q}”.`);
     return found;
+  }
+
+  // ---------------------------------------------------------------- the owner's playlist, by itself
+
+  /** The queue is empty: the owner's playlist goes on, or related songs. Nothing while nobody in the party hears it. */
+  async keepGoing(prev) {
+    const s = this.s;
+    if (s.party === false || this.fails >= 5) return;              // five failures in a row: YouTube or the internet is down
+    if (s.auto.on && await this.autoFill()) return;
+    if (s.radio) await this.radioFill(prev);
+  }
+
+  /** Starts the owner's playlist when nothing else plays or waits. */
+  async startOwn() {
+    if (!this.online() || this.s.party === false || this.s.current) return;
+    const s = this.s, left = s.left;
+    s.left = null;
+    if (!s.queue.length && !(s.auto.on && await this.autoFill()) && left && s.radio) await this.radioFill(left);
+    await this.next();
+  }
+
+  /** Takes away what the bot chose itself. The playlist goes on with the same song later. */
+  dropOwn() {
+    const s = this.s, cur = s.current;
+    s.queue = s.queue.filter((t) => !t.radio);
+    if (!cur?.radio) return;
+    if (!cur.auto) s.left = this.plain(cur);                       // related songs go on from here
+    else if (this.list.at > 0) this.list.at--;
+    s.current = null;
+    this.toAgent({ type: "stop", id: cur.id });
+  }
+
+  async partyHears(here) {
+    const s = this.s;
+    if (s.party === here) return;
+    s.party = here;
+    s.lastActive = Date.now();                                     // the auto-off counts from when the party was over
+    this.fails = 0;
+    if (here) await this.startOwn(); else this.dropOwn();
+    await this.refreshPanels();
+  }
+
+  async autoFill() {
+    const l = this.list, limit = this.s.maxMinutes * 60;
+    if (!l.tracks.length) return false;
+    for (let tries = 0; tries < l.tracks.length; tries++) {
+      if (l.at >= l.order.length) {                                // once through: again, with what was added to it since
+        this.arrange();
+        this.freshen();
+      }
+      const t = l.tracks[l.order[l.at++]];
+      if (!t || limit && t.duration > limit) continue;
+      await this.ctx.storage.put("auto", l);
+      await this.add({ ...this.plain(t), requested_by: "🎶 Playlist", radio: true, auto: true });
+      return true;
+    }
+    return false;
+  }
+
+  arrange() {
+    const l = this.list, last = l.order[l.order.length - 1];
+    l.at = 0;
+    l.order = l.tracks.map((_, i) => i);
+    if (!this.s.auto.shuffle) return;
+    for (let i = l.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l.order[i], l.order[j]] = [l.order[j], l.order[i]]; }
+    if (l.order.length > 1 && l.order[0] === last) l.order.push(l.order.shift());      // not the same song twice in a row
+  }
+
+  /** The songs of a link, read here where possible: the PC has less to do. */
+  async autoTracks(url) {
+    const list = /youtu/.test(url) && (url.match(/[?&]list=([\w-]+)/) || [])[1];
+    let some = [];
+    if (list) try { some = await this.youtubeList(list, 200); } catch (e) { console.log("auto list", e.message); }
+    if (some.length && (some.length < 100 || !this.online())) return some;            // YouTube's page stops at 100
+    try { return await this.playlistTracks(url, 200); } catch (e) { if (some.length) return some; throw e; }
+  }
+
+  /** Reads the playlist again in the background. What plays isn't touched. */
+  freshen() {
+    const { url } = this.s.auto;
+    if (!/^https?:/.test(url)) return;
+    this.autoTracks(url).then(async (tracks) => {
+      const l = this.list;
+      tracks = tracks.map((t) => this.plain(t));
+      if (this.s.auto.url !== url || !tracks.length || JSON.stringify(tracks) === JSON.stringify(l.tracks)) return;
+      const played = new Set(l.order.slice(0, l.at).map((i) => l.tracks[i]?.url));
+      l.tracks = tracks;
+      this.arrange();
+      l.order = l.order.filter((i) => !played.has(tracks[i].url));
+      await this.ctx.storage.put("auto", l);
+    }).catch((e) => console.log("auto list", e.message));
+  }
+
+  /** /autoplay <link, or the name of a /save list> · on · off · shuffle · order */
+  async autoplay(arg) {
+    const s = this.s, a = s.auto, word = arg.toLowerCase();
+    if (word === "shuffle" || word === "order") {
+      a.shuffle = word === "shuffle";
+      this.arrange();
+      await this.ctx.storage.put("auto", this.list);
+    } else if (word === "off") {
+      a.on = false;
+      if (s.current?.auto) { this.dropOwn(); await this.next(); }
+    } else if (arg && word !== "on") {
+      const link = (arg.match(/https?:\/\/\S+/) || [])[0];
+      if (link && !this.playlistKind(link)) return "🎶 That isn't a playlist link. YouTube, Spotify and SoundCloud playlists work.";
+      if (!link && !s.lists[word]) return `🎶 No “${arg}”. Send a playlist link, or the name of a list you saved with /save.`;
+      const tracks = (link ? await this.autoTracks(link) : s.lists[word]).map((t) => this.plain(t));
+      if (!tracks.length) return "🎶 Nothing playable in that playlist.";
+      if (s.current?.auto) this.dropOwn();
+      this.list = { tracks, order: [], at: 0 };
+      this.arrange();
+      s.auto = { ...a, on: true, url: link || word, name: link ? "" : word };
+      await this.ctx.storage.put("auto", this.list);
+      this.fails = 0;
+      await this.startOwn();
+    } else if (word === "on") {
+      if (!this.list.tracks.length) return "🎶 No playlist yet: /autoplay <link>";
+      a.on = true;
+      this.fails = 0;
+      await this.startOwn();
+    }
+    const n = this.list.tracks.length;
+    if (!n) return "🎶 No playlist yet: /autoplay <link>";
+    return s.auto.on ? `🎶 Your playlist plays by itself: ${n} songs, ${s.auto.shuffle ? "shuffled" : "in order"}. A requested song always comes first.`
+      : `🎶 Your playlist (${n} songs) is off. /autoplay on`;
   }
 
   // ---------------------------------------------------------------- radio
@@ -861,6 +1011,9 @@ export class Room extends DurableObject {
         if (me.role !== "admin") return "🔒 Only the owner can do that.";
         if (arg === "on" || arg === "off") s.radio = arg === "on";
         return s.radio ? "📻 Radio on: when the queue ends, related songs keep playing." : "📻 Radio off.";
+      case "autoplay": case "auto":
+        if (me.role !== "admin") return "🔒 Only the owner can do that.";
+        return this.autoplay(arg);
       case "help": case "h": case "commands":
         return "♪ Commands: !play <song or link> · !skip · !voteskip · !pause · !resume · !stop · !queue · !np · !vol <0-130> · !remove <#> · !shuffle · !loop · !help";
     }
@@ -930,7 +1083,7 @@ export class Room extends DurableObject {
     await this.tg("setMyCommands", { commands: [
       { command: "play", description: "Search and pick a song" }, { command: "p", description: "Play the first result" }, { command: "playlist", description: "Add a whole playlist (link)" },
       { command: "skip", description: "Next song" }, { command: "voteskip", description: "Vote to skip" },
-      { command: "radio", description: "Related songs when the queue ends (owner)" },
+      { command: "autoplay", description: "Your playlist, by itself (owner)" }, { command: "radio", description: "Related songs when the queue ends (owner)" },
       { command: "fav", description: "Save this song to your favourites" }, { command: "myfav", description: "Queue your favourites" },
       { command: "favs", description: "Your favourites" }, { command: "history", description: "Last played, tap to replay" },
       { command: "top", description: "Most played and top requesters" }, { command: "load", description: "Play a saved playlist (owner)" }, { command: "pause", description: "Pause / resume" },
@@ -1053,7 +1206,7 @@ export class Room extends DurableObject {
     const map = { play: "play", playlist: "playlist", pl: "playlist", p: "play", playnext: "playnext", skip: "skip", next: "skip", pause: this.s.paused ? "resume" : "pause",
       resume: "resume", stop: "stop", queue: "queue", q: "queue", np: "np", vol: "vol", volume: "vol",
       remove: "remove", shuffle: "shuffle", loop: "loop", clear: "clear", request: "request", wake: "request",
-      voteskip: "voteskip", vs: "voteskip", radio: "radio",
+      voteskip: "voteskip", vs: "voteskip", radio: "radio", autoplay: "autoplay", auto: "autoplay",
       fav: "fav", unfav: "unfav", favs: "favs", myfav: "myfav", save: "save", load: "load", lists: "lists", dellist: "dellist",
       top: "top", jump: "jump", playnow: "jump", j: "jump" };
     if ((cmd === "queue" || cmd === "q") && !arg && this.s.queue.length) {

@@ -248,3 +248,74 @@ test("rules from Grim: owner only, kept inside sane limits; friends don't see ow
   assert.equal(theirs.rules, undefined);
   assert.equal(theirs.lists, undefined);
 });
+
+const say = (r, m) => r.webSocketMessage({ send() {} }, JSON.stringify(m));
+const LIST = "https://www.youtube.com/playlist?list=PL123";
+const listPage = (...names) => ({ "youtubei/v1/browse": { c: names.map((n, i) => ({ playlistVideoRenderer: { videoId: `LISTSONG${String(i).padStart(3, "0")}`, title: { simpleText: n }, lengthSeconds: "200" } })) } });
+
+test("the owner's playlist plays by itself, goes around, and gives way to a person's song", async () => {
+  const [r, h] = await room({ pages: listPage("One", "Two", "Three") });
+  await h.say(`/autoplay ${LIST}`);
+  assert.match(h.last(), /Only the owner/);
+  await h.say("/autoplay order", OWNER, "RS");
+  await h.say(`/autoplay ${LIST}`, OWNER, "RS");
+  assert.match(h.last(), /plays by itself: 3 songs, in order/);
+  assert.equal(r.s.current.title, "One");
+  await h.say("/p human");
+  await h.ended({ skipped: true });
+  assert.match(r.s.current.title, /^human/);
+  const heard = [];
+  for (let i = 0; i < 4; i++) { await h.ended(); heard.push(r.s.current.title); }
+  assert.deepEqual(heard, ["Two", "Three", "One", "Two"]);
+  assert.equal(Object.keys(r.s.stats.songs).length, 1, "only what people ask for counts");
+  const again = await h.make();
+  assert.equal(again.list.tracks.length, 3, "kept after a restart");
+  await h.say("/stop", OWNER, "RS");
+  assert.equal(r.s.current, null);
+  await h.say("/autoplay on", OWNER, "RS");
+  assert.equal(r.s.current.title, "Three");
+  await h.say("/autoplay off", OWNER, "RS");
+  assert.equal(r.s.current, null);
+  assert.equal((await (await h.http("/api/state", "first-owner-token")).json()).auto.count, 3);
+  await h.say("/autoplay https://example.com/x", OWNER, "RS");
+  assert.match(h.last(), /isn't a playlist link/);
+});
+
+test("with Grim in the party, the playlist waits until someone hears it and rests when nobody does", async () => {
+  const [r, h] = await room({ pages: listPage("One", "Two") });
+  const party = (here) => h.http("/api/party", "first-owner-token", { here });
+  r.s.auto.shuffle = false;
+  await say(r, { type: "ready", wait: true });
+  await h.say(`/autoplay ${LIST}`, OWNER, "RS");
+  assert.equal(r.s.current, null, "nobody there yet");
+  await party(true);
+  assert.equal(r.s.current.title, "One");
+  r.s.lastActive = Date.now() - 60 * 60_000;
+  assert.equal(await r.idleCheck(), false, "stays on while the party listens");
+  await party(false);
+  assert.equal(r.s.current, null);
+  assert.equal(h.agent.at(-1).type, "stop");
+  await say(r, { type: "ended", id: "old", skipped: true });
+  assert.equal(r.s.current, null, "the cut song's end starts nothing");
+  assert.equal(await r.idleCheck(), false, "counts from the end of the party");
+  assert.equal(await r.idleCheck(Date.now() + 21 * 60_000), true);
+  await party(true);
+  assert.equal(r.s.current.title, "One", "goes on where it was");
+  await h.say("/p human", OWNER, "RS");
+  await h.ended({ skipped: true });
+  await party(false);
+  assert.match(r.s.current.title, /^human/, "a person's song isn't cut");
+  assert.equal((await h.http("/api/party", "wrong", { here: true })).status, 401);
+});
+
+test("the playlist starts with the bot on an emulator, and stops trying when nothing plays", async () => {
+  const [r, h] = await room({ pages: listPage("One", "Two") });
+  await h.say("/p x"); await h.say("/save mine", OWNER, "RS"); await h.say("/stop", OWNER, "RS");
+  await h.say("/autoplay mine", OWNER, "RS");
+  assert.match(r.s.current.title, /^x/, "a saved list works too");
+  await h.say(`/autoplay ${LIST}`, OWNER, "RS"); await h.say("/stop", OWNER, "RS");
+  await say(r, { type: "ready", wait: false });
+  assert.ok(r.s.current.auto);
+  for (let i = 0; i < 5; i++) { assert.ok(r.s.current, `try ${i}`); await h.ended({ failed: true }); }
+  assert.equal(r.s.current, null, "five failures in a row: waits");
+});

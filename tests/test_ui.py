@@ -536,6 +536,12 @@ with sync_playwright() as p:
     if shots: page.screenshot(path=os.path.join(shots, "music-no-emulator.png"), full_page=True)
     page.click("#py-leave"); expect("pyLeave", "leave")
     page.click("label:has(#py-auto)"); expect("pyAuto {on: false}", "joining by itself")
+    page.fill("#py-follow", "RS_77"); page.keyboard.press("Tab"); expect("pyFollow {name: RS_77}", "whose party"); page.click("label:has(#py-wake)"); expect("pyWake {on: true}", "turn on for a party")
+    page.evaluate("() => { window.auto = (a) => onMessage({ ...mb, state: { ...mb.state, auto: a } }); auto(undefined); }"); assert page.is_disabled("#ap-save") and "update the bot" in page.inner_text("#ap-sub")
+    page.evaluate("() => auto({ on: false, url: '', shuffle: true, count: 0 })"); assert page.is_disabled("#ap-on") and page.is_enabled("#ap-save")
+    page.fill("#ap-link", "https://www.youtube.com/playlist?list=PL1"); page.click("#ap-save"); expect("mbCmd {text: autoplay https://www.youtube.com/playlist?list=PL1}", "use a playlist")
+    page.evaluate("() => auto({ on: true, url: 'https://www.youtube.com/playlist?list=PL1', shuffle: true, count: 42 })"); assert "42 songs" in page.inner_text("#ap-sub") and page.is_checked("#ap-on")
+    page.click("label:has(#ap-shuffle)"); expect("autoplay order", "in order"); page.click("label:has(#ap-on)"); expect("autoplay off", "playlist off")
     page.click("#py-out"); page.click("#ask-yes"); expect("pySignOut", "sign out")
     page.evaluate("() => onMessage({ ...mb, ...asBefore })"); assert page.is_hidden("#py-card")
 

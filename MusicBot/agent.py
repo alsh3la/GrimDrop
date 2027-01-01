@@ -38,6 +38,7 @@ class CloudAgent:
         self.cfg = cfg
         self.ws: Optional["websocket.WebSocketApp"] = None
         self.online = False
+        self.greeted = False
         self.stopping = False
         self._send_lock = threading.Lock()
         self._playing_id: Optional[str] = None
@@ -228,6 +229,9 @@ class CloudAgent:
 
     def on_open(self, _ws) -> None:
         self.online = True
+        if not self.greeted:                           # turned on, not just back after a broken line
+            self.greeted = True
+            self.send({"type": "ready", "wait": str(self.cfg.get("emulator", "")).lower() == "none"})
         self.log(f"Cloud: connected ({self.url.split('/agent')[0]})")
 
     def on_close(self, _ws, code, reason) -> None:

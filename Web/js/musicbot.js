@@ -40,6 +40,7 @@ function renderMusicBot(m) {
   $("mb-update").disabled = !!m.updating;
   $("mb-update").textContent = m.updating ? "Updating…" : "Update";
   renderMbRules(s.rules);
+  renderAuto(s.auto);
   renderMbChecks(m);
   $("mb-tg").textContent = !s.telegram ? "–" : s.telegram.owner ? "On: requests, problems and auto-off reach you privately."
     : "Off. Send /owner and your token (the part after t= in your link) to the bot in a private chat.";
@@ -78,6 +79,24 @@ $("page-music").addEventListener("change", (e) => {
   send("mbRules", { rules: { [el.dataset.rule]: el.type === "checkbox" ? el.checked : Number(el.value) } });
   el.blur();
 });
+
+/** The owner's playlist that plays by itself, kept by the bot on Cloudflare (/autoplay). */
+function renderAuto(a) {
+  const old = !a, none = !a?.count;
+  $("ap-link").disabled = $("ap-save").disabled = old;
+  $("ap-on").disabled = $("ap-shuffle").disabled = old || none;
+  $("ap-on").checked = !!a?.on;
+  $("ap-shuffle").checked = a?.shuffle !== false;
+  const link = $("ap-link");
+  if (document.activeElement !== link && link.dataset.was !== (a?.url || "")) link.value = link.dataset.was = a?.url || "";
+  $("ap-sub").textContent = old ? "Fetch the bot's files and update the bot on Cloudflare first." : none ? "Starts when people are in the party and nothing else plays."
+    : `${a.count} ${a.count === 1 ? "song" : "songs"}. A requested song always comes first.`;
+}
+function saveAuto() { const v = $("ap-link").value.trim(); if (v) { toast("Reading the playlist…"); send("mbCmd", { text: `autoplay ${v}` }); } }
+$("ap-save").addEventListener("click", saveAuto);
+$("ap-link").addEventListener("keydown", (e) => { if (e.key === "Enter") saveAuto(); });
+$("ap-on").addEventListener("change", (e) => send("mbCmd", { text: `autoplay ${e.target.checked ? "on" : "off"}` }));
+$("ap-shuffle").addEventListener("change", (e) => send("mbCmd", { text: `autoplay ${e.target.checked ? "shuffle" : "order"}` }));
 
 /** What must be right for the party to hear music. The PC's own checks come from launcher.py when Grim started it. */
 function renderMbChecks(m) {
@@ -137,6 +156,8 @@ function renderParty(m) {
   $("py-rooms").innerHTML = inside ? "" : (p.rooms || []).map((r) => `<div class="row"><div><div class="row-title">${esc(r.title)}</div><div class="row-sub">${esc(r.members)}</div></div>
     <button class="btn small" data-pyjoin="${esc(r.id)}">Join</button></div>`).join("");
   $("py-auto").checked = !!p.auto;
+  $("py-wake").checked = !!p.wake;
+  if (document.activeElement !== $("py-follow")) $("py-follow").value = p.follow || "";
   $("py-name").textContent = p.signedIn ? p.name || "Signed in" : "Not signed in";
   $("py-out").classList.toggle("hidden", !p.signedIn);
 }
@@ -146,6 +167,8 @@ $("py-in").addEventListener("click", async () => {
 $("py-out").addEventListener("click", async () => { if (await ask("Sign out of the bot's account?", "The bot leaves the party. You can sign in again at any time.", "Sign out", true)) send("pySignOut"); });
 $("py-leave").addEventListener("click", () => send("pyLeave"));
 $("py-auto").addEventListener("change", (e) => send("pyAuto", { on: e.target.checked }));
+$("py-wake").addEventListener("change", (e) => send("pyWake", { on: e.target.checked }));
+$("py-follow").addEventListener("change", (e) => send("pyFollow", { name: e.target.value.trim() }));
 $("py-rooms").addEventListener("click", (e) => { const b = e.target.closest("[data-pyjoin]"); if (b) send("pyJoin", { id: b.dataset.pyjoin }); });
 
 function saveMbDevice() {

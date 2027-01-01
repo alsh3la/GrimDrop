@@ -93,6 +93,9 @@ public sealed class MusicBotLink : IDisposable
             lock (_logLock) _health[name] = new JsonObject { ["state"] = state, ["text"] = text };
             _ui.TryEnqueue(() => Changed?.Invoke());
         };
+        Party.Changed += () => { if (Party.Heard != _told) Refresh(); };
+        Party.Watch(() => { LoadDevice(); return CloudReady && Device.Emulator == "none" && !Running && !Online && !Fetching && !Updating; },
+            () => _ui.TryEnqueue(() => { if (Running) return; Start(); Notice?.Invoke("PS Music Bot", "There's a party: starting…", null); }));
         _ = Task.Run(PollLoop);
     }
 
@@ -163,7 +166,8 @@ public sealed class MusicBotLink : IDisposable
         Online = state?["agent"]?["online"]?.GetValue<bool>() ?? false;
         if (_watching && Profiles.Count == 0 && await CallAsync("/api/profiles") is { } p) Profiles = p["profiles"]?.AsArray() ?? [];
         _ui.TryEnqueue(() => Changed?.Invoke());
-        if (Online) return;
+        if (Online) { await TellHeardAsync(state); return; }
+        _told = null;
 
         var req = await CallAsync("/api/requests");
         var recentlyStarted = Running || DateTime.Now - _startedAt < TimeSpan.FromMinutes(3);
@@ -184,6 +188,21 @@ public sealed class MusicBotLink : IDisposable
             _ui.TryEnqueue(() => { Start(); Notice?.Invoke($"{who} wants music 🎵", "Starting the PS Music Bot…", null); });
         else
             _ui.TryEnqueue(() => Notice?.Invoke($"{who} wants music 🎵", "Click to start the PS Music Bot.", Start));
+    }
+
+    private bool? _told;
+    private DateTime _heard;
+
+    /// In the party without an emulator: tells the bot whether someone hears it, so its own playlist only plays to people.
+    /// A connection that breaks for a moment doesn't count as nobody.
+    private async Task TellHeardAsync(JsonNode? state)
+    {
+        if (!Running || Party.Now.State == "off" || (state?["version"]?.GetValue<int>() ?? 0) < 4) return;
+        if (Party.Heard) _heard = DateTime.UtcNow;
+        var heard = DateTime.UtcNow - _heard < TimeSpan.FromSeconds(15);
+        if (heard == _told) return;
+        await CallAsync("/api/party", new { here = heard });
+        _told = heard;
     }
 
     public void Refresh() => _wake.Release();

@@ -111,6 +111,36 @@ bot.Join("p2");
 Is(await Until(() => bot.Now is { State: "in", Reached: 1 }), "goes on after signing in again");
 await bot.StopAsync();
 Is(!sony.Has("p2", "42") && bot.Now.State == "off", "turning it off leaves the party");
+
+// ---- without an invitation: the open party of the player it follows
+bot.Auto = true;
+sony.Forget();
+sony.Open("p3", new Member(sony, "1004", "Sara", "PS5"));
+sony.Open("p4", new Member(sony, "1005", "Nour", "PS5"));
+sony.Friends("p3", "p4");
+bot.Start("CABLE Input");
+await Task.Delay(1500);
+Is(bot.Now.State == "waiting", "friends' parties are left alone without a name");
+bot.Follow = "nour";
+Is(await Until(() => bot.Now is { State: "in", RoomId: "p4", Reached: 1 }) && bot.Heard, "joins the open party of the player it follows");
+sony.Exit("p4", "42");
+Is(await Until(() => bot.Now.State == "waiting"), "removed there too");
+await Task.Delay(3000);
+Is(bot.Now.State == "waiting", "and stays away");
+await bot.StopAsync();
+
+// ---- off, until there's a party
+var turned = 0;
+bot.Watch(() => true, () => { turned++; bot.Start("CABLE Input"); });
+await Task.Delay(3000);
+Is(turned == 0, "doesn't turn on unless allowed");
+bot.Wake = true;
+await Task.Delay(5500);
+Is(turned == 0, "the party it was turned off in doesn't turn it on again");
+sony.Open("p5", new Member(sony, "1006", "Huda", "PS5"));
+sony.Invite("p5");
+Is(await Until(() => bot.Now is { State: "in", RoomId: "p5" }) && turned == 1, "a new party does");
+await bot.StopAsync();
 await bot.SignOutAsync();
 Is(!bot.SignedIn, "signs out");
 bot.Dispose();
@@ -261,6 +291,9 @@ sealed class Sony : IAsyncDisposable
     }
 
     public void Open(string party, Member first) => _parties[party] = [first];
+    private string[] _friends = [];
+    public void Friends(params string[] parties) => _friends = parties;
+    public void Forget() { _invited.Clear(); _in.Clear(); }
     public void Invite(string party) { _invited[party] = true; Push("invited", new JsonObject()); }
     public void Enter(string party, Member m) { lock (_parties) _parties[party].Add(m); Push("members:created", new JsonObject { ["sessionId"] = party }); }
     public void Exit(string party, Member m) { lock (_parties) _parties[party].Remove(m); Push("members:deleted", new JsonObject { ["sessionId"] = party }); }
@@ -318,6 +351,8 @@ sealed class Sony : IAsyncDisposable
         else if (path == "/np/serveraddr") say = new JsonObject { ["fqdn"] = c.Request.Url.Authority };
         else if (path.StartsWith("/userProfile/")) say = new JsonObject { ["onlineId"] = "MusicBot" };
         else if (path.EndsWith("/me/partySessionsInvitations")) say = new JsonObject { ["invitations"] = new JsonArray([.. _invited.Keys.Order().Select(p => new JsonObject { ["sessionId"] = p })]) };
+        else if (path == "/sessionManager/v2/friends/partySessions") say = new JsonObject { ["v2PartySessions"] = new JsonArray([.. _friends.Select(p => { lock (_parties) return new JsonObject
+            { ["sessionId"] = p, ["partyJoinable"] = true, ["friends"] = new JsonArray([.. _parties[p].Select(m => new JsonObject { ["onlineId"] = m.Name })]) }; })]) };
         else if (path.EndsWith("/me/partySessions")) say = new JsonObject { ["v2UserPartySessions"] = new JsonArray([.. _in.Keys.Select(p => new JsonObject { ["sessionId"] = p })]) };
         else if (path == "/sessionManager/v2/partySessions") say = Party(c.Request.Headers["X-PSN-SESSION-MANAGER-SESSION-IDS"]!);
         else if (path.EndsWith("/members")) { Joins++; _in[path.Split('/')[^2]] = true; status = 201; say = new JsonObject(); }
