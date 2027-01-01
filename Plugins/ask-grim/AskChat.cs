@@ -54,6 +54,10 @@ public sealed partial class AskChat
     [GeneratedRegex(@"\b(think|debug|refactor|algorithm|compare|versus|vs|pros and cons|step by step|analy[sz]e|solve|prove|figure out|design an?|code|regex|script|(write|fix|make) (me )?an? [\w#+.\- ]{0,30}(function|method|class|program|query))\b|فك[ّ]?ر|قارن|حلل|حل (المسألة|المشكلة|هذي|هذه)|خطوة بخطوة|كود|خوارزمية|سكربت|اكتب (لي )?(دالة|برنامج)", RegexOptions.IgnoreCase)]
     private static partial Regex Deep();
 
+    /// Asks for the newest of something, a price or the news. Not what Grim knows itself, such as the newest file.
+    [GeneratedRegex(@"^(?!.*\b(files?|downloads?|folder|pdfs?|photos?|screenshots?|my)\b).*(\b(newest|latest|news|price of|how much (is|does|are)|release date|released yet)\b|أحدث|آخر (ال)?(أخبار|إصدار|اصدار|تحديث)|كم سعر)", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex Fresh();
+
     private const int MostRounds = 8, MostParts = 3, MostResult = 7_000, MostHistory = 14_000, MostQuestion = 8_000;
 
     private readonly Func<CancellationToken, Task<AiRoute>> _engine;
@@ -187,6 +191,16 @@ public sealed partial class AskChat
                     await OnUi(() => turn.Text = "");
                     continue;
                 }
+                // Asked for something new and answered from memory, which is years old.
+                if (round == 0 && o.Web && Fresh().IsMatch(turn.Question) && text.Trim().Length > 0)
+                {
+                    messages.Add(Message("assistant", text));
+                    messages.Add(Message("user", "That is from memory, and your memory is old. Call web_search now and answer from what it finds."));
+                    await OnUi(() => turn.Text = "");
+                    continue;
+                }
+                // It was told, and still only says so.
+                if (round == 1 && turn.Steps.Count == 0 && !turn.Coding && Command().IsMatch(turn.Question) && text.Trim().Length > 0) await OnUi(() => turn.Text += "\n\n*Grim did nothing for this one.*");
                 if (text.Trim().Length == 0 && round > 0 && !last) { messages.Add(Message("user", "Answer now, in one or two sentences.")); continue; }
                 if (text.Trim().Length == 0) await OnUi(() => turn.Text = "I have no answer to that. Try saying it another way.");
                 return;

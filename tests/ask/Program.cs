@@ -143,6 +143,13 @@ foreach (var (q, want) in new[] { ("Skip", "music next"), ("pause the music.", "
 Reset(); await talk.AskAsync("skip"); Check("the AI isn't asked", heard.Count == 0 && did.Count == 1 && talk.Turns[^1] is { Quick: true, State: "done", Text: "Done." }, talk.Turns[^1].Text);
 var offs = talk.AskAsync("shut down my pc in 2 hours"); await Until(() => talk.Turns[^1].Steps.Count == 1); Check("and it still asks before a shutdown", talk.Turns[^1].Steps[0].State == "asks" && did.Count == 1); talk.Answer(talk.Turns[^1].Steps[0].Id, false); await offs; Check("no is no here too", did.Count == 1 && talk.Turns[^1].Text.StartsWith("OK"));
 
+// Something new, answered from memory
+string[] Words(string t) => [Said(t), """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"""];
+Reset(); script.Enqueue(() => Words("It is 8.")); script.Enqueue(() => Words("It is 11."));
+await talk.AskAsync("What's the newest version of .NET?"); Check("the newest isn't answered from memory", heard.Count == 2 && Sent(1).Contains("Call web_search now") && talk.Turns[^1].Text == "It is 11.", talk.Turns[^1].Text);
+Reset(); script.Enqueue(() => Words("It is a.pdf.")); await talk.AskAsync("What is the newest file in my folder"); Check("its own files aren't searched on the internet", heard.Count == 1);
+talk.Clear(); Reset(); script.Enqueue(() => Words("Opened it.")); script.Enqueue(() => Words("I opened it.")); await talk.AskAsync("open the first one"); Check("it can't claim what wasn't done", heard.Count == 2 && talk.Turns[^1].Text.Contains("Grim did nothing"), talk.Turns[^1].Text);
+
 // A long answer
 Reset(); script.Enqueue(() => [Said("One, two, "), """data: {"choices":[{"delta":{},"finish_reason":"length"}]}"""]); script.Enqueue(() => [Said("three."), """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"""]);
 await talk.AskAsync("count"); Check("a long answer goes on where it stopped", heard.Count == 2 && talk.Turns[^1].Text == "One, two, three." && Sent(1).Contains("You were cut off"), talk.Turns[^1].Text);
