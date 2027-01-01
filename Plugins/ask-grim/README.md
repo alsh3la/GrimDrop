@@ -3,7 +3,7 @@ An add-on for Grim: add it on the **Add-ons** page. Then Sidebar › **Ask Grim*
 - **The model only understands, Grim acts** (`AskTools.cs`): music on this PC and in the party and Discord bots, the shutdown timer, keep awake, apps, files, countdowns, PC status,
   Grim's pages. Every tool has fixed choices that are checked before anything happens. It can't delete, type, click or run commands.
 - **Asks first** before shutting down, restarting, sleeping or signing out, and before anything that follows words from the internet (`AskGrim.cs`).
-- **Models** (`../shared/AiEngine.cs`, `../shared/LocalAi.cs`): Qwen 3.5 9B (normal), Qwen 3.5 4B (light), Gemma 4 12B, all Apache-2.0. Fetched once from Hugging Face into `%LOCALAPPDATA%\Grim\Plugins\Data\shared\ai`, pinned by hash, and run by
+- **Models** (`../shared/AiEngine.cs`, `../shared/LocalAi.cs`): Gemma 4 12B (the first choice: 30 of 30 in `tests/ask/models`), Qwen 3.5 9B, Qwen 3.5 4B (light), all Apache-2.0. Fetched once from Hugging Face into `%LOCALAPPDATA%\Grim\Plugins\Data\shared\ai`, pinned by hash, and run by
   llama.cpp (MIT, Vulkan, so any graphics card) as a process of its own that only listens on this PC and ends with Grim.
 - **With Ollama** (`../shared/AiOllama.cs`): a model that Ollama already has can be used instead, and is chosen by itself when Grim has none of its own. Models in Ollama's cloud aren't listed, because they send the questions away.
 - **Plain commands** such as "skip" or "shut down in 2 hours" (`AskQuick.cs`) are done without the AI, so nothing is loaded.
