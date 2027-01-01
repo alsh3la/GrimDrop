@@ -77,6 +77,13 @@ The launcher starts that instance with `MuMuManager.exe`, reads its ADB port fro
 opens the PlayStation App, minimizes and lightens it, and shuts it down when the bot stops (if it started it).
 In that instance's Device Settings › Sound set **Microphone = CABLE Output** (never "Line"/your headset: that echoes).
 
+## The music page in Telegram
+
+`/music` opens a page inside Telegram: what plays, adding songs, votes, favorites, sending a file, and the owner's controls (`app.html`).
+Telegram signs who opened it, and only people in the bot's group get in; make the bot an admin so that it can check. The owner is whoever sent
+`/owner <token>` privately. For one tap from the group: copy the address in Grim (Music › PlayStation party › Telegram group), then @BotFather ›
+your bot › Bot Settings › Configure Mini App. Without that the button opens the bot's private chat first.
+
 ## Group tidy-up and limits (Telegram, owner = whoever sent /owner privately)
 
 | Command | Default | What |

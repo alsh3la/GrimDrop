@@ -2,6 +2,7 @@
 //   node --test tests/worker.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +10,7 @@ import { pathToFileURL } from "node:url";
 
 const src = readFileSync(new URL("../MusicBot/cloud/src/worker.js", import.meta.url), "utf8")
   .replace(/^import \{ DurableObject \} from "cloudflare:workers";/m, "class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }")
-  .replace(/^import PANEL from .*$/m, 'const PANEL = "";');
+  .replace(/^import PANEL from .*$/m, 'const PANEL = "";').replace(/^import APP from .*$/m, 'const APP = "<app>";');
 const file = join(mkdtempSync(join(tmpdir(), "psbot-")), "worker.mjs");
 writeFileSync(file, src);
 crypto.subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
@@ -480,4 +481,89 @@ test("a song sent as a file: queued, fetched by the PC with its key, and the bot
   globalThis.fetch = async (url) => (String(url).includes("/file/bot") ? new Response("ID3data") : new Response(JSON.stringify({ ok: true, result: { file_path: "music/1.mp3" } })));
   assert.equal(await (await get("k")).text(), "ID3data");
   assert.equal((await get("k", "unknown")).status, 404);
+});
+
+/** What Telegram gives the page about who opened it, signed like Telegram does. */
+function signed(id, name = "Ali", { age = 0, token = "x" } = {}) {
+  const p = { auth_date: String(Math.floor(Date.now() / 1000) - age), query_id: "AA", signature: "sig", user: JSON.stringify({ id, first_name: name }) };
+  const text = Object.keys(p).sort().map((k) => `${k}=${p[k]}`).join("\n");
+  return new URLSearchParams({ ...p, hash: createHmac("sha256", createHmac("sha256", "WebAppData").update(token).digest()).update(text).digest("hex") }).toString();
+}
+const page = (r, who, what, body = {}, raw) => r.fetch(new Request(`https://bot.example/api/app/${what}`, { method: "POST", headers: { "X-Telegram": who }, body: raw || JSON.stringify(body) }));
+
+test("the music page lets in only who Telegram signed for and who is in the group", async () => {
+  const [r] = await room({ pages: { getChatMember: { ok: true, result: { status: "left" } } } });
+  assert.equal((await page(r, "", "state")).status, 401);
+  assert.equal((await page(r, signed(2, "Ali", { token: "other" }), "state")).status, 401);
+  assert.equal((await page(r, signed(2).replace("Ali", "RS"), "state")).status, 401);
+  assert.equal((await page(r, signed(2, "Ali", { age: 90000 }), "state")).status, 401);
+  assert.equal((await page(r, signed(2), "add", { url: "https://x/y", title: "t" })).status, 403);
+  assert.equal(r.s.current, null);
+  const [q] = await room({ pages: { getChatMember: { ok: true, result: { status: "member" } } } });
+  const st = await (await page(q, signed(2), "state")).json();
+  assert.deepEqual([st.me, st.owner, st.rules, st.volume], ["Ali", false, undefined, undefined]);
+  const [o, h] = await room({ pages: { getChatMember: { ok: false, description: "not enough rights" } } });
+  assert.equal((await page(o, signed(2), "state")).status, 403);      // Telegram doesn't say: only who has written in the group
+  o.seen.clear();
+  await h.say("/np");
+  assert.equal((await page(o, signed(2), "state")).status, 200);
+  assert.equal((await r.fetch(new Request("https://bot.example/app"))).headers.get("content-security-policy").includes("default-src 'none'"), true);
+});
+
+test("the music page: friends add, vote and remove their own; only the owner controls", async () => {
+  const [r, h] = await room({ pages: { getChatMember: { ok: true, result: { status: "member" } } } });
+  r.s.cooldown = 0;
+  const ali = signed(2), rs = signed(OWNER, "RS"), omar = signed(3, "Omar");
+  const go = async (who, what, body) => (await page(r, who, what, body)).json();
+  const yt = (n) => ({ url: `https://www.youtube.com/watch?v=${n}`, title: `Song ${n}`, duration: 100 });
+  await go(omar, "add", yt("o1"));
+  for (const n of ["a1", "a2", "a3"]) await go(ali, "add", yt(n));
+  let st = await go(ali, "add", yt("a4"));
+  assert.match(st.say, /already have 3/);
+  assert.equal(st.left, 0);
+  for (const what of ["pause", "stop", "volume", "power", "set", "list", "lists", "first", "auto"]) assert.match((await go(ali, what, { on: false, v: 1, own: "all", id: st.queue[0].id })).say, /Only the owner/, what);
+  assert.equal(r.s.own, "me");
+  assert.match((await go(omar, "drop", { id: st.queue[0].id })).say, /your own/);
+  assert.equal((await go(ali, "drop", { id: st.queue[0].id })).queue.length, 2);
+  st = await go(ali, "skip");
+  assert.deepEqual([st.votes, st.current.title], [{ have: 1, need: 2, mine: true }, "Song o1"]);
+  await go(rs, "skip");
+  await h.ended({ skipped: true });
+  assert.equal(r.s.current.title, "Song a2");
+  assert.match((await go(ali, "add", { url: MINE.url, title: "x" })).say, /Only the owner/);
+  assert.match((await go(ali, "add", { url: "file:///etc/passwd", title: "x" })).say, /isn't a song/);
+  st = await go(ali, "fav", { ...yt("a9"), on: true });
+  assert.equal(st.favs.length, 1);
+  assert.equal((await go(omar, "state")).favs.length, 0);
+  st = await go(rs, "set", { own: "all", perUser: 5 });
+  assert.deepEqual([st.rules.own, st.rules.perUser], ["all", 5]);
+});
+
+test("the music page: a song from a phone waits in pieces for the PC; the newest ten stay", async () => {
+  const [r, h] = await room({ pages: { getChatMember: { ok: true, result: { status: "member" } } } });
+  r.s.agentV = 5; r.s.perUser = 0;
+  const ali = signed(2), song = new Uint8Array(2.5 * 1024 * 1024).fill(7);
+  song.set([0x49, 0x44, 0x33]);
+  assert.match((await (await page(r, ali, "file?name=x.mp3", 0, new Uint8Array([1, 2, 3, 4]))).json()).say, /isn't a song/);
+  assert.match((await (await page(r, ali, "file?name=my_song.mp3", 0, song)).json()).say, /my song/);
+  const id = r.s.current.url.slice(3);
+  const got = new Uint8Array(await (await r.fetch(new Request(`https://bot.example/agent/file?id=${id}`, { headers: { Authorization: "Bearer k" } }))).arrayBuffer());
+  assert.equal(Buffer.compare(Buffer.from(got), Buffer.from(song)), 0);
+  for (let i = 0; i < 10; i++) { await page(r, ali, "file?name=s.mp3", 0, song.slice(0, 50)); r.ctx.storage.put(`sent:${r.s.queue.at(-1).url.slice(3)}`, { up: 1, at: Date.now() + 1000 + i }); }
+  await r.tidySent();
+  assert.equal([...h.store.keys()].filter((k) => k.startsWith(`up:${id}`)).length, 0);
+  assert.equal([...h.store.keys()].filter((k) => k.startsWith("up:")).length, 10);
+});
+
+test("/music opens the page: at once in private, through a link in the group", async () => {
+  const [r, h] = await room({ pages: { getMe: { ok: true, result: { username: "PartyBot", has_main_web_app: false } }, getChatMember: { ok: true, result: { status: "member" } } } });
+  r.s.origin = "https://bot.example";
+  await h.say("/music");
+  const button = () => h.sent().at(-1).reply_markup.inline_keyboard[0][0];
+  assert.equal(button().url, "https://t.me/PartyBot?start=music");
+  await h.say("/start music", 2, "Ali", 2);                           // that link, in a private chat with the bot
+  assert.equal(button().web_app.url, "https://bot.example/app");
+  r.s.mainApp = true;
+  await h.say("/music");
+  assert.equal(button().url, "https://t.me/PartyBot?startapp=music");
 });

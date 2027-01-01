@@ -37,6 +37,8 @@ jobs:
           python tests/discord/test_bot.py
       - name: Grim's page
         run: python tests/test_ui.py
+      - name: The bot's music page in Telegram
+        run: python tests/test_app.py
 
   # The app's own Wire.cs and DropCrypto.cs against fixed values. WZ checks its Swift code against the same file.
   protocol:
