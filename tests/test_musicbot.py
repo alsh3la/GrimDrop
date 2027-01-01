@@ -151,7 +151,11 @@ class AppWatchdogTests(unittest.TestCase):
 class FakePlayer:
     def __init__(self, *a, **k):
         self.current, self.paused, self.volume, self.last_code, self.device = None, False, 70, 0, "x"
-        self.played, self.skipped = [], 0
+        self.played, self.skipped, self.ready = [], 0, []
+        self.loading = self.local = False
+
+    def prepare(self, url):
+        self.ready.append(url)
 
     def add(self, t):
         self.current = t
@@ -175,6 +179,60 @@ class AgentTests(unittest.TestCase):
         self.sent = []
         self.a.send = self.sent.append
         self.a._play_message({"type": "play", "track": {"id": "t1", "title": "Song", "url": "u"}})
+
+    def test_the_stutter_check_tells_internet_from_a_busy_pc(self):
+        a, said = self.a, {}
+        a.health = lambda name, state, text: said.__setitem__(name, (state, text))
+        a.player.local = True
+        for t in range(0, 10, 2):
+            a.watch_sound(1000 + t, 5 + t, False)
+        self.assertEqual((said["song"][0], said["pace"][0]), ("ok", "ok"))
+        a.watch_sound(1010, 13.5, False)                                     # 2 s later, half a second of music
+        self.assertEqual(said["pace"], ("warn", "Fell behind once in 10 minutes"))
+        a.watch_sound(1012, 60, False)                                       # someone moved it
+        a.player.local = False
+        a.watch_sound(1014, 61, True); a.watch_sound(1016, 61, True)
+        a.watch_sound(1018, 62, False)
+        self.assertEqual(said["song"], ("bad", "Stopped once in 10 minutes to wait for the internet"))
+        self.assertIn("once", said["pace"][1])
+        a.watch_sound(1700, 70, False)
+        self.assertEqual((said["song"][0], said["pace"][0]), ("warn", "ok"))
+
+    def test_songs_on_this_pc(self):
+        a = self.a
+        with tempfile.TemporaryDirectory() as d:
+            song, known = os.path.join(d, "a.mp3"), os.path.join(d, "songs.json")
+            open(song, "w").close()
+            with open(known, "w") as f:
+                json.dump({"00aa": song, "00bb": os.path.join(d, "gone.mp3")}, f)
+            with mock.patch.dict(os.environ, {"GRIM_SONGS": known}):
+                a._play_message({"track": {"id": "t2", "title": "Mine", "url": "local:00aa"}})
+                self.assertEqual(a.player.current.url, song)
+                for url in ("local:00bb", "local:zz"):
+                    a._play_message({"track": {"id": "t3", "title": "Gone", "url": url}})
+                    self.assertEqual(self.sent[-1], {"type": "ended", "id": "t3", "skipped": False, "failed": True})
+        a.on_message(None, '{"type": "next", "url": "https://x/y"}')
+        a.on_message(None, '{"type": "next", "url": "local:00aa"}')
+        self.assertEqual(a.player.ready, ["https://x/y"])
+
+    def test_a_broken_line_loses_no_end_and_restarts_no_song(self):
+        a = self.a
+        a.send = lambda m: False
+        a._finished(a.player.current, False)
+        a.send = lambda m: self.sent.append(m) or True
+        a.on_open(None)
+        self.assertIn({"type": "ended", "id": "t1", "skipped": False, "failed": False}, self.sent)
+        song = {"type": "play", "resume": True, "track": {"id": "t1", "title": "Song", "url": "u"}}
+        a.on_message(None, json.dumps(song))
+        self.assertEqual(a.player.played, ["Song"])
+        a.player.current = None
+        a.on_message(None, json.dumps(song))
+        self.assertEqual(a.player.played, ["Song", "Song"])
+
+    def test_says_it_was_turned_on_once(self):
+        self.a.cfg["emulator"] = "none"
+        self.a.on_open(None); self.a.on_open(None)
+        self.assertEqual([m for m in self.sent if m["type"] == "ready"], [{"type": "ready", "wait": True}])
 
     def test_a_stuck_song_is_restarted_once_then_skipped(self):
         a = self.a

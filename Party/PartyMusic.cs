@@ -42,6 +42,8 @@ public interface IPartyMusic : IDisposable
 {
     /// One packet, ready to send.
     event Action<byte[]>? Packet;
+    /// When this PC was too busy to pass the music on in time, in the last ten minutes.
+    int Gaps => 0;
 }
 
 /// Listens to the bot's cable. Only ever to that: with the cable gone it stops, and never takes a real microphone instead.
@@ -49,6 +51,9 @@ public sealed class PartyCable : IPartyMusic
 {
     private readonly WaveInEvent _in;
     private readonly PartyEncoder _encoder = new();
+    private const int Spare = 8;                             // 40 ms each: how long Windows may leave Grim waiting without a hole in the music
+    private readonly Queue<DateTime> _gaps = new();
+    private long _last;
     public event Action<byte[]>? Packet;
     /// The cable was taken away.
     public event Action? Lost;
@@ -78,11 +83,30 @@ public sealed class PartyCable : IPartyMusic
         var names = Enumerable.Range(0, WaveInEvent.DeviceCount).Select(i => WaveInEvent.GetCapabilities(i).ProductName).ToList();
         var at = Find(Name, names);
         if (at < 0) throw new PartyException($"“{Name}” isn't on this PC. Install VB-CABLE and restart.");
-        _in = new WaveInEvent { DeviceNumber = at, WaveFormat = new WaveFormat(PartyEncoder.Rate, 16, 1), BufferMilliseconds = 40, NumberOfBuffers = 4 };
-        _in.DataAvailable += (_, e) => { if (Packet is not null) _encoder.Add(e.Buffer.AsSpan(0, e.BytesRecorded), p => Packet?.Invoke(p)); };
+        _in = new WaveInEvent { DeviceNumber = at, WaveFormat = new WaveFormat(PartyEncoder.Rate, 16, 1), BufferMilliseconds = 40, NumberOfBuffers = Spare };
+        _in.DataAvailable += (_, e) =>
+        {
+            var now = Environment.TickCount64;
+            if (_last == 0) Thread.CurrentThread.Priority = ThreadPriority.Highest;          // a game comes second; this takes next to nothing
+            else if (now - _last > 40 * Spare) lock (_gaps) _gaps.Enqueue(DateTime.UtcNow);
+            _last = now;
+            if (Packet is not null) _encoder.Add(e.Buffer.AsSpan(0, e.BytesRecorded), p => Packet?.Invoke(p));
+        };
         _in.RecordingStopped += (_, e) => { if (e.Exception is { } ex) { Log.Quiet(ex); Lost?.Invoke(); } };
         try { _in.StartRecording(); }
         catch (NAudio.MmException ex) { Log.Quiet(ex); _in.Dispose(); throw new PartyException($"Windows doesn't let Grim listen to “{Name}”. Allow microphones for desktop apps in Windows' privacy settings."); }
+    }
+
+    public int Gaps
+    {
+        get
+        {
+            lock (_gaps)
+            {
+                while (_gaps.TryPeek(out var t) && DateTime.UtcNow - t > TimeSpan.FromMinutes(10)) _gaps.Dequeue();
+                return _gaps.Count;
+            }
+        }
     }
 
     public void Dispose()

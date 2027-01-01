@@ -142,10 +142,34 @@ public sealed class PartyBot : IDisposable
         Changed?.Invoke();
     }
 
+    private readonly Dictionary<string, string> _said = [];
+
+    /// For the stutter check on the page: this PC's side of the party, and the way to the others.
+    private void Sound(IPartyMusic music, PartyVoice? voice, PartyRoom? room)
+    {
+        var gaps = music.Gaps;
+        Say("cable", gaps == 0 ? "ok" : gaps > 2 ? "bad" : "warn", gaps == 0 ? "The music gets to the party on time" : $"{(gaps == 1 ? "1 hole" : $"{gaps} holes")} in the music in 10 minutes");
+        if (voice is null || room is null) Say("line", "unknown", "Shows when the bot is in a party");
+        else if (voice.Worst is not { } w) Say("line", voice.Reached > 0 ? "ok" : "unknown", voice.OnRelay ? "Through Sony's relay" : voice.Reached > 0 ? "Connected. The others' apps don't say how well they hear it" : "Nobody is connected yet");
+        else
+        {
+            var (name, percent) = (room.Members.FirstOrDefault(m => m.Account == w.Who)?.Name ?? "someone", (int)Math.Round(w.Lost * 100));
+            Say("line", percent < 3 ? "ok" : percent < 10 ? "warn" : "bad", percent < 1 ? "Everything gets there" : $"{percent}% of the sound is lost on the way to {name}");
+        }
+
+        void Say(string check, string state, string text)
+        {
+            if (_said.GetValueOrDefault(check) == state + text) return;
+            _said[check] = state + text;
+            Check?.Invoke(check, state, text);
+        }
+    }
+
     // ---- the loop ---------------------------------------------------------------------------------------------
 
     private async Task RunAsync(string output, CancellationToken ct)
     {
+        _said.Clear();
         IPartyMusic? music = null;
         PartyPush? push = null;
         PartyVoice? voice = null;
@@ -260,6 +284,7 @@ public sealed class PartyBot : IDisposable
                         : $"In {room.Title}. {(reached >= others ? "Everyone hears" : $"{reached} of {others} hear")} the music{(voice.OnRelay ? " (through Sony's relay)" : "")}", room, reached);
                 }
                 tries = 0;
+                Sound(music, voice, room);
                 using var pause = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 pause.CancelAfter(room is not null && voice!.Reached < room.Members.Count - 1 ? TimeSpan.FromSeconds(1) : _pace);
                 try { await _line.Reader.WaitToReadAsync(pause.Token); } catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }

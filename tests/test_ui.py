@@ -505,6 +505,15 @@ with sync_playwright() as p:
     page.click('[data-jump="1"]'); expect("jump 2", "play now")
     page.fill("#mu-q", "fairuz"); page.keyboard.press("Enter"); expect("play fairuz", "add")
     page.fill("#mu-q", "fairuz"); page.click("#mu-add-next"); expect("playnext fairuz", "play next")
+    page.click("#mu-clear"); page.click("#ask-no"); assert "text: clear" not in sent[-1]; page.click("#mu-clear"); page.click("#ask-yes"); expect("mbCmd {text: clear}", "clear all")
+    page.fill("#mu-q", "nora"); page.wait_for_timeout(300); assert "On this PC" in page.inner_text("#mu-found"); page.click("[data-found-now] >> nth=0"); assert "mbSongs" in sent[-1] and "next" in sent[-1], sent[-1]
+    page.evaluate("() => { mu.lists = [{ name: 'Road trip', songs: [{ title: 'A', path: 'C:\\\\Music\\\\a.mp3' }, { title: 'B', drive: 'd1' }] }]; musicShown(); renderMusicBot(mb); }")
+    assert "2 songs on this PC" in page.inner_text("#mu-lists"); page.click('#mu-lists .q-row:has-text("Road trip") [data-list]'); assert "mbSongs" in sent[-1] and "how: add" in sent[-1], sent[-1]
+    page.select_option("#ap-own", "Road trip"); assert "mbSongs" in sent[-1] and "how: auto" in sent[-1], sent[-1]
+    page.evaluate("() => { mu.lists = []; window.hWas = mb.health; onMessage({ ...mb, health: { ...mb.health, song: { state: 'ok', text: 'x' }, pace: { state: 'bad', text: 'Fell behind <b>4</b> times' } } }); }")
+    page.click("#mu-sound summary"); assert "too busy" in page.inner_text("#mu-sound-title") and "<b>4</b>" in page.inner_text("#mb-sound")
+    if shots: page.screenshot(path=os.path.join(shots, "music-stutter.png"), full_page=True)
+    page.click("#mu-sound summary"); page.evaluate("() => onMessage({ ...mb, health: hWas })")
     page.evaluate("() => { const r = $('mu-volume'); r.value = 40; r.dispatchEvent(new Event('input', { bubbles: true })); }")
     page.wait_for_timeout(350); expect("vol 40", "volume")
     # playlists

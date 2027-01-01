@@ -51,8 +51,8 @@ function muState(place) {
       says: on ? "Plays in your PlayStation party" : mb?.busy ? "Turning off…" : mb?.running ? "Starting…" : "Off",
       idle: on ? "Add a song below, or send /play in Telegram." : "Turn the bot on to play in the party.",
       note: !on && asked.length ? `${asked.join(", ")} asked to start the bot` : "",
-      song: c ? { title: c.title, by: c.requested_by ? `Asked for by ${c.requested_by}` : "", duration: c.duration || 0 } : null,
-      position: (s.position || 0) + (s.paused || !c ? 0 : (Date.now() - mb.got) / 1000), paused: !!s.paused || !c, loop: !!s.loop, volume: s.volume ?? 70,
+      song: c ? { title: c.title, by: s.stalled ? "Getting the song…" : c.auto ? "From your playlist" : c.requested_by ? `Asked for by ${c.requested_by}` : "", duration: c.duration || 0 } : null,
+      position: (s.position || 0) + (s.paused || s.stalled || !c ? 0 : (Date.now() - mb.got) / 1000), paused: !!s.paused || !c, loop: !!s.loop, volume: s.volume ?? 70,
       queue: (s.queue || []).map((t) => ({ title: t.title, by: t.requested_by || "", duration: t.duration })) };
   }
   const on = dm?.phase === "on", p = on ? dmNow() : null, room = on ? dmRoom() : null;
@@ -67,9 +67,9 @@ const muAsk = (what, more = {}) => send("dmCmd", { ask: { do: what, guild: dmRoo
 const mbDo = (text) => send("mbCmd", { text });
 
 const MU_DO = {
-  pc: { shuffle: () => $("fp-shuffle").onclick(), prev: flpPrev, next: flpNext, pp: () => flpToggle(), loop: () => { flpAudio.loop = !flpAudio.loop; musicCame("pc"); }, stop: flpStop, volume: flpSetVolume, jump: (i) => flpStart(flp.at + 1 + i), remove: (i) => flpDrop(flp.at + 1 + i) },
-  party: { shuffle: () => mbDo("shuffle"), next: () => mbDo("skip"), pp: (s) => mbDo(s.paused ? "resume" : "pause"), loop: () => mbDo("loop"), stop: () => mbDo("stop"), volume: (n) => mbDo(`vol ${n}`), jump: (i) => mbDo(`jump ${i + 1}`), remove: (i) => mbDo(`remove ${i + 1}`) },
-  discord: { shuffle: () => muAsk("shuffle"), next: () => muAsk("skip"), pp: (s) => muAsk("pause", { on: !s.paused }), loop: (s) => muAsk("loop", { on: !s.loop }), stop: () => muAsk("stop"), volume: (n) => muAsk("volume", { to: n }), jump: (i, t) => muAsk("jump", { n: i + 1, title: t }), remove: (i, t) => muAsk("remove", { n: i + 1, title: t }) },
+  pc: { shuffle: () => $("fp-shuffle").onclick(), prev: flpPrev, next: flpNext, pp: () => flpToggle(), loop: () => { flpAudio.loop = !flpAudio.loop; musicCame("pc"); }, stop: flpStop, volume: flpSetVolume, jump: (i) => flpStart(flp.at + 1 + i), remove: (i) => flpDrop(flp.at + 1 + i), clear: () => { flp.order.length = flp.at + 1; renderPlayer(); musicCame("pc"); } },
+  party: { shuffle: () => mbDo("shuffle"), next: () => mbDo("skip"), pp: (s) => mbDo(s.paused ? "resume" : "pause"), loop: () => mbDo("loop"), stop: () => mbDo("stop"), volume: (n) => mbDo(`vol ${n}`), jump: (i) => mbDo(`jump ${i + 1}`), remove: (i) => mbDo(`remove ${i + 1}`), clear: () => mbDo("clear") },
+  discord: { shuffle: () => muAsk("shuffle"), next: () => muAsk("skip"), pp: (s) => muAsk("pause", { on: !s.paused }), loop: (s) => muAsk("loop", { on: !s.loop }), stop: () => muAsk("stop"), volume: (n) => muAsk("volume", { to: n }), jump: (i, t) => muAsk("jump", { n: i + 1, title: t }), remove: (i, t) => muAsk("remove", { n: i + 1, title: t }), clear: () => muAsk("clear") },
 };
 
 async function muPower(place, on = !muState(place).canStop) {
@@ -166,6 +166,7 @@ function muDraw() {
 
   const more = Math.max(0, (s.waiting || 0) - s.queue.length), count = s.queue.length + more;
   $("mu-queue-label").textContent = count ? `Up next, ${count} song${count > 1 ? "s" : ""}` : "Up next";
+  $("mu-clear").classList.toggle("hidden", !count);
   muHtml($("mu-queue"), s.queue.map((t, i) => muRow(t, i, `<button class="icon-btn" data-jump="${i}" title="Play it now" aria-label="Play ${esc(t.title)} now">${playIcon}</button><button class="icon-btn" data-drop="${i}" title="Remove" aria-label="Remove ${esc(t.title)}">${icons.x}</button>`)).join("")
     + (more ? `<div class="clip-empty">And ${more} more.</div>` : "") || `<div class="clip-empty">${s.on ? "The queue is empty. Add a song above." : "The queue shows here when the bot is on."}</div>`);
   $("mu-q").placeholder = MU_PLACES[place].hint;
@@ -187,11 +188,11 @@ function muDraw() {
 
 function muDrawLists(s) {
   const place = mu.place, own = place !== "discord";
-  const lists = place === "pc" ? mu.lists.map((l) => ({ name: l.name, count: l.songs.length })) : place === "party" ? mb.state?.lists || [] : s.on ? dmRoom()?.lists || [] : [];
+  const lists = place === "pc" ? mu.lists.map((l) => ({ name: l.name, count: l.songs.length })) : place === "party" ? [...(mb.state?.lists || []), ...mu.lists.map((l) => ({ name: l.name, count: l.songs.length, pc: l.songs }))] : s.on ? dmRoom()?.lists || [] : [];
   const none = { pc: "No playlists yet. Put some songs in the queue, then save it here.", party: "No playlists yet. Queue some songs, then save them here.",
     discord: s.on ? "No playlists yet. Make one in Discord with the bot." : "Your playlists show here when the bot is on." }[place];
-  muHtml($("mu-lists"), lists.map((l, i) => `<div class="q-row"><div class="app-body"><div class="app-name" dir="auto" title="${esc(l.name)}">${esc(l.name)}</div><div class="app-sub">${l.count} song${l.count === 1 ? "" : "s"}</div></div>
-      <div class="t-actions"><button class="btn small" data-list="${i}">${place === "pc" || !s.song ? "Play" : "Add to queue"}</button>${own ? `<button class="icon-btn" data-dellist="${i}" title="Delete" aria-label="Delete ${esc(l.name)}">${icons.trash}</button>` : ""}</div></div>`).join("")
+  muHtml($("mu-lists"), lists.map((l, i) => `<div class="q-row"><div class="app-body"><div class="app-name" dir="auto" title="${esc(l.name)}">${esc(l.name)}</div><div class="app-sub">${l.count} song${l.count === 1 ? "" : "s"}${l.pc ? " on this PC" : ""}</div></div>
+      <div class="t-actions"><button class="btn small" data-list="${i}">${place === "pc" || !s.song ? "Play" : "Add to queue"}</button>${own && !l.pc ? `<button class="icon-btn" data-dellist="${i}" title="Delete" aria-label="Delete ${esc(l.name)}">${icons.trash}</button>` : ""}</div></div>`).join("")
     || `<div class="clip-empty">${none}</div>`);
   mu.shown = lists;
   $("mu-save-row").classList.toggle("hidden", !own);
@@ -207,13 +208,13 @@ function muDrawAlbums() {
 }
 
 function muDrawFound() {
-  const box = $("mu-found"), text = $("mu-q").value.trim(), show = mu.place === "pc" && !!text;
+  const box = $("mu-found"), text = $("mu-q").value.trim(), party = mu.place === "party", show = (mu.place === "pc" || party && !!mu.found?.length && !/^https?:/i.test(text)) && !!text;
   box.classList.toggle("hidden", !show);
-  if (!show) { mu.found = null; return; }
+  if (!show) { if (!party || !text) mu.found = null; return; }
   const link = /^https?:\/\//i.test(text), l = mu.found || [];
-  muHtml(box, link ? '<div class="clip-empty">This PC plays the songs in your folders. Links work in the party and in Discord.</div>'
-    : l.map((f, i) => muRow({ title: f.title || f.name, by: [f.artist, f.album, f.drive && "Google Drive"].filter(Boolean).join(" · "), duration: f.seconds, file: f }, i, `<button class="btn small" data-found="${i}">Add</button><button class="icon-btn" data-found-now="${i}" title="Play it now" aria-label="Play ${esc(f.title || f.name)} now">${playIcon}</button>`)).join("")
-      || `<div class="clip-empty">${mu.found ? "No song of yours matches." : "Looking…"}</div>`);
+  muHtml(box, (party ? '<div class="clip-empty">On this PC. Add finds the song on the internet instead.</div>' : "") + (link ? '<div class="clip-empty">This PC plays the songs in your folders. Links work in the party and in Discord.</div>'
+    : l.map((f, i) => muRow({ title: f.title || f.name, by: [f.artist, f.album, f.drive && "Google Drive"].filter(Boolean).join(" · "), duration: f.seconds, file: f }, i, `<button class="btn small" data-found="${i}">Add</button><button class="icon-btn" data-found-now="${i}" title="${party ? "Play it next" : "Play it now"}" aria-label="Play ${esc(f.title || f.name)} ${party ? "next" : "now"}">${playIcon}</button>`)).join("")
+      || `<div class="clip-empty">${mu.found ? "No song of yours matches." : "Looking…"}</div>`));
 }
 
 /** The clock and the bar: every second, and as the player on this PC goes on. */
@@ -294,7 +295,7 @@ function muQuestion(token, text, group = "") {
 }
 function musicList(m) {
   const songs = m.rows.filter((f) => !f.cloud && !f.dir);
-  if (m.token === MU_SEARCH) { if (mu.searched === $("mu-q").value.trim()) { mu.found = [...songs.slice(0, 6), ...drFind(mu.searched).slice(0, 6)]; muDrawFound(); } return; }
+  if (m.token === MU_SEARCH) { if (mu.searched === $("mu-q").value.trim()) { mu.found = [...songs.slice(0, 6), ...drFind(mu.searched).filter((f) => mu.place === "pc" || f.here).slice(0, 6)]; muDrawFound(); } return; }
   const byAlbum = new Map();
   for (const f of songs) if (f.album) byAlbum.set(f.album, [...(byAlbum.get(f.album) || []), f]);
   if (m.token === MU_ALBUM) { const own = byAlbum.get(mu.wantAlbum) || songs; if (own.length) flpQueue(own); return; }
@@ -317,6 +318,10 @@ document.addEventListener("click", async (e) => {
   if (what === "stop" && !await ask("Stop and clear the queue?", "The song stops and every queued song is removed.", "Stop and clear", true)) return;
   MU_DO[mu.place][what]?.(s);
 });
+$("mu-clear").onclick = async () => {
+  const place = mu.place, n = muState(place).queue.length;
+  if (await ask("Clear all songs in Up next?", `The song that plays now goes on.${place === "pc" ? "" : " Songs your friends added go too."}`, "Clear all", true) && n) MU_DO[place].clear();
+};
 $("mu-queue").addEventListener("click", (e) => {
   const b = e.target.closest("[data-jump], [data-drop]");
   if (!b) return;
@@ -338,7 +343,7 @@ $("mu-seek").addEventListener("change", (e) => { mu.seeking = false; if (flpAudi
 // MARK: Adding songs and playlists
 
 $("mu-q").addEventListener("input", () => {
-  if (mu.place !== "pc") return;
+  if (mu.place === "discord") return;
   clearTimeout(mu.typing);
   const text = $("mu-q").value.trim();
   if (text && !/^https?:\/\//i.test(text)) mu.typing = setTimeout(() => { mu.searched = text; muQuestion(MU_SEARCH, text); }, 200);
@@ -355,10 +360,17 @@ function muAdd(next) {
     muAsk("play", { channel: room.channel, text });
   } else mbDo(`${next ? "playnext" : "play"} ${text}`);
   box.value = "";
+  muDrawFound();
   toast("Searching…");
 }
+/** Songs on this PC, for the party. Google Drive's have to be on this PC already. */
+function muToParty(songs, how, name = "") {
+  if (!muState("party").on && how !== "auto") { toast("Turn the bot on first."); return; }
+  send("mbSongs", { how, name, songs: songs.map((f) => ({ title: f.title || f.name, seconds: Math.round(f.seconds || 0), ...(f.drive ? { drive: f.drive === true ? f.id : f.drive } : { path: f.path || flJoin(f) }) })) });
+}
 function muAddFile(f, now) {
-  if (now) flpPlayNow(f); else { flpAdd(f); toast(`Added “${f.title || f.name}”.`); }
+  if (mu.place === "party") muToParty([f], now ? "next" : "add");
+  else if (now) flpPlayNow(f); else { flpAdd(f); toast(`Added “${f.title || f.name}”.`); }
   $("mu-q").value = "";
   muDrawFound();
   $("mu-q").focus();
@@ -398,6 +410,7 @@ $("mu-lists").addEventListener("click", async (e) => {
     musicShown();
   } else if (place === "pc") muPlayList(mu.lists.find((x) => x.name === l.name));
   else if (!muState(place).on) toast("Turn the bot on first.");
+  else if (l.pc) muToParty(l.pc, "add", l.name);
   else if (place === "party") mbDo(`load ${l.name}`);
   else muAsk("list", { channel: dmRoom()?.channel || "0", id: l.id });
 });

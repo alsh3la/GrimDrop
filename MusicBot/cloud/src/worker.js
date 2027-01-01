@@ -3,7 +3,8 @@
 // One Durable Object ("main") is the bot's brain: queue, now playing, Telegram group(s), web panel.
 // The PC runs a small agent (MusicBot/agent.py) that keeps a WebSocket open to /agent and only plays audio:
 //   cloud → PC:  play {track} · stop · pause {value} · volume {value} · seek · search {id,q,n} · announce {text}
-//   PC → cloud:  status {position, paused, playing} · ended {id} · search_result {id, tracks|error}
+//                next {url} (what probably plays next, to get it ready)
+//   PC → cloud:  status {position, paused, playing, stalled} · ended {id} · search_result {id, tracks|error}
 //                command {id, text, from} (PS chat !commands) → reply {id, text}
 //                ready {wait} (the bot was just turned on; wait: Grim says when someone in the party can hear it)
 // When the PC is off the bot still answers, keeps the queue, and starts playing as soon as the agent reconnects.
@@ -33,6 +34,8 @@ const WORKER_VERSION = 4;
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+/** A song on the owner's PC: Grim's made-up name for it. Only that PC knows the file. */
+const isLocal = (url) => /^local:[0-9a-f]{16}$/.test(url);
 const rid = () => crypto.randomUUID().slice(0, 8);
 const fmt = (sec) => { sec = Math.max(0, Math.floor(sec || 0)); const m = Math.floor(sec / 60), s = String(sec % 60).padStart(2, "0"); return `${m}:${s}`; };
 const label = (t) => (t.duration ? `${t.title} (${fmt(t.duration)})` : t.title);
@@ -84,7 +87,11 @@ export class Room extends DurableObject {
   }
 
   save() { return this.ctx.storage.put("s", this.s); }
-  agent() { return this.ctx.getWebSockets("agent")[0] || null; }
+  /** The PC's newest line. One that broke without a goodbye stays in the list for minutes, and what is sent there is lost. */
+  agent() {
+    const since = (ws) => ws.deserializeAttachment?.()?.at || 0;
+    return this.ctx.getWebSockets("agent").filter((ws) => (ws.readyState ?? 1) === 1).sort((a, b) => since(b) - since(a))[0] || null;
+  }
   online() { return !!this.agent(); }
   toAgent(msg) {
     const ws = this.agent();
@@ -155,6 +162,8 @@ export class Room extends DurableObject {
       for (const old of this.ctx.getWebSockets("agent")) { try { old.close(4000, "replaced"); } catch {} }
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1], ["agent"]);
+      pair[1].serializeAttachment({ at: Math.max(Date.now(), (this.lineAt || 0) + 1) });
+      this.lineAt = Date.now();
       setTimeout(() => this.onAgentConnected(pair[1]).catch((e) => console.log("agent hello", e)), 50);
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
@@ -235,6 +244,23 @@ export class Room extends DurableObject {
       this.toAgent({ type: "seek", seconds: Number(body.seconds) || 0 });
       return json({ ok: true });
     }
+    if (path === "/api/songs" && request.method === "POST") {           // Grim: songs on the PC, for the queue or to play by themselves
+      const b = await request.json().catch(() => ({}));
+      const songs = (Array.isArray(b.songs) ? b.songs : []).filter((t) => isLocal(t?.url)).slice(0, 200)
+        .map((t) => ({ url: t.url, title: String(t.title || "?").slice(0, 200), duration: Math.max(0, Number(t.duration) || 0) }));
+      if (!songs.length) return json({ error: "No songs" }, 400);
+      let reply;
+      if (b.how === "auto") { await this.useList(songs, "", String(b.name || "This PC").slice(0, 40)); reply = await this.autoplay(""); }
+      else {
+        let n = 0;
+        try { for (const t of b.how === "next" ? songs.reverse() : songs) { await this.add({ ...t, requested_by: "Owner" }, b.how === "next"); n++; } }
+        catch (e) { if (!n) reply = `⚠ ${e.message}`; }
+        reply ||= n === 1 ? `♪ Added ${songs[0].title}` : `📃 Added ${n} of ${songs.length} songs${n < songs.length ? " (queue full)" : ""}.`;
+        await this.refreshPanels();
+      }
+      await this.save();
+      return json({ reply });
+    }
     if (path === "/api/party" && request.method === "POST") {           // Grim, in the party: someone hears the bot, or nobody does
       const b = await request.json().catch(() => ({}));
       this.toldAt = Date.now();
@@ -286,14 +312,15 @@ export class Room extends DurableObject {
   state() {
     const cur = this.s.current;
     let position = 0;
+    const stalled = !!cur && (this.live.playing !== cur.id || !!this.live.stalled);      // no music yet, so the clock stands still too
     if (cur && this.live.playing === cur.id) {
-      position = this.live.position + (this.s.paused ? 0 : (Date.now() - this.live.at) / 1000);
+      position = this.live.position + (this.s.paused || stalled ? 0 : (Date.now() - this.live.at) / 1000);
       if (cur.duration) position = Math.min(position, cur.duration);
     }
     const online = this.online();
     return {
       requests: this.s.requests,
-      current: cur, position, queue: this.s.queue, paused: this.s.paused, volume: this.s.volume, loop: this.s.loop,
+      current: cur, position, stalled, queue: this.s.queue, paused: this.s.paused, volume: this.s.volume, loop: this.s.loop,
       device: "cloud", agent: { online },
       chat: { enabled: true, connected: online, error: online ? "" : "PC offline" },
       history: this.s.history.slice(-15),
@@ -313,7 +340,7 @@ export class Room extends DurableObject {
       for (const chatId of this.s.allowedChats) await this.send(chatId, `🎵 The bot is on${who ? ` (asked by ${esc(who)})` : ""}. /play away!`);
     }
     try { ws.send(JSON.stringify({ type: "hello", volume: this.s.volume })); } catch {}
-    if (this.s.current) this.toAgent({ type: "play", track: this.s.current, volume: this.s.volume });   // resume after a drop
+    if (this.s.current) this.playNow(true);                        // back after a drop: a PC that still plays it goes on
     else await this.next();
     await this.save();
     await this.ensureAlarm();
@@ -325,12 +352,14 @@ export class Room extends DurableObject {
     try { m = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw)); } catch { return; }
     switch (m.type) {
       case "status":
-        this.live = { position: Number(m.position) || 0, at: Date.now(), playing: m.playing || null };
+        if (await this.lostTrack(m)) break;
+        this.live = { position: Number(m.position) || 0, at: Date.now(), playing: m.playing || null, stalled: !!m.stalled };
+        this.hint();
         if (typeof m.paused === "boolean") this.s.paused = m.paused;
         break;
       case "ended":
         if (this.s.current && m.id === this.s.current.id) {
-          if (this.s.loop && !m.skipped && !m.failed) this.toAgent({ type: "play", track: this.s.current, volume: this.s.volume });
+          if (this.s.loop && !m.skipped && !m.failed) this.playNow();
           else {
             const prev = this.s.current;
             if (m.failed) this.log(`couldn't play ${prev.title}`);
@@ -381,6 +410,8 @@ export class Room extends DurableObject {
   }
 
   async webSocketClose(ws) {
+    const now = this.agent();
+    if (now && now !== ws) return;                                 // an old line; the PC is on a newer one
     this.log("PC offline");
     for (const [, p] of this.pending) { clearTimeout(p.timer); p.reject(new Error("The PC went offline.")); }
     this.pending.clear();
@@ -398,10 +429,48 @@ export class Room extends DurableObject {
     this.s.current = track;
     this.s.paused = false;
     this.recordPlay(track);
-    this.live = { position: 0, at: Date.now(), playing: track.id };
-    if (this.toAgent({ type: "play", track, volume: this.s.volume })) {
+    this.live = { position: 0, at: Date.now(), playing: track.id, stalled: true };
+    if (this.playNow()) {
       await this.announce(track);
     }
+  }
+
+  /** Tells the PC what comes next, once the song that plays has everything it needs. */
+  hint() {
+    const s = this.s, l = this.list;
+    if (!s.current || s.paused || this.live.stalled || this.live.position < 5) return;
+    const t = s.queue[0] || (s.auto.on && s.party !== false ? l.tracks[l.order[l.at]] : null);
+    const key = t && `${s.current.id} ${t.url}`;
+    if (!t || key === this.hinted || s.maxMinutes && t.duration > s.maxMinutes * 60) return;
+    this.hinted = key;
+    this.toAgent({ type: "next", url: t.url });
+  }
+
+  playNow(resume = false) {
+    this.playedAt = Date.now();
+    return this.toAgent({ type: "play", track: this.s.current, volume: this.s.volume, resume });
+  }
+
+  /** The PC plays something else than it should, or nothing: a message got lost. Sends the song again, and the second time goes on. */
+  async lostTrack(m) {
+    const cur = this.s.current;
+    if (m.playing === (cur?.id ?? null) || this.s.paused || Date.now() - (this.playedAt || 0) < 8000) return false;
+    if (!cur) { if (m.playing) this.toAgent({ type: "stop", id: m.playing }); return true; }
+    if (this.again !== cur.id) { this.again = cur.id; this.playNow(); }
+    else { this.s.current = null; await this.next(); }
+    await this.save();
+    return true;
+  }
+
+  /** Ends the song. The PC answers "ended" and the queue goes on; one that isn't playing it can't answer. */
+  async cut() {
+    const cur = this.s.current;
+    if (!cur) return;
+    const playing = this.live.playing === cur.id && Date.now() - this.live.at < 10000;
+    if (this.toAgent({ type: "stop", id: cur.id }) && playing) return;
+    this.s.current = null;
+    if (!this.s.queue.length) await this.keepGoing(cur);
+    await this.next();
   }
 
   recordPlay(t) {
@@ -438,7 +507,7 @@ export class Room extends DurableObject {
   async add(track, front = false) {
     if (this.s.queue.length >= this.s.maxQueue) throw new Error(`The queue is full (${this.s.maxQueue}).`);
     const limit = this.s.maxMinutes * 60;
-    if (limit && track.duration > limit) throw new Error(`Too long (${Math.floor(track.duration / 60)} min). Limit: ${this.s.maxMinutes} min.`);
+    if (limit && track.duration > limit && !isLocal(track.url)) throw new Error(`Too long (${Math.floor(track.duration / 60)} min). Limit: ${this.s.maxMinutes} min.`);
     track.id = rid();
     if (!track.radio) this.s.lastActive = Date.now();
     // a person's song beats the radio: drop radio songs waiting and cut the radio song that's playing
@@ -645,7 +714,7 @@ export class Room extends DurableObject {
         this.freshen();
       }
       const t = l.tracks[l.order[l.at++]];
-      if (!t || limit && t.duration > limit) continue;
+      if (!t || limit && t.duration > limit && !isLocal(t.url)) continue;
       await this.ctx.storage.put("auto", l);
       await this.add({ ...this.plain(t), requested_by: "🎶 Playlist", radio: true, auto: true });
       return true;
@@ -687,6 +756,17 @@ export class Room extends DurableObject {
     }).catch((e) => console.log("auto list", e.message));
   }
 
+  async useList(tracks, url, name) {
+    const s = this.s;
+    if (s.current?.auto) this.dropOwn();
+    this.list = { tracks, order: [], at: 0 };
+    this.arrange();
+    s.auto = { ...s.auto, on: true, url, name };
+    await this.ctx.storage.put("auto", this.list);
+    this.fails = 0;
+    await this.startOwn();
+  }
+
   /** /autoplay <link, or the name of a /save list> · on · off · shuffle · order */
   async autoplay(arg) {
     const s = this.s, a = s.auto, word = arg.toLowerCase();
@@ -703,13 +783,7 @@ export class Room extends DurableObject {
       if (!link && !s.lists[word]) return `🎶 No “${arg}”. Send a playlist link, or the name of a list you saved with /save.`;
       const tracks = (link ? await this.autoTracks(link) : s.lists[word]).map((t) => this.plain(t));
       if (!tracks.length) return "🎶 Nothing playable in that playlist.";
-      if (s.current?.auto) this.dropOwn();
-      this.list = { tracks, order: [], at: 0 };
-      this.arrange();
-      s.auto = { ...a, on: true, url: link || word, name: link ? "" : word };
-      await this.ctx.storage.put("auto", this.list);
-      this.fails = 0;
-      await this.startOwn();
+      await this.useList(tracks, link || word, link ? "" : word);
     } else if (word === "on") {
       if (!this.list.tracks.length) return "🎶 No playlist yet: /autoplay <link>";
       a.on = true;
@@ -718,7 +792,7 @@ export class Room extends DurableObject {
     }
     const n = this.list.tracks.length;
     if (!n) return "🎶 No playlist yet: /autoplay <link>";
-    return s.auto.on ? `🎶 Your playlist plays by itself: ${n} songs, ${s.auto.shuffle ? "shuffled" : "in order"}. A requested song always comes first.`
+    return s.auto.on ? `🎶 Your playlist plays by itself: ${n} ${n === 1 ? "song" : "songs"}, ${s.auto.shuffle ? "shuffled" : "in order"}. A requested song always comes first.`
       : `🎶 Your playlist (${n} songs) is off. /autoplay on`;
   }
 
@@ -847,7 +921,7 @@ export class Room extends DurableObject {
         const have = s.votes.voters.length, need = Math.max(1, s.voteNeed);
         if (have < need && !mine(t) && me.role !== "admin") return `🗳 Skip vote ${have}/${need}: ${t.title}`;
         s.votes = { id: "", voters: [] };
-        if (!this.toAgent({ type: "stop", id: t.id })) { s.current = null; await this.next(); }
+        await this.cut();
         return `⏭ Skipped ${t.title}`;
       }
       case "jump": case "playnow": case "j": {
@@ -867,7 +941,7 @@ export class Room extends DurableObject {
         s.queue.splice(i, 1);
         s.queue.unshift(t);
         s.votes = { id: "", voters: [] };
-        if (s.current) { if (!this.toAgent({ type: "stop", id: s.current.id })) { s.current = null; await this.next(); } }
+        if (s.current) await this.cut();
         else if (this.online()) await this.next();
         return `⏩ Playing now: ${t.title}`;
       }
@@ -901,7 +975,7 @@ export class Room extends DurableObject {
         const t = s.current;
         if (!t) return "♪ Nothing is playing.";
         s.votes = { id: "", voters: [] };
-        if (!this.toAgent({ type: "stop", id: t.id })) { s.current = null; await this.next(); }
+        await this.cut();
         return `⏭ Skipped ${t.title}`;
       }
       case "pause": s.paused = true; this.toAgent({ type: "pause", value: true }); return "⏸ Paused";

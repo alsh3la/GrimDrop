@@ -350,6 +350,12 @@ public sealed partial class WebBridge : IDisposable
                 case "mbNewLink": Post(new { type = "mbReply", text = await _window.MusicBot.NewOwnerLinkAsync() }); break;
                 case "mbUpdate": Post(new { type = "mbReply", text = await _window.MusicBot.UpdateCloudAsync() }); break;
                 case "mbFetch": Post(new { type = "mbReply", text = await _window.MusicBot.FetchFilesAsync() }); break;
+                case "mbSongs":                                          // songs on this PC, or in Google Drive and already here
+                    var own = (msg?["songs"] as JsonArray ?? []).OfType<JsonObject>().Take(500).Select(s => new MusicBotLink.OwnSong(
+                        s["drive"] is { } d ? _drive?.FileOf(d.ToString()) ?? "" : s["path"]?.ToString() ?? "", s["title"]?.ToString() ?? "", (int)(s["seconds"]?.GetValue<double>() ?? 0)))
+                        .Where(s => FileKinds.Of(s.Path) == FileKind.Audio).ToList();
+                    Post(new { type = "mbReply", text = await _window.MusicBot.AddOwnAsync(own, Str(msg, "how"), Str(msg, "name")) });
+                    break;
                 case "mbCmd": Post(new { type = "mbReply", text = await _window.MusicBot.CommandAsync(Str(msg, "text")) }); break;
                 case "mbProfiles": await _window.MusicBot.ProfilesAsync(Str(msg, "action"), Str(msg, "id"), Str(msg, "name")); break;
                 case "mbPanel": _window.MusicBot.OpenPanel(); break;

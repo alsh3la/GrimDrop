@@ -244,6 +244,8 @@ class MusicBot(discord.Client):
             player.set_volume(max(0, min(100, int(ask.get("to") or 0))))
         elif do == "stop":
             await player.close()
+        elif do == "clear":
+            player.clear()
         elif do in ("jump", "remove"):
             n = int(ask.get("n") or 0)
             # The queue may have moved on since the page was drawn.
