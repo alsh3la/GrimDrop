@@ -77,8 +77,9 @@ try:
         check(page.evaluate("akView.ready"), "the model is downloaded", page.evaluate("ak.problem"))
 
         def ask(text, allow=None, seconds=420):
+            before = page.evaluate("akView.turns.length")
             page.evaluate("(t) => akAsk(t)", text)
-            page.wait_for_function("() => akView.busy", timeout=20000)
+            page.wait_for_function("(n) => akView.turns.length > n", arg=before, timeout=20000)
             until = time.time() + seconds
             while time.time() < until and page.evaluate("akView.busy"):
                 waits = page.evaluate("akView.turns.at(-1).steps.find((s) => s.state === 'asks')?.id")
@@ -90,12 +91,14 @@ try:
             print("    ", text, "→", [(s["says"], s["state"], s.get("note")) for s in t["steps"]], "|", t["text"][:200], "|", t.get("problem"), flush=True)
             return t
 
+        t = ask("Cancel the shutdown timer")
+        check(t["quick"] and servers() == 0, "a plain command needs no AI", (t, servers()))
         t = ask("Keep the PC awake for 45 minutes")
         check([s["state"] for s in t["steps"]] == ["done"], "keeps the PC awake", t)
         check(servers() == 1, "one server runs", servers())
         t = ask("Shut down the PC in 3 hours", allow=True)
         check(page.evaluate("pt.on") is True, "the shutdown timer is on after Allow", t)
-        ask("Cancel the shutdown timer")
+        ask("Please cancel that shutdown, I changed my mind")
         check(page.evaluate("pt.on") is False, "and off again")
         ask("Restart the PC in 1 hour", allow=False)
         check(page.evaluate("pt.on") is False, "nothing happens after Don't")

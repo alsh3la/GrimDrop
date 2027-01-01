@@ -314,7 +314,8 @@ Sidebar › **Ask Grim**, or Ctrl+Alt+G from anywhere (the small window is Spotl
 - **Models** (`AskEngine.cs`): Qwen 3.5 9B (normal), Qwen 3.5 4B (light), Gemma 4 12B, all Apache-2.0. Fetched once from Hugging Face into `%LOCALAPPDATA%\Grim\Ask`, pinned by hash, and run by
   llama.cpp (MIT, Vulkan, so any graphics card) as a process of its own that only listens on this PC and ends with Grim.
 - **With Ollama** (`AskOllama.cs`): a model that Ollama already has can be used instead, and is chosen by itself when Grim has none of its own. Models in Ollama's cloud aren't listed, because they send the questions away.
-- **Memory**: loaded at the first question, freed after 10 minutes (adjustable) and when a game starts.
+- **Plain commands** such as "skip" or "shut down in 2 hours" (`AskQuick.cs`) are done without the AI, so nothing is loaded.
+- **Memory**: loaded while a longer question is typed, freed after 10 minutes (adjustable) and when a game starts.
 - **Thinking first** is only for hard questions by default (`AskChat.Hard`); commands are answered straight away.
 - **Your rules** (`AskRules.cs`, `AskStart.cs`): Markdown files in `%LOCALAPPDATA%\Grim\Ask\Rules`, edited in Grim or any editor. `coding.md` and its kind are only sent with questions about code. What it learned (facts,
   corrections, habits) is a list you can edit. The model itself isn't trained. All of it is in the backup, except the habits.

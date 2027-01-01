@@ -170,7 +170,6 @@ public sealed class Spotlight : IDisposable
     {
         PushAsk();
         try { await _main.Ask.LookAsync(); } catch (Exception ex) { Log.Quiet(ex); }
-        _main.Ask.Warm();
     }
 
     private void PushAsk() { if (_visible && _asking) Post(_main.Ask.View()); }

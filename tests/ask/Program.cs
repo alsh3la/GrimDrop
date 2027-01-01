@@ -134,6 +134,15 @@ Reset(); script.Enqueue(() => [Said("Which playlist?")]); await talk.AskAsync("p
 string? Timed(string args) => AskTools.Problem(AskTools.Find("shutdown_timer")!, (JsonObject)JsonNode.Parse(args)!);
 Check("one hour and 90 minutes isn't an hour and a half", Timed("""{"do":"start","action":"shutdown","hours":1,"minutes":90}""") is not null && Timed("""{"do":"start","action":"shutdown","minutes":90}""") is null);
 
+// Without the AI
+string Quick(string q) => AskQuick.Read(q) is var (t, a) ? $"{t} {string.Join(" ", a.Select(x => x.Value))}" : "";
+foreach (var (q, want) in new[] { ("Skip", "music next"), ("pause the music.", "music pause"), ("skip this song in the party", "music next party"), ("Set the volume to 30", "music volume 30"), ("volume 20% on discord", "music volume 20 discord"), ("الأغنية اللي بعدها", "music next"), ("وقف الموسيقى", "music pause"), ("الصوت على ٤٠", "music volume 40"),
+    ("Shut down my PC in 2 hours", "shutdown_timer start shutdown 2"), ("restart in 45 minutes", "shutdown_timer start restart 45"), ("اطفي الكمبيوتر بعد ساعة", "shutdown_timer start shutdown 1"), ("cancel the shutdown", "shutdown_timer cancel"),
+    ("volume 300", ""), ("skip the intro of the video", ""), ("shut down my PC in 2 hours and play my Gym playlist", ""), ("don't shut down my pc in 2 hours", ""), ("اطفي الكمبيوتر بعد ساعة ونص", ""), ("how do I pause the music", ""), ("play", "") })
+    Check($"at once: {q}", Quick(q) == want, Quick(q));
+Reset(); await talk.AskAsync("skip"); Check("the AI isn't asked", heard.Count == 0 && did.Count == 1 && talk.Turns[^1] is { Quick: true, State: "done", Text: "Done." }, talk.Turns[^1].Text);
+var offs = talk.AskAsync("shut down my pc in 2 hours"); await Until(() => talk.Turns[^1].Steps.Count == 1); Check("and it still asks before a shutdown", talk.Turns[^1].Steps[0].State == "asks" && did.Count == 1); talk.Answer(talk.Turns[^1].Steps[0].Id, false); await offs; Check("no is no here too", did.Count == 1 && talk.Turns[^1].Text.StartsWith("OK"));
+
 // A long answer
 Reset(); script.Enqueue(() => [Said("One, two, "), """data: {"choices":[{"delta":{},"finish_reason":"length"}]}"""]); script.Enqueue(() => [Said("three."), """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"""]);
 await talk.AskAsync("count"); Check("a long answer goes on where it stopped", heard.Count == 2 && talk.Turns[^1].Text == "One, two, three." && Sent(1).Contains("You were cut off"), talk.Turns[^1].Text);
@@ -144,7 +153,7 @@ foreach (var yes in new[] { true, false })
     Reset();
     script.Enqueue(() => Tool("shutdown_timer", """{"do":"start","action":"shutdown","hours":2}"""));
     script.Enqueue(() => [Said("OK")]);
-    var going = talk.AskAsync("shut down in 2 hours");
+    var going = talk.AskAsync("turn it off in 2 hours");
     await Until(() => talk.Turns[^1].Steps.Count == 1);
     var step = talk.Turns[^1].Steps[0];
     await Task.Delay(50);

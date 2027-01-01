@@ -1248,14 +1248,15 @@ with sync_playwright() as p:
     page.fill("#ak-q", "Hello"); page.press("#ak-q", "Shift+Enter"); assert "\n" in page.input_value("#ak-q"); page.press("#ak-q", "Enter"); expect("akAsk {text: Hello}", "ask"); assert page.input_value("#ak-q") == ""
     page.evaluate("() => { window.akWas = [akView, ak]; onMessage({ ...akView, busy: true }); }"); assert page.is_visible("#ak-stop") and page.is_hidden("#ak-send"); page.click("#ak-stop"); expect("akStop", "stop")
     page.evaluate("() => onMessage(akWas[0])"); page.click("#ak-new"); expect("akClear", "a new talk")
-    page.evaluate("() => onMessage({ ...akWas[0], turns: [] })"); assert page.is_visible("#ak-empty"); page.click("#ak-first [data-try] >> nth=0"); expect("akAsk {text: Play my Gym playlist}", "an example")
+    page.evaluate("() => onMessage({ ...akWas[0], turns: [] })"); assert page.is_visible("#ak-empty"); page.click("#ak-first [data-try] >> nth=0"); expect("akAsk {text: Write a PowerShell script that lists my 10 biggest files}", "an example")
     page.evaluate("() => onMessage({ ...akWas[0], ready: false, turns: [] })"); assert page.is_visible("#ak-get") and page.is_hidden("#ak-bar"); page.click('#ak-get [data-ak-get="qwen4"]'); expect("akFetch {id: qwen4}", "download one")
     page.click('#ak-get [data-ak-use="ollama:qwen3.8:27b"]'); expect("akSet {key: model, text: ollama:qwen3.8:27b}", "one from Ollama")
     page.evaluate("() => { onMessage(akWas[0]); onMessage({ ...akWas[1], fetching: 'gemma12', progress: .3 }); }"); page.click('#ak-tabs [data-tab="options"]'); assert "30%" in page.inner_text("#ak-models"); page.click("#ak-models [data-ak-stop]"); expect("akFetchStop", "stop the download")
     page.evaluate("() => onMessage(akWas[1])"); page.click('#ak-models [data-ak-remove="qwen9"]'); page.click("#ask-yes"); expect("akRemove {id: qwen9}", "remove a model")
     page.select_option("#ak-think", "always"); expect("akSet {key: think, text: always}", "think first")
     page.select_option("#ak-keep", "0"); expect("akSet {key: keep, text: 0}", "keep it loaded"); page.click("#ak-free"); expect("akFree", "free the memory")
-    page.click('#ak-tabs [data-tab="try"]'); page.click("#ak-tries [data-try] >> nth=3"); expect("akAsk {text: شغل قائمة الجيم}", "in Arabic"); assert page.is_visible("#ak-talk")
+    page.click('#ak-tabs [data-tab="talk"]'); page.fill("#ak-q", "skip this song"); assert "akWarm" not in "".join(sent[-2:]), "a plain command doesn't load the AI"; page.fill("#ak-q", "why is my pc slow"); expect("akWarm", "loads while it's typed"); page.fill("#ak-q", "")
+    page.click('#ak-tabs [data-tab="try"]'); page.click('#ak-tries [data-try="شغل قائمة الجيم"]'); expect("akAsk {text: شغل قائمة الجيم}", "in Arabic"); assert page.is_visible("#ak-talk")
     page.click('#ak-tabs [data-tab="rules"]'); page.click('#ak-rules [data-rule="coding.md"]'); assert "Fix the cause" in page.input_value("#ak-rule-text") and page.is_disabled("#ak-rule-save")
     page.fill("#ak-rule-text", "- Only C#"); page.evaluate("() => onMessage({ ...akWas[1], examples: 4 })"); assert page.input_value("#ak-rule-text") == "- Only C#", "what is being written stays"
     page.click('#ak-rules [data-rule="about-me.md"]'); page.click("#ask-no"); assert page.input_value("#ak-rule-name") == "coding.md"

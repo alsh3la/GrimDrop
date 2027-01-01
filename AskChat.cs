@@ -36,6 +36,8 @@ public sealed partial class AskChat
         public double Speed { get; set; }
         public bool? Good { get; set; }
         public bool Coding { get; set; }
+        /// Done by Grim alone: the AI wasn't needed.
+        public bool Quick { get; set; }
         /// What it found, in short, for the questions after this one.
         internal string Found { get; set; } = "";
     }
@@ -68,6 +70,8 @@ public sealed partial class AskChat
     public bool Busy => _stop is not null;
     public event Action? Changed;
     public Func<Options> Choices { get; set; } = () => new(true, true, "hard");
+    /// Plain commands are done without the AI.
+    public bool Quick { get; set; } = true;
     public Func<DateTime> Now { get; set; } = () => DateTime.Now;
 
     // MARK: The person
@@ -148,6 +152,14 @@ public sealed partial class AskChat
     private async Task TalkAsync(Turn turn, CancellationToken ct)
     {
         var o = Choices();
+        if (Quick && AskQuick.Read(turn.Question) is var (tool, args))
+        {
+            await OnUi(() => turn.Quick = true);
+            var (told, _) = await RunAsync(turn, new Call { Id = "quick", Name = tool, Arguments = args.ToJsonString() }, [], false, o, ct);
+            var (arabic, state) = (turn.Question.Any(c => c is >= '\u0600' and <= '\u06ff'), turn.Steps.LastOrDefault()?.State);
+            await OnUi(() => turn.Text = state switch { "done" => arabic ? "تم." : told, "refused" => arabic ? "تمام، ما سويت شي." : "OK, nothing was done.", _ => told.Replace("FAILED. ", "") });
+            return;
+        }
         JsonArray messages = [];
         await OnUi(() => messages = History(turn, o));
         var tools = AskTools.All.Where(t => o.Web || !t.Web).ToList();

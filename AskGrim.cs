@@ -127,7 +127,7 @@ public sealed class AskGrim : IDisposable
         return new(await Engine.StartAsync(Model, ct));
     }
 
-    /// Loads it while the question is still being typed.
+    /// Loads it while the question is still being typed. Not for just opening the box: a plain command needs no AI.
     public async void Warm()
     {
         _used = DateTime.UtcNow;
@@ -242,7 +242,7 @@ public sealed class AskGrim : IDisposable
         type = "askChat", ready = Ready, busy = Chat.Busy, starting = Engine.Starting, model = ModelName, web = _config.Web,
         turns = Chat.Turns.Select(t => new
         {
-            t.Id, t.Question, t.Text, t.State, t.Problem, t.Good, speed = Math.Round(t.Speed),
+            t.Id, t.Question, t.Text, t.State, t.Problem, t.Good, t.Quick, speed = Math.Round(t.Speed),
             steps = t.Steps.Select(s => new { s.Id, s.Says, s.State, s.Note, links = s.Links.Select(l => new { l.Title, l.Url }) }),
         }),
     };

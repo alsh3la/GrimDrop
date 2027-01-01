@@ -54,6 +54,15 @@ function avText(text) {
   return out.join("");
 }
 
+/** Typing something longer than a plain command: the AI is loaded meanwhile. */
+let avWarmed = false;
+function avTyped(text) {
+  if (text.trim().length < 12) { avWarmed = avWarmed && text.length > 0; return; }
+  if (avWarmed || /^\s*(skip|next|previous|pause|resume|stop|cancel|volume|set (the )?volume|shut ?down|turn off|restart|الصوت|خل|وقف|كمل|الغ|اطفي|طفي|الاغن|الأغن)/i.test(text)) return;
+  avWarmed = true;
+  send("akWarm");
+}
+
 function avStep(s) {
   const asks = s.state === "asks";
   const links = s.links?.length ? `<div class="av-links">${s.links.map((l) => `<button type="button" class="av-link" data-av-url="${esc(l.url)}" title="${esc(l.url)}" dir="auto">${esc(l.title)}</button>`).join("")}</div>` : "";
@@ -68,7 +77,7 @@ function avTurn(t, view) {
       <button type="button" data-av-good="${esc(t.id)}" class="${t.good === true ? "on" : ""}" aria-pressed="${t.good === true}" title="Good: do it like this next time" aria-label="Good answer">${avIcon("up")}</button>
       <button type="button" data-av-bad="${esc(t.id)}" class="${t.good === false ? "on" : ""}" aria-pressed="${t.good === false}" title="Not what I wanted" aria-label="Bad answer">${avIcon("down")}</button>
       ${t.text ? `<button type="button" data-av-all="${esc(t.id)}" title="Copy the answer" aria-label="Copy the answer">${avIcon("copy")}</button>` : ""}
-      ${t.state === "stopped" ? "<span>Stopped</span>" : t.speed ? `<span title="How fast this PC wrote it. A token is a word or a part of one.">${Number(t.speed)} tokens a second</span>` : ""}</div>`;
+      ${t.state === "stopped" ? "<span>Stopped</span>" : t.quick ? "<span>Done by Grim, the AI stayed asleep</span>" : t.speed ? `<span title="How fast this PC wrote it. A token is a word or a part of one.">${Number(t.speed)} tokens a second</span>` : ""}</div>`;
   return `<article class="av-turn" data-turn="${esc(t.id)}"><div class="av-q" dir="auto">${esc(t.question)}</div>
     <div class="av-a">${t.steps.map(avStep).join("")}${t.text ? `<div class="av-text">${avText(t.text)}</div>` : ""}${thinking}${t.problem ? `<div class="av-problem" role="alert">${esc(t.problem)}</div>` : ""}${end}</div></article>`;
 }

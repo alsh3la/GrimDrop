@@ -8,16 +8,15 @@ let akTab = "talk", akRule = null, akRuleWas = "", akWrong = null;
 
 /** What works now, each with something to press. Arabic and English do the same. */
 const AK_TRY = [
-  ["Music", ["Play my Gym playlist", "Skip this song", "Set the volume to 30", "شغل قائمة الجيم"]],
-  ["Time and power", ["Shut down my PC in 2 hours", "Cancel the shutdown timer", "Keep the PC awake for 90 minutes", "اطفي الكمبيوتر بعد ساعة"]],
-  ["Apps, games and files", ["Open Steam", "Find the PDF I downloaded this week", "Open the first one", "افتح الآلة الحاسبة"]],
-  ["Your PC", ["Why is my PC slow?", "How much space is left on my drives?", "Mute my microphone", "Take a screenshot"]],
-  ["Several things at once", ["Keep the PC awake for 2 hours and play my Gym playlist", "Turn on the party bot and open the Music page"]],
+  ["Code", ["Write a PowerShell script that lists my 10 biggest files", "Explain this error and how to fix it: CS8602 Dereference of a possibly null reference", "Write a Python script that renames my photos by date", "Write a C# method that retries a download three times"]],
+  ["Your PC", ["Why is my PC slow?", "What fills my drives, and what can I do about it?", "Find the PDF I downloaded this week", "Open the first one"]],
   ["Fresh answers from the internet", ["What's the newest version of .NET?", "What changed in the latest Windows 11 update?", "ما هي آخر أخبار بلايستيشن؟"]],
-  ["Code", ["Write a PowerShell script that lists my 10 biggest files", "Explain this error: CS8602", "Write a C# method that retries a download three times"]],
   ["Words", ["Write a short, friendly message inviting my friends to play tonight", "Translate to Arabic: The party starts at nine", "Explain what a VPN does in two sentences"]],
+  ["Several things at once", ["Shut down my PC in 2 hours and play my Gym playlist", "Keep the PC awake for 2 hours and open Steam", "Turn on the party bot and open the Music page"]],
+  ["Music", ["Play my Gym playlist", "Skip this song", "Set the volume to 30", "شغل قائمة الجيم"]],
+  ["Time, apps and games", ["Shut down my PC in 2 hours", "Keep the PC awake for 90 minutes", "اطفي الكمبيوتر بعد ساعة", "افتح الآلة الحاسبة"]],
 ];
-const AK_CAN = ["Understand what you mean in Arabic and English, and use Grim's own buttons for you.", "Do several things from one sentence.", "Look things up on the internet and show where it found them.", "Explain, write, translate and help with code.", "Follow the rules you write, and copy the answers you marked as good."];
+const AK_CAN = ["Do plain commands such as \"skip\" or \"pause\" at once, without loading the AI or using your graphics card.", "Understand what you mean in Arabic and English, and use Grim's own buttons for you.", "Do several things from one sentence.", "Look things up on the internet and show where it found them.", "Explain, write, translate and help with code.", "Follow the rules you write, and copy the answers you marked as good."];
 const AK_CANT = [
   "Know everything. It is far smaller than ChatGPT or Claude, and it can be sure and wrong. Check what matters.",
   "Know what happened lately, unless it searches the internet.",
@@ -30,7 +29,7 @@ const AK_CANT = [
 function akDrawTry() {
   const chip = (t) => `<button type="button" class="ak-try" data-try="${esc(t)}" dir="auto">${esc(t)}</button>`;
   $("ak-tries").innerHTML = AK_TRY.map(([name, all]) => `<div class="ak-kind"><h3>${esc(name)}</h3><div>${all.map(chip).join("")}</div></div>`).join("");
-  $("ak-first").innerHTML = [AK_TRY[0][1][0], AK_TRY[1][1][0], AK_TRY[3][1][0], AK_TRY[5][1][0], AK_TRY[2][1][3]].map(chip).join("");
+  $("ak-first").innerHTML = [AK_TRY[0][1][0], AK_TRY[1][1][0], AK_TRY[2][1][1], AK_TRY[4][1][0], AK_TRY[2][1][2]].map(chip).join("");
   $("ak-can").innerHTML = AK_CAN.map((t) => `<li>${esc(t)}</li>`).join("");
   $("ak-cant").innerHTML = AK_CANT.map((t) => `<li>${esc(t)}</li>`).join("");
 }
@@ -256,7 +255,7 @@ function akSongs(m) {
 akDrawTry();
 avListen($("ak-talk"), send, () => akView, (what, id) => { if (what === "copy") toast("Copied"); else if (what === "bad") akWrongOpen(id); else toast("Kept as an example for next time."); });
 $("ak-tabs").addEventListener("click", async (e) => { const t = e.target.closest(".tab"); if (t && (akTab !== "rules" || await akLeaveRule())) { akGo(t.dataset.tab); if (ak && akRule && akRule !== "new") akOpenRule(akRule); } });
-$("ak-q").addEventListener("input", akGrow);
+$("ak-q").addEventListener("input", () => { akGrow(); avTyped($("ak-q").value); });
 $("ak-q").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); akSend(); } });
 $("ak-send").onclick = akSend;
 $("ak-stop").onclick = () => send("akStop");

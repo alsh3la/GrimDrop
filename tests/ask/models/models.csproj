@@ -9,6 +9,6 @@
     <LangVersion>preview</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\AskChat.cs;..\..\..\AskEngine.cs;..\..\..\AskOllama.cs;..\..\..\AskRules.cs;..\..\..\AskStart.cs;..\..\..\AskTools.cs;..\..\..\AskWeb.cs;..\..\..\ProcessJob.cs;..\..\..\AppPaths.cs;..\..\..\Log.cs" LinkBase="App" />
+    <Compile Include="..\..\..\AskChat.cs;..\..\..\AskEngine.cs;..\..\..\AskOllama.cs;..\..\..\AskQuick.cs;..\..\..\AskRules.cs;..\..\..\AskStart.cs;..\..\..\AskTools.cs;..\..\..\AskWeb.cs;..\..\..\ProcessJob.cs;..\..\..\AppPaths.cs;..\..\..\Log.cs" LinkBase="App" />
   </ItemGroup>
 </Project>

@@ -43,7 +43,8 @@ public sealed partial class WebBridge
         var a = _window.Ask;
         switch (cmd)
         {
-            case "akShow": _askSent = null; _askStale = true; PushAsk(); await a.LookAsync(); a.Warm(); break;
+            case "akShow": _askSent = null; _askStale = true; PushAsk(); await a.LookAsync(); break;
+            case "akWarm": a.Warm(); break;
             case "akAsk": await a.AskAsync(Str(msg, "text")); break;
             case "akStop": a.Chat.Stop(); break;
             case "akClear": a.Clear(); break;

@@ -198,7 +198,7 @@ function run(mode) {
 }
 
 q.addEventListener("input", () => {
-  if (asking) return;
+  if (asking) { avTyped(q.value); return; }
   lastQuery = q.value;
   pending = null;
   send("query", { q: q.value, seq: ++seq });
