@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace Drop;
 
-/// Ask Grim's way to the internet: a search without an account or a key (DuckDuckGo's plain page, Wikipedia when that doesn't answer), and reading pages as text.
+/// The add-ons' way to the internet: a search without an account or a key (DuckDuckGo's plain page, Wikipedia when that doesn't answer), and reading pages as text.
 /// Only the search words and the addresses of the pages leave this PC. It never opens an address inside the home network, whatever a page says.
 public sealed partial class Internet : IDisposable
 {
@@ -22,20 +22,25 @@ public sealed partial class Internet : IDisposable
 
     public Internet()
     {
-        _http = new HttpClient(new SocketsHttpHandler
-        {
-            AutomaticDecompression = DecompressionMethods.All, MaxAutomaticRedirections = 5, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(6), ConnectCallback = ConnectAsync, UseProxy = false,
-        }) { Timeout = TimeSpan.FromSeconds(12) };
+        _http = new HttpClient(Handler(5, () => AllowPrivate)) { Timeout = TimeSpan.FromSeconds(12) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Grim");
         _http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en,ar;q=0.8");
     }
 
+    public const string NotOutside = "That address isn't on the internet.";
+    /// A way out that never leads into the home network.
+    public static SocketsHttpHandler Handler(int redirects, Func<bool>? allowPrivate = null) => new()
+    {
+        AutomaticDecompression = DecompressionMethods.All, AllowAutoRedirect = redirects > 0, MaxAutomaticRedirections = Math.Max(1, redirects), UseCookies = false, UseProxy = false,
+        ConnectTimeout = TimeSpan.FromSeconds(6), ConnectCallback = (to, ct) => ConnectAsync(to, allowPrivate?.Invoke() ?? false, ct),
+    };
+
     /// Looks at the address itself, after the name was looked up, so a name that points into the home network is refused too. Redirects come by here as well.
-    private async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext to, CancellationToken ct)
+    private static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext to, bool allowPrivate, CancellationToken ct)
     {
         var all = await Dns.GetHostAddressesAsync(to.DnsEndPoint.Host, ct);
-        var good = all.Where(a => AllowPrivate || IsPublic(a)).ToArray();
-        if (good.Length == 0) throw new HttpRequestException("That address isn't on the internet.");
+        var good = all.Where(a => allowPrivate || IsPublic(a)).ToArray();
+        if (good.Length == 0) throw new HttpRequestException(NotOutside);
         var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try { await socket.ConnectAsync(good, to.DnsEndPoint.Port, ct); return new NetworkStream(socket, ownsSocket: true); }
         catch { socket.Dispose(); throw; }
@@ -129,9 +134,9 @@ public sealed partial class Internet : IDisposable
     public static string Best(string text, string about, int most)
     {
         if (text.Length <= most) return text;
-        var words = AskRules.Words(about).ToHashSet();
+        var words = Text.Words(about).ToHashSet();
         var parts = text.Split('\n').Select((p, i) => (Text: p.Length > 900 ? p[..900] + "…" : p, At: i)).ToList();
-        var scored = parts.Select(p => (p.Text, p.At, Score: AskRules.Words(p.Text).Distinct().Count(words.Contains) * 10 + (p.Text.Length > 80 ? 4 : 0) + (p.At < 12 ? 2 : 0))).OrderByDescending(p => p.Score).ThenBy(p => p.At);
+        var scored = parts.Select(p => (p.Text, p.At, Score: Text.Words(p.Text).Distinct().Count(words.Contains) * 10 + (p.Text.Length > 80 ? 4 : 0) + (p.At < 12 ? 2 : 0))).OrderByDescending(p => p.Score).ThenBy(p => p.At);
         var (kept, size) = (new List<(string Text, int At)>(), 0);
         foreach (var p in scored)
         {

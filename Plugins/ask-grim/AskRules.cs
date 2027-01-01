@@ -223,19 +223,7 @@ public sealed partial class AskRules(string folder, string here)
                 .Where(x => x.Score > .5).OrderByDescending(x => x.Score).ThenByDescending(x => x.Example.At).Take(3).Select(x => x.Example)];
     }
 
-    private static readonly HashSet<string> Small = [.. "the a an and or to of in on for my me i is are it this that please can you with from at do في من على الى إلى لي يا هل ما و او أو هذا هذه عن".Split(' ')];
-
-    /// Words to compare by: small letters, without the little ones, and Arabic without its marks and article.
-    public static IEnumerable<string> Words(string text)
-    {
-        foreach (Match m in Word().Matches(text.ToLowerInvariant()))
-        {
-            if (Small.Contains(m.Value)) continue;
-            var w = Marks().Replace(m.Value, "").Replace('أ', 'ا').Replace('إ', 'ا').Replace('آ', 'ا').Replace('ى', 'ي').Replace('ة', 'ه');
-            if (w.Length > 4 && w.StartsWith("ال")) w = w[2..];
-            if (w.Length > 0) yield return w;
-        }
-    }
+    public static IEnumerable<string> Words(string text) => Text.Words(text);
 
     public static bool IsCoding(string text) => text.Contains("```") || Code().IsMatch(text);
 
@@ -251,7 +239,5 @@ public sealed partial class AskRules(string folder, string here)
 
     [GeneratedRegex(@"\A---\n(.*?)\n---\n?", RegexOptions.Singleline)] private static partial Regex Head();
     [GeneratedRegex(@"\A[\p{L}\p{N}][\p{L}\p{N} _-]{0,58}\.md\z")] private static partial Regex FileName();
-    [GeneratedRegex(@"[\p{L}\p{M}\p{N}#+]+")] private static partial Regex Word();
-    [GeneratedRegex(@"[\u064B-\u0652\u0640]")] private static partial Regex Marks();
     [GeneratedRegex(@"(?<![\p{L}\p{N}])(code|coding|function|method|class|bug|debug|compile[rs]?|exception|stack trace|refactor|regex|script|api|json|sql|html|css|c#|csharp|\.net|dotnet|winui|xaml|swift|swiftui|xcode|python|javascript|typescript|node|powershell|bash|git|commit|pull request|cloudflare|worker|algorithm|async|unit tests?)(?![\p{L}\p{N}])|كود|برمج|دالة|سكربت|سكريبت|بايثون|سويفت", RegexOptions.IgnoreCase)] private static partial Regex Code();
 }

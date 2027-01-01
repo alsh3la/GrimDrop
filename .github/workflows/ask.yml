@@ -4,7 +4,7 @@ name: Ask Grim
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['Plugins/ask-grim/**', 'Plugins/shared/**', 'Plugins/GrimPlugin/**', 'AddOn*.cs', 'tests/ask/**', '.github/workflows/ask.yml']
+    paths: ['Plugins/ask-grim/**', 'Plugins/shared/**', 'Plugins/GrimPlugin/**', 'AddOn*.cs', 'Plugins/bookmarks/**', 'tests/ask/**', 'tests/bookmarks/**', '.github/workflows/ask.yml']
 
 permissions:
   contents: read
@@ -50,6 +50,9 @@ jobs:
           ollama pull ${{ matrix.model }} 2>&1 | tail -c 300
           dotnet run -c Release --project tests/ask/models -- ${{ matrix.model }}
           ollama ps
+      - name: Sorting bookmarks with it
+        if: '!cancelled()'
+        run: dotnet run -c Release --project tests/bookmarks -- real ${{ matrix.model }}
 
   # The real app: it downloads the light model, does something, and answers in its small window.
   app:

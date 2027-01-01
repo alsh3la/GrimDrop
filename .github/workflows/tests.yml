@@ -75,6 +75,8 @@ jobs:
         run: dotnet run --project tests/translate
       - name: Ask Grim (the talk, the rules, the tools, searching)
         run: dotnet run --project tests/ask
+      - name: Bookmarks (the file, duplicates, dead links, sorting)
+        run: dotnet run --project tests/bookmarks
       - name: Add-ons (getting, checking, starting and removing each one)
         run: |
           python Plugins/pack.py packed

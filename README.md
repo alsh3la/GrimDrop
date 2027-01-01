@@ -327,7 +327,7 @@ Sidebar › **Add-ons**: extra tools that aren't part of Grim. Each one is a pro
 - **What they get from Grim** (`AddOns.cs`, `AddOnActions.cs`): a page in the sidebar, a part of Spotlight's window, a shortcut, and a fixed list of things to do. An add-on runs inside Grim with the same rights,
   so there are only the ones from this repository.
 - **Publishing**: *Actions › Add-ons › Run workflow* publishes them without a new Grim; the Release workflow does it too.
-- The ones there are: [Ask Grim](Plugins/ask-grim/README.md).
+- The ones there are: [Ask Grim](Plugins/ask-grim/README.md) and [Bookmarks](Plugins/bookmarks/README.md).
 
 ## Remote
 Sidebar › **Remote** shows this PC in a browser on another device, such as the iPhone, and lets it be controlled there. The work is done by
@@ -516,6 +516,7 @@ dotnet run --project tests/botfiles    # fetching the music bot's files from Git
 dotnet run --project tests/sync        # signing in and syncing, with the account service running here
 python Plugins/pack.py packed && dotnet run --project tests/addons -- packed   # the add-ons: getting, checking, starting and removing each one
 dotnet run --project tests/ask         # Ask Grim with a fake model: the talk, the rules, the tools, searching
+dotnet run --project tests/bookmarks   # Bookmarks: the file, duplicates, dead links, sorting with a fake model
 dotnet run --project tests/ask/models -- qwen4  # the same questions to a real model (downloads 3 to 7 GB)
 python tests/ask/app.py Grim.exe       # add-ons and Ask Grim in the real app (Windows, a build machine)
 dotnet run --project tests/backup      # backing up and restoring the setup

@@ -9,4 +9,5 @@
   </Project>
   <Project Path="Plugins/GrimPlugin/GrimPlugin.csproj" />
   <Project Path="Plugins/ask-grim/ask-grim.csproj" />
+  <Project Path="Plugins/bookmarks/bookmarks.csproj" />
 </Solution>
