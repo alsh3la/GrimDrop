@@ -35,7 +35,7 @@ const HELP =
   "/request — bot off? ask the owner to start it";
 
 /** Goes up with every change Grim needs to know about: Grim offers "Update" when the deployed one is older. */
-const WORKER_VERSION = 6;
+const WORKER_VERSION = 7;
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -64,6 +64,7 @@ export default {
 function defaults() {
   return {
     queue: [], current: null, paused: false, volume: 70, loop: false,
+    topics: {},                      // group with topics -> the topic where the bot was last used, where it speaks
     history: [], allowedChats: [], panels: {}, picks: {}, awaiting: {}, announce: false, username: "",
     profiles: [],                 // [{id, name, token}] — friends' own panel links (/?t=<token>)
     requests: [],                 // [{id, from, at}] — "please start the bot" while the PC is off (Grim on the PC shows them)
@@ -1457,8 +1458,40 @@ export class Room extends DurableObject {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(params),
     });
     const data = await r.json().catch(() => ({}));
+    const moved = data.parameters?.migrate_to_chat_id;
+    if (moved && params.chat_id && moved !== params.chat_id) {       // the group got a new id (Topics turned on, for one)
+      await this.moveChat(params.chat_id, moved);
+      return this.tg(method, { ...params, chat_id: moved });
+    }
+    if (params.message_thread_id && /thread not found|TOPIC_/i.test(data.description || "")) {   // that topic was deleted or closed
+      this.noteTopic(params.chat_id, 0);
+      return this.tg(method, { ...params, message_thread_id: undefined });
+    }
     if (!data.ok && !String(data.description || "").includes("not modified")) console.log(method, data.description);
     return data.ok ? data.result : null;
+  }
+
+  /** Telegram gives a group a new id when it becomes a bigger kind of group. It stays enabled. */
+  async moveChat(from, to) {
+    from = Number(from); to = Number(to);
+    if (!this.s.allowedChats.includes(from)) return;
+    this.s.allowedChats = [...new Set(this.s.allowedChats.map((c) => (c === from ? to : c)))];
+    delete this.s.panels[from];                         // that message can't be edited any more
+    delete this.s.topics[from];
+    this.seen?.clear();
+    await this.save();
+  }
+
+  async sawTopic(m) {
+    const before = this.s.topics[m.chat.id];
+    this.noteTopic(m.chat.id, m.is_topic_message && m.message_thread_id || 0);
+    if (this.s.topics[m.chat.id] !== before) await this.save();
+  }
+
+  /** In a group with topics: speak where the last command came from. */
+  noteTopic(chatId, topic) {
+    (this.topics ||= new Map()).set(chatId, topic);
+    if (topic && this.s.allowedChats.includes(chatId)) this.s.topics[chatId] = topic; else delete this.s.topics[chatId];
   }
   async askSong(chatId, waitKey, cmd, replyTo) {
     const now = Date.now();
@@ -1479,6 +1512,7 @@ export class Room extends DurableObject {
   send(chat_id, text, buttons, reply_to) {
     return this.tg("sendMessage", {
       chat_id, text, parse_mode: "HTML", disable_web_page_preview: true,
+      message_thread_id: (this.topics?.get(chat_id) ?? this.s.topics[chat_id]) || undefined,
       reply_markup: buttons ? { inline_keyboard: buttons } : undefined,
       reply_parameters: reply_to ? { message_id: reply_to, allow_sending_without_reply: true } : undefined,
     });
@@ -1522,10 +1556,13 @@ export class Room extends DurableObject {
     let text = (m.text || "").trim();
     const chatId = m.chat.id;
     const who = m.from?.first_name || "someone";
+    if (m.migrate_to_chat_id) return this.moveChat(chatId, m.migrate_to_chat_id);
+    if (m.migrate_from_chat_id) return this.moveChat(m.migrate_from_chat_id, chatId);
     const waitKey = `${chatId}:${m.from?.id}`;
     const caption = !text && /^\/(play|p|add)\b/i.test(m.caption || ""), sent = text ? /^\/(play|p|add)(@\w+)?$/i.test(text) && this.sentSong(m.reply_to_message) : this.sentSong(m);
     if (sent && !m.from?.is_bot) {                        // a song as a file, or /play as the answer to one
       if (!this.allowed(chatId)) return m.chat.type === "private" && !caption ? this.send(chatId, "📎 Send the song in the group where I play.") : undefined;
+      await this.sawTopic(m);
       return this.onSent(m, sent, who, !this.s.ownerChats.length || this.s.ownerChats.includes(m.from?.id) ? { role: "admin", name: who } : { role: "member", name: who });
     }
     if (!text.startsWith("/")) {
@@ -1548,9 +1585,13 @@ export class Room extends DurableObject {
     // the owner (sent /owner privately) controls everything; everyone else is a member with limits
     const owner = !this.s.ownerChats.length || this.s.ownerChats.includes(m.from?.id);
     const me = { role: owner ? "admin" : "member", name: who, sure: this.s.ownerChats.includes(m.from?.id) };
+    await this.sawTopic(m);
 
     this.noteMember(chatId, m.from?.id);
     if (["music", "app"].includes(cmd) || cmd === "start" && (arg === "music" || m.chat.type === "private")) {
+      if (group && !this.allowed(chatId)) {             // one of our groups under a new id? Telegram tells when asked about the old one
+        for (const c of this.s.allowedChats.filter((x) => x < 0 && x > -1e12)) await this.tg("sendChatAction", { chat_id: c, action: "typing" });
+      }
       if (this.allowed(chatId) || m.chat.type === "private" && await this.isMember(m.from?.id)) {
         const r = await this.send(chatId, "🎵 <b>Party music</b>\nSee what plays, add songs and vote, all on one page.", await this.appButton(!group), m.message_id);
         if (group) this.later(chatId, m.message_id);
@@ -1560,8 +1601,10 @@ export class Room extends DurableObject {
     }
 
     if (cmd === "claim") {
-      if (!this.isOwner(arg)) return this.send(chatId, "✖ Wrong token.");
+      if (!this.isOwner(arg) && !(me.sure && !arg)) return this.send(chatId, "✖ Wrong token.");
       if (!this.allowed(chatId)) this.s.allowedChats.push(chatId);
+      if (group) this.noteTopic(chatId, this.topics.get(chatId));
+      this.seen?.clear();                               // who was refused the music page may be in this group
       await this.save();
       await this.tg("deleteMessage", { chat_id: chatId, message_id: m.message_id });
       const title = m.chat.title || m.chat.first_name || String(chatId);
@@ -1585,12 +1628,13 @@ export class Room extends DurableObject {
       return this.ownerAction(chatId, cmd === "startbot" ? "start" : cmd === "stopbot" ? "stop" : "status");
     }
     if (!this.allowed(chatId)) {
-      if (cmd === "start" || cmd === "help") return this.send(chatId, "🔒 This bot isn't enabled here. The owner sends <code>/claim &lt;token&gt;</code> in the group.");
+      if (["start", "help", "music", "app"].includes(cmd)) return this.send(chatId, me.sure && group ? "🔒 This group isn't enabled yet. Send /claim here." : "🔒 This bot isn't enabled here. The owner sends /claim in the group.");
       return;
     }
     if (cmd === "unclaim") {
       this.s.allowedChats = this.s.allowedChats.filter((c) => c !== chatId);
       delete this.s.panels[chatId];
+      delete this.s.topics[chatId];
       await this.save();
       return this.send(chatId, "🔓 Removed. The bot will ignore this chat.");
     }
@@ -1695,6 +1739,7 @@ export class Room extends DurableObject {
       return this.tg("answerCallbackQuery", { callback_query_id: q.id });
     }
     if (!chatId || !this.allowed(chatId)) return this.tg("answerCallbackQuery", { callback_query_id: q.id, text: "Not enabled here." });
+    await this.sawTopic(msg);
     this.noteMember(chatId, q.from?.id);
     const owner = !this.s.ownerChats.length || this.s.ownerChats.includes(q.from?.id);
     const me = { role: owner ? "admin" : "member", name: who, sure: this.s.ownerChats.includes(q.from?.id) };
