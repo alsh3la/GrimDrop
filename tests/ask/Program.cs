@@ -126,6 +126,14 @@ Check("hears what came of it, and what was said before", Sent(1).Contains("\"too
 talk.Rate(talk.Turns[^1].Id, true); Check("a good answer is an example", rules.Similar("play Gym, keep pc awake hour") is [var e1] && e1.Did.Contains("keep_awake"));
 talk.Rate(talk.Turns[^1].Id, false); Check("and not when it wasn't", rules.Similar("play Gym, keep pc awake hour").Count == 0);
 
+// Says that it did something, without doing it
+Reset(); script.Enqueue(() => [Said("I've remembered that.")]); script.Enqueue(() => Tool("remember", """{"fact":"Likes tea"}""")); script.Enqueue(() => [Said("Noted.")]);
+await talk.AskAsync("remember that I like tea");
+Check("a command that only got words is tried again", did.Count == 1 && talk.Turns[^1].Text == "Noted." && Sent(1).Contains("You called no tool"), string.Join(",", did));
+Reset(); script.Enqueue(() => [Said("Which playlist?")]); await talk.AskAsync("play my playlist"); Check("but it may ask something back", heard.Count == 1 && talk.Turns[^1].Text == "Which playlist?");
+string? Timed(string args) => AskTools.Problem(AskTools.Find("shutdown_timer")!, (JsonObject)JsonNode.Parse(args)!);
+Check("one hour and 90 minutes isn't an hour and a half", Timed("""{"do":"start","action":"shutdown","hours":1,"minutes":90}""") is not null && Timed("""{"do":"start","action":"shutdown","minutes":90}""") is null);
+
 // Asking first
 foreach (var yes in new[] { true, false })
 {

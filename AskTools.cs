@@ -57,7 +57,7 @@ public static class AskTools
 
     public static readonly IReadOnlyList<AskTool> All =
     [
-        new("music", "Plays and controls music. Use it for every request about songs, playlists, pausing, skipping or volume.", Object("""
+        new("music", "Plays and controls music. Use it for every request about songs, playlists, pausing, skipping or volume. A lone \"skip\" or \"next\" is about the song. In Arabic, شغل قائمة means play_playlist.", Object("""
             "do": {"type": "string", "enum": ["play_song", "play_playlist", "pause", "resume", "next", "previous", "stop", "volume", "what_is_playing"]},
             "name": {"type": "string", "description": "The song or playlist, for play_song and play_playlist, exactly as the user said it"},
             "volume": {"type": "integer", "description": "0 to 100, for volume"},
@@ -76,11 +76,11 @@ public static class AskTools
             "on": {"type": "boolean"}
             """, "which", "on"))
         { Acts = true, Asks = a => !B(a, "on"), Says = a => $"Turn the {(T(a, "which") == "discord" ? "Discord" : "party")} music bot {(B(a, "on") ? "on" : "off")}" },
-        new("shutdown_timer", "Shuts down, restarts, sleeps or locks this PC later: after hours and minutes, or at a time. Also cancels that timer or tells how long is left.", Object("""
+        new("shutdown_timer", "The PC itself, never music: shuts down, restarts, sleeps or locks this PC later: after hours and minutes, or at a time. Also cancels that timer or tells how long is left.", Object("""
             "do": {"type": "string", "enum": ["start", "cancel", "status"]},
             "action": {"type": "string", "enum": ["shutdown", "restart", "sleep", "lock"]},
-            "hours": {"type": "integer"},
-            "minutes": {"type": "integer"},
+            "hours": {"type": "integer", "description": "1 for an hour and a half"},
+            "minutes": {"type": "integer", "description": "What comes on top of the hours: 30 for an hour and a half"},
             "at": {"type": "string", "description": "A time as HH:mm in 24 hours, instead of hours and minutes"}
             """, "do"))
         { Acts = true, Asks = a => T(a, "do") == "start" && T(a, "action") != "lock", Says = TimerSays },
@@ -109,7 +109,7 @@ public static class AskTools
             "folder": {"type": "boolean", "description": "true shows it in its folder instead"}
             """, "number"))
         { Acts = true, Says = a => B(a, "folder") ? $"Show file {N(a, "number")} in its folder" : $"Open file {N(a, "number")}" },
-        new("open_grim_page", "Shows a page of the Grim app. boost is Game Boost, maint is Maintenance, convert is the file converter.", Object($"""
+        new("open_grim_page", "Shows a page of the Grim app, only when the user wants to see that page. boost is Game Boost, maint is Maintenance, convert is the file converter.", Object($"""
             "page": {JsonEnum(Pages)}
             """, "page"))
         { Acts = true, Says = a => $"Open Grim's {T(a, "page")} page" },
@@ -175,10 +175,11 @@ public static class AskTools
         {
             "music" when T(args, "do") is "play_song" or "play_playlist" => Empty("name"),
             "music" when T(args, "do") == "volume" => args["volume"] is null ? "volume is missing." : N(args, "volume") is < 0 or > 100 ? "volume must be 0 to 100." : null,
-            "shutdown_timer" when T(args, "do") == "start" => Empty("action") ?? (T(args, "at") == "" && N(args, "hours") <= 0 && N(args, "minutes") <= 0 ? "Say when: hours and minutes, or at." : null),
+            "shutdown_timer" when T(args, "do") == "start" => Empty("action") ?? (T(args, "at") == "" && N(args, "hours") <= 0 && N(args, "minutes") <= 0 ? "Say when: hours and minutes, or at." : T(args, "at") == "" && N(args, "hours") > 0 && N(args, "minutes") > 59 ? "minutes come on top of the hours, so with hours they must be under 60." : null),
             "countdown" when T(args, "do") == "add" => Empty("title") ?? Empty("date"),
             "keep_awake" => N(args, "minutes") is < 0 or > 1440 ? "minutes must be 0 to 1440." : null,
             "open_app" => Empty("name"),
+            "open_file" => N(args, "number") < 1 ? "The first file is number 1." : null,
             "web_search" => Empty("query"),
             "read_page" => Empty("url"),
             "remember" => Empty("fact"),

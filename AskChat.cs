@@ -46,7 +46,7 @@ public sealed partial class AskChat
     /// Is it worth thinking about first? A command isn't: that only makes it slow. Code, comparing, planning and long questions are.
     public static bool Hard(string question) => !Command().IsMatch(question) && (question.Length > 280 || question.Contains("```") || Deep().IsMatch(question));
 
-    [GeneratedRegex(@"^\s*(please |can you |could you )?(open|launch|start|play|pause|stop|skip|find|search|look up|shut|turn|set|cancel|keep|remember|mute|lock|add)\b|^\s*(افتح|شغل|شغّل|وقف|اطفي|ابحث|دور|ألغ|الغ)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(please |can you |could you )?(open|launch|start|play|pause|stop|skip|find|search|look up|shut|restart|turn|set|cancel|keep|remember|mute|unmute|lock|add|next)\b|^\s*(افتح|شغل|شغّل|وقف|اطفي|ابحث|دور|ألغ|الغ|تذكر|احفظ|اكتم|اقفل)", RegexOptions.IgnoreCase)]
     private static partial Regex Command();
 
     [GeneratedRegex(@"\b(think|debug|refactor|algorithm|compare|versus|vs|pros and cons|step by step|analy[sz]e|solve|prove|figure out|design an?|code|regex|script|(write|fix|make) (me )?an? [\w#+.\- ]{0,30}(function|method|class|program|query))\b|فك[ّ]?ر|قارن|حلل|حل (المسألة|المشكلة|هذي|هذه)|خطوة بخطوة|كود|خوارزمية|سكربت|اكتب (لي )?(دالة|برنامج)", RegexOptions.IgnoreCase)]
@@ -161,6 +161,14 @@ public sealed partial class AskChat
             var (text, calls) = await SayAsync(route, turn, messages, last ? [] : tools, think, ct);
             if (calls.Count == 0)
             {
+                // A command that no tool was called for: small models then say that it's done. One more try, unless it asks something back.
+                if (round == 0 && !turn.Coding && Command().IsMatch(turn.Question) && text.Trim() is { Length: > 0 } said && !said.EndsWith('?') && !said.EndsWith('؟'))
+                {
+                    messages.Add(Message("assistant", text));
+                    messages.Add(Message("user", "You called no tool, so nothing has happened. If a tool can do what I asked, call it now. If not, say plainly that it wasn't done."));
+                    await OnUi(() => turn.Text = "");
+                    continue;
+                }
                 if (text.Trim().Length == 0 && round > 0 && !last) { messages.Add(Message("user", "Answer now, in one or two sentences.")); continue; }
                 if (text.Trim().Length == 0) await OnUi(() => turn.Text = "I have no answer to that. Try saying it another way.");
                 return;
@@ -228,7 +236,7 @@ public sealed partial class AskChat
         var body = new JsonObject
         {
             ["messages"] = messages.DeepClone(), ["stream"] = true, ["max_tokens"] = think ? 6144 : 2048,
-            ["temperature"] = .6, ["top_p"] = .9, ["top_k"] = 20, ["min_p"] = 0,
+            ["temperature"] = think ? .6 : .3, ["top_p"] = .9, ["top_k"] = 20, ["min_p"] = 0,
             ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = think },
         };
         if (tools.Count > 0) { body["tools"] = AskTools.ToJson(tools); body["tool_choice"] = "auto"; }

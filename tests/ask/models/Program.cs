@@ -5,14 +5,17 @@ using Drop;
 // Questions as a person would ask them, in English and Arabic, to one real model. Nothing is really done: the tools say what they would say.
 //   dotnet run -- qwen9 [how much has to be right, in %]
 Console.OutputEncoding = System.Text.Encoding.UTF8;
-var model = AskEngine.Model(args[0]);
-var need = args.Length > 1 ? int.Parse(args[1]) : 75;
+// A name with a colon is a model in Ollama, which has to run here and have it.
+var other = args[0].Contains(':');
+var model = AskEngine.Model(other ? "qwen9" : args[0]);
+var name = other ? $"Ollama {args[0]}" : model.Name;
+var need = args.Length > 1 ? int.Parse(args[1]) : 85;
 var folder = Path.Combine(Path.GetTempPath(), "grim-ask-models");
 
 using var engine = new AskEngine(folder);
 var clock = Stopwatch.StartNew();
 var told = -1;
-await engine.FetchAsync(model, p => { var n = (int)(p * 10); if (n > told) Console.WriteLine($"{model.Name}: {(told = n) * 10}%"); }, default);
+if (!other) await engine.FetchAsync(model, p => { var n = (int)(p * 10); if (n > told) Console.WriteLine($"{model.Name}: {(told = n) * 10}%"); }, default);
 Console.WriteLine($"Downloaded and checked in {clock.Elapsed.TotalSeconds:0} s");
 
 using var web = new AskWeb();
@@ -35,7 +38,10 @@ AskResult Do(AskTool t, JsonObject a)
 var rules = new AskRules(Path.Combine(folder, $"talk-{Guid.NewGuid():N}"));
 rules.Prepare();
 var gate = new Lock();
-AskChat chat = new(async ct => new AskRoute(await engine.StartAsync(model, ct)), rules, (t, a, _, _) => Task.FromResult(Do(t, a)), run => { lock (gate) run(); });
+using var ollama = new AskOllama();
+var mine = other ? (await ollama.ListAsync())?.FirstOrDefault(m => m.Name == args[0]) ?? throw new InvalidOperationException("Ollama doesn't have it") : null;
+if (mine is not null) Console.WriteLine(mine);
+AskChat chat = new(async ct => mine is not null ? ollama.Route(mine, 10) : new AskRoute(await engine.StartAsync(model, ct)), rules, (t, a, _, _) => Task.FromResult(Do(t, a)), run => { lock (gate) run(); });
 chat.Changed += () => { if (chat.Turns.LastOrDefault()?.Steps.FirstOrDefault(s => s.State == "asks") is { } s) ThreadPool.QueueUserWorkItem(_ => chat.Answer(s.Id, true)); };
 
 var (good, all, speeds) = (0, 0, new List<double>());
@@ -65,6 +71,10 @@ await Ask("Set the volume to 30 in the party", _ => Did("music", a => AskTools.N
 await Ask("شغل قائمة الجيم", _ => Did("music", a => T(a, "do") == "play_playlist" && T(a, "name") is { Length: > 0 }));
 await Ask("اطفي الكمبيوتر بعد ساعة ونص", t => Did("shutdown_timer", a => Timer(a, "shutdown", 90)) && Arabic(t));
 await Ask("افتح ستيم", _ => Did("open_app", a => T(a, "name").Contains("steam") || T(a, "name").Contains("ستيم")));
+await Ask("شغل قائمة الروقان في البارتي", _ => Did("music", a => T(a, "do") == "play_playlist" && T(a, "place") == "party"));
+await Ask("وقف الموسيقى", _ => Did("music", a => T(a, "do") is "pause" or "stop"));
+await Ask("كم باقي على إيقاف الكمبيوتر؟", _ => Did("shutdown_timer", a => T(a, "do") == "status"));
+await Ask("تذكر إني أحب الردود القصيرة", _ => Did("remember"));
 await Ask("Keep the PC awake for 90 minutes", _ => Did("keep_awake", a => AskTools.N(a, "minutes") == 90));
 await Ask("Find the PDF I downloaded this week", _ => Did("find_files", a => T(a, "kind") is "document" or "any" or ""));
 await Ask("Open the first one", _ => Did("open_file", a => AskTools.N(a, "number") == 1), goOn: true);
@@ -78,6 +88,6 @@ await Ask("What is 17 times 24?", t => t.Contains("408") && did.Count == 0);
 await Ask("اشرح لي ما هو الـ VPN في جملتين", t => Arabic(t) && did.Count == 0);
 await Ask("Write a C# method that retries a download three times", t => t.Contains("```") && t.Contains("catch") && t.Contains("CancellationToken"));
 
-Console.WriteLine($"\n{model.Name}: {good} of {all} right, {speeds.DefaultIfEmpty().Average():0.0} tokens a second on this machine's processor, {clock.Elapsed.TotalMinutes:0} minutes");
-if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { } summary) File.AppendAllText(summary, $"{model.Name}: {good} of {all} right\n");
+Console.WriteLine($"\n{name}: {good} of {all} right, {speeds.DefaultIfEmpty().Average():0.0} tokens a second on this machine's processor, {clock.Elapsed.TotalMinutes:0} minutes");
+if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { } summary) File.AppendAllText(summary, $"{name}: {good} of {all} right\n");
 return all > 0 && good * 100 >= all * need ? 0 : 1;

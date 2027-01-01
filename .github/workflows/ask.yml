@@ -29,6 +29,22 @@ jobs:
       - name: Questions in English and Arabic
         run: dotnet run -c Release --project tests/ask/models -- ${{ matrix.model }}
 
+  # A model that Ollama has, in place of Grim's own.
+  ollama:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: The same questions through Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          for i in $(seq 30); do ollama list > /dev/null 2>&1 && break; sleep 1; done
+          ollama pull qwen3.5:9b > /dev/null 2>&1
+          dotnet run -c Release --project tests/ask/models -- qwen3.5:9b
+
   # The real app: it downloads the light model, does something, and answers in its small window.
   app:
     runs-on: windows-latest
