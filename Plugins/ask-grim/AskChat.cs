@@ -33,6 +33,8 @@ public sealed partial class AskChat
         /// working, done, stopped, failed
         public string State { get; set; } = "working";
         public string? Problem { get; set; }
+        /// Details about the person that were kept from this question, and what each took the place of.
+        public List<(string Fact, string? Was)> Kept { get; } = [];
         public double Speed { get; set; }
         public bool? Good { get; set; }
         public bool Coding { get; set; }
@@ -93,6 +95,8 @@ public sealed partial class AskChat
     public bool Busy => _stop is not null;
     public event Action? Changed;
     public Func<Options> Choices { get; set; } = () => new(true, true, "hard");
+    /// The person's own tasks, such as /qrmzi: gives the report, or null when it isn't one.
+    public Func<string, CancellationToken, Task<string?>>? Own { get; set; }
     /// Plain commands are done without the AI.
     public bool Quick { get; set; } = true;
     public Func<DateTime> Now { get; set; } = () => DateTime.Now;
@@ -125,6 +129,14 @@ public sealed partial class AskChat
             if (_stop == stop) _stop = null;
             Changed?.Invoke();
         });
+    }
+
+    /// A report that came by itself. While an answer is being written it goes before that one.
+    public void Add(string question, string text)
+    {
+        Turns.Insert(Busy ? Turns.Count - 1 : Turns.Count, new Turn { Question = question, Text = text, State = "done", Quick = true });
+        if (Turns.Count > 50) Turns.RemoveAt(0);
+        Changed?.Invoke();
     }
 
     /// Allow, or don't, what a step asks.
@@ -175,6 +187,12 @@ public sealed partial class AskChat
     private async Task TalkAsync(Turn turn, CancellationToken ct)
     {
         var o = Choices();
+        if (Own is { } own && turn.Question.StartsWith('/'))
+        {
+            await OnUi(() => turn.Quick = true);
+            if (await own(turn.Question, ct) is { } report) { await OnUi(() => turn.Text = report); return; }
+            await OnUi(() => turn.Quick = false);
+        }
         if (Quick && AskQuick.Tell(turn.Question, Now()) is { } knows) { await OnUi(() => (turn.Quick, turn.Text) = (true, knows)); return; }
         if (Quick && AskQuick.Read(turn.Question) is var (tool, args))
         {
@@ -274,7 +292,7 @@ public sealed partial class AskChat
             step.Note = result.Failed ? First(result.Text) : null;
             // Not what the internet said: that must not come back in a later question, where nothing is asked before doing.
             if (!result.Failed && tool.Name == "find_files") turn.Found = First(result.Text, 1500);
-            if (!result.Failed && tool.Acts && o.Learn && tool.Name is not ("remember" or "open_file" or "countdown")) _rules.Did(step.Says, Now());
+            if (!result.Failed && tool.Acts && o.Learn && tool.Name is not ("remember" or "forget" or "open_file" or "countdown")) _rules.Did(step.Says, Now());
         });
         return ((result.Failed ? "FAILED. " : "") + result.Text, tool.Web);
     }

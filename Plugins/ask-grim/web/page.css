@@ -58,4 +58,5 @@
 .ak-edit textarea { display: block; width: 100%; height: clamp(260px, 52vh, 720px); padding: 13px 15px; border: 1px solid var(--line-2); border-radius: 10px; outline: 0; resize: vertical; background: var(--well); color: var(--text); font: 14px/1.6 "Cascadia Mono", Consolas, monospace; }
 .ak-edit textarea:focus { border-color: color-mix(in srgb, var(--lilac) 60%, transparent); }
 .ak-edit-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--text-3); }
-#ak-rule-problem { flex: 1; color: var(--bad); }
+.ak-task { margin-top: 14px; padding: 16px 18px; }
+#ak-rule-problem, #ak-task-problem { flex: 1; color: var(--bad); }

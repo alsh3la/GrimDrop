@@ -15,6 +15,7 @@ public sealed class AskGrim : GrimPlugin
     {
         public bool Web { get; set; } = true;
         public bool Learn { get; set; } = true;
+        public bool Details { get; set; } = true;           // keeps lasting details about the person by itself
         public string Think { get; set; } = "hard";       // never, hard (only questions that need it) or always
     }
 
@@ -24,11 +25,14 @@ public sealed class AskGrim : GrimPlugin
     private LocalAi _ai = null!;
     private AskRules _rules = null!;
     private AskChat _chat = null!;
-    private Timer _tell = null!;
+    private Timer _tell = null!, _due = null!;
+    private AskTasks _tasks = null!;
+    private bool _checking;
     private Config _config = new();
     private string _file = "";
     private bool _telling, _stale = true, _ended;
     private string? _sent;
+    private readonly CancellationTokenSource _end = new();
     private (List<AskRules.Rule> Rules, List<string> Noticed) _read = ([], []);
 
     public override string? Busy => _chat.Busy || _ai.Fetching is not null ? "Ask Grim is working" : null;
@@ -45,7 +49,9 @@ public sealed class AskGrim : GrimPlugin
         _rules = new(keep, grim.Folder);
         try { _rules.Prepare(); } catch (Exception ex) { Log.Quiet(ex); }
         _ai = new(grim);
-        _chat = new(_ai.RouteAsync, _rules, RunAsync, grim.Run) { Choices = () => new(_config.Web, _config.Learn, _config.Think) };
+        _chat = new(_ai.RouteAsync, _rules, RunAsync, grim.Run) { Choices = () => new(_config.Web, _config.Learn, _config.Think), Own = OwnAsync };
+        _tasks = new(keep, grim.Folder, _web);
+        _due = new(_ => _ = DueAsync(), null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5));
         // Words arrive many times a second; the page gets them together.
         _tell = new(_ => grim.Run(() => { _telling = false; if (!_ended) Push(); }));
         _chat.Changed += Tell;
@@ -68,14 +74,15 @@ public sealed class AskGrim : GrimPlugin
             type = "talk", ready = _ai.Ready, place = _ai.Place, busy = _chat.Busy, starting = _ai.Engine.Starting, model = _ai.ModelName,
             turns = _chat.Turns.Select(t => new
             {
-                t.Id, t.Question, t.Text, t.State, t.Problem, t.Good, t.Quick, speed = Math.Round(t.Speed),
+                t.Id, t.Question, t.Text, t.State, t.Problem, t.Good, t.Quick, kept = t.Kept.Select(k => k.Fact), speed = Math.Round(t.Speed),
                 steps = t.Steps.Select(s => new { s.Id, s.Says, s.State, s.Note, links = s.Links.Select(l => new { l.Title, l.Url }) }),
             }),
         });
         // The rest only when it changed: the files would be read each time.
         if (_chat.Busy) _stale = true;
         else if (_stale) { _read = (_rules.All(), _rules.Noticed()); _stale = false; }
-        var rest = new { type = "all", ai = _ai.View(), settings = new { _config.Web, _config.Learn, _config.Think }, rules = _read.Rules, noticed = _read.Noticed, examples = _rules.Examples };
+        var rest = new { type = "all", ai = _ai.View(), settings = new { _config.Web, _config.Learn, _config.Details, _config.Think }, rules = _read.Rules, noticed = _read.Noticed, examples = _rules.Examples,
+            tasks = _tasks.All().Select(t => new { t.Job.Name, t.Job.Url, t.Job.Words, t.Job.Every, t.At, t.Problem }) };
         var text = JsonSerializer.Serialize(rest);
         if (text == _sent) return;
         _sent = text;
@@ -103,12 +110,18 @@ public sealed class AskGrim : GrimPlugin
                 switch (T("key"))
                 {
                     case "web": _config.Web = on; break;
+                    case "details": _config.Details = on; break;
                     case "learn": _config.Learn = on; break;
                     case "think" when T("text") is "never" or "hard" or "always": _config.Think = T("text"); break;
                 }
                 try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch (Exception ex) { Log.Quiet(ex); }
                 PushAll();
                 break;
+            case "taskSave":
+                _grim.Show(new { type = "task", problem = _tasks.Save(T("was"), T("name"), T("url"), T("words"), int.TryParse(T("every"), out var hours) ? hours : 0) });
+                PushAll();
+                break;
+            case "taskDelete": _tasks.Delete(T("name")); PushAll(); break;
             case "ruleSave":
                 _grim.Show(new { type = "rule", problem = _rules.Save(T("name"), T("use"), T("about"), T("text")) });
                 PushAll();
@@ -116,6 +129,7 @@ public sealed class AskGrim : GrimPlugin
             case "ruleDelete": _rules.Delete(T("name")); PushAll(); break;
             case "ruleFolder": _rules.Prepare(); _grim.ShowInFolder(Path.Combine(_rules.Folder, AskRules.LearnedFile)); break;
             case "remember": _rules.Remember(T("text")); PushAll(); break;
+            case "unkeep": Unkeep(T("id"), int.TryParse(T("at"), out var at) ? at : -1); break;
             case "forget": if (T("what") == "habits") _rules.ForgetHabits(); else _rules.ForgetExamples(); PushAll(); break;
         }
     }
@@ -127,7 +141,48 @@ public sealed class AskGrim : GrimPlugin
         // Only pages it was led to may be opened: an address can carry words out of this PC.
         foreach (var word in question.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) if (Address(word) is { } u) lock (_pages) _pages.Add(u);
         using (_ai.Use()) await _chat.AskAsync(question);
+        if (_chat.Turns.LastOrDefault() is { } asked) _ = KeepAsync(asked);
         _grim.Run(() => { if (!_ended && !_grim.Watched && _chat.Turns.LastOrDefault() is { State: "done" or "failed" } t) _grim.Notice(t.State == "done" ? "Ask Grim" : "Ask Grim couldn't answer", t.Problem ?? t.Text); });
+    }
+
+    // MARK: The person's tasks
+
+    private async Task<string?> OwnAsync(string question, CancellationToken ct)
+    {
+        if (AskTasks.Command(question) is not var (name, url)) return null;
+        if (url is not null && _tasks.Save(_tasks.All().Any(t => t.Job.Name == name) ? name : "", name, url, "", 0) is { } wrong) return wrong;
+        var all = _tasks.All();
+        if (all.All(t => t.Job.Name != name))
+            return $"There is no task called /{name} yet. Add it under **Tasks** on Ask Grim's page, or write its address once: `/{name} example.com`" + (all.Count > 0 ? $"\n\nYour tasks: {string.Join(", ", all.Select(t => $"`/{t.Job.Name}`"))}" : "");
+        var report = await _tasks.CheckAsync(name, DateTime.Now, ct);
+        _stale = true;
+        return report.Text;
+    }
+
+    /// The tasks that run by themselves. Only something new is worth a notice.
+    private async Task DueAsync()
+    {
+        if (_ended || _checking || _grim.GameRunning) return;
+        _checking = true;
+        try
+        {
+            foreach (var job in _tasks.Due(DateTime.Now))
+            {
+                try
+                {
+                    var report = await _tasks.CheckAsync(job.Name, DateTime.Now, _end.Token);
+                    if (report.New > 0) _grim.Run(() =>
+                    {
+                        if (_ended) return;
+                        _chat.Add($"/{job.Name}", report.Text);
+                        _grim.Notice($"{report.New} new on {new Uri(job.Url).Host}", "Click to see the list with links.");
+                    });
+                }
+                catch (Exception ex) { Log.Quiet(ex); }       // the Tasks list tells what was wrong
+                _grim.Run(() => { _stale = true; Tell(); });
+            }
+        }
+        finally { _checking = false; }
     }
 
     // MARK: Doing
@@ -145,12 +200,51 @@ public sealed class AskGrim : GrimPlugin
                 if (!known) return AskResult.Wrong("Only pages from the search results, or addresses the user wrote, can be read. Search first.");
                 var (title, text) = await _web.ReadAsync(url!, question, 6000, ct);
                 return new($"{title}\n{text}", Links: [new(title, url!)]);
+            case "forget":
+                var facts = _rules.Facts();
+                if (AskMemory.Find(T("fact"), facts) is var which && which < 0) return AskResult.Wrong("It isn't clear which one is meant. " + (facts.Count == 0 ? "Nothing is remembered." : $"What is remembered: {string.Join("; ", facts.TakeLast(30))}"));
+                _rules.Swap(facts[which], null);
+                return new($"Forgotten: {facts[which]}");
             case "remember": _rules.Remember(T("fact")); return new("It's in learned.md now, where the user can change it.");
         }
         var with = (JsonObject)a.DeepClone();
         if (tool.Name == "pc_action") with["action"] = AskTools.Actions[T("action")].Command;
         var did = await _grim.DoAsync(tool.Name, with, ct);
         return new(tool.Name == "pc_status" ? did.Text + "\nYou yourself use a part of the graphics card and its memory." : did.Text, did.Failed);
+    }
+
+    /// After an answer: was there something about the person in the question that is worth keeping?
+    private async Task KeepAsync(AskChat.Turn turn)
+    {
+        if (!_config.Details || _ended || turn.State != "done" || turn.Quick || turn.Steps.Any(s => s.Tool is "remember" or "forget") || !AskMemory.Worth(turn.Question)) return;
+        try
+        {
+            var known = _rules.Facts().TakeLast(AskMemory.MostKnown).ToList();
+            var (system, user) = AskMemory.Ask(turn.Question, known, DateTime.Now);
+            using var soon = CancellationTokenSource.CreateLinkedTokenSource(_end.Token);
+            soon.CancelAfter(TimeSpan.FromMinutes(1));
+            var said = await Task.Run(() => _ai.SayAsync(system, user, 160, soon.Token));
+            _grim.Run(() =>
+            {
+                if (_ended || !_config.Details) return;
+                foreach (var (fact, instead) in AskMemory.Read(said, turn.Question, known))
+                {
+                    if (instead >= 0) _rules.Swap(known[instead], fact); else _rules.Remember(fact);
+                    turn.Kept.Add((fact, instead >= 0 ? known[instead] : null));
+                }
+                if (turn.Kept.Count > 0) { _stale = true; Tell(); }
+            });
+        }
+        catch (Exception ex) { Log.Quiet(ex); }                      // the answer is there; this was only on top
+    }
+
+    private void Unkeep(string id, int at)
+    {
+        if (_chat.Turns.FirstOrDefault(t => t.Id == id) is not { } turn || at < 0 || at >= turn.Kept.Count) return;
+        var (fact, was) = turn.Kept[at];
+        _rules.Swap(fact, was);
+        turn.Kept.RemoveAt(at);
+        PushAll();
     }
 
     private async Task<AskResult> SearchAsync(string words, string question, CancellationToken ct)
@@ -184,7 +278,9 @@ public sealed class AskGrim : GrimPlugin
     public override void Dispose()
     {
         _ended = true;
+        _end.Cancel();
         _tell.Dispose();
+        _due.Dispose();
         _chat.Stop();
         _ai.Dispose();
         _web.Dispose();

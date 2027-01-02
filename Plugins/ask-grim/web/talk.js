@@ -59,7 +59,7 @@ function avText(text) {
 let avWarmed = false;
 export function avTyped(text, send) {
   if (text.trim().length < 12) { avWarmed = avWarmed && text.length > 0; return; }
-  if (avWarmed || /^\s*(skip|next|previous|pause|resume|stop|cancel|volume|set (the )?volume|shut ?down|turn off|restart|الصوت|خل|وقف|كمل|الغ|اطفي|طفي|الاغن|الأغن)/i.test(text)) return;
+  if (avWarmed || /^\s*(\/|skip|next|previous|pause|resume|stop|cancel|volume|set (the )?volume|shut ?down|turn off|restart|الصوت|خل|وقف|كمل|الغ|اطفي|طفي|الاغن|الأغن)/i.test(text)) return;
   avWarmed = true;
   send("aiWarm");
 }
@@ -80,7 +80,7 @@ function avTurn(t, view) {
       ${t.text ? `<button type="button" data-av-all="${esc(t.id)}" title="Copy the answer" aria-label="Copy the answer">${avIcon("copy")}</button>` : ""}
       ${t.state === "stopped" ? "<span>Stopped</span>" : t.quick ? "<span>Done by Grim, the AI stayed asleep</span>" : t.speed ? `<span title="How fast this PC wrote it. A token is a word or a part of one.">${Number(t.speed)} tokens a second</span>` : ""}</div>`;
   return `<article class="av-turn" data-turn="${esc(t.id)}"><div class="av-q" dir="auto">${esc(t.question)}</div>
-    <div class="av-a">${t.steps.map(avStep).join("")}${t.text ? `<div class="av-text">${avText(t.text)}</div>` : ""}${thinking}${t.problem ? `<div class="av-problem" role="alert">${esc(t.problem)}</div>` : ""}${end}</div></article>`;
+    <div class="av-a">${t.steps.map(avStep).join("")}${t.text ? `<div class="av-text">${avText(t.text)}</div>` : ""}${thinking}${t.problem ? `<div class="av-problem" role="alert">${esc(t.problem)}</div>` : ""}${(t.kept || []).map((k, i) => `<div class="av-kept"><span dir="auto">Remembered: ${esc(k)}</span><button type="button" class="btn small" data-av-unkeep="${i}">Undo</button></div>`).join("")}${end}</div></article>`;
 }
 
 /** Draws only the answers that changed, so a selection or a pressed button in the others stays. Follows the end while it is in view. */
@@ -108,6 +108,7 @@ export function avListen(box, send, getView, after = () => {}) {
     const d = b.dataset;
     if (d.avYes) send("answer", { id: d.avYes, on: true });
     else if (d.avNo) send("answer", { id: d.avNo, on: false });
+    else if (d.avUnkeep) send("unkeep", { id: b.closest("[data-turn]").dataset.turn, at: Number(d.avUnkeep) });
     else if (d.avGood) { send("rate", { id: d.avGood, good: b.classList.contains("on") ? null : true }); after("good", d.avGood); }
     else if (d.avBad) { send("rate", { id: d.avBad, good: b.classList.contains("on") ? null : false }); after("bad", d.avBad); }
     else if (d.avUrl) send("link", { url: d.avUrl });

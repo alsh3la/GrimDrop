@@ -31,6 +31,7 @@
 @keyframes av-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .av-spin { animation-duration: 3s; } }
 .av-problem { padding: 10px 13px; border-radius: 10px; background: rgb(255 92 80 / .12); color: #ffb0a8; }
+.av-kept { display: flex; align-items: center; gap: 12px; width: fit-content; max-width: 100%; margin: 10px 0 0; padding: 6px 7px 6px 13px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
 .av-foot { display: flex; align-items: center; gap: 2px; margin: 7px 0 0 -6px; font-size: 12px; color: var(--text-3); }
 .av-foot span { margin-inline-start: 8px; }
 .av-foot button, .av-code button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--text-3); cursor: pointer; }

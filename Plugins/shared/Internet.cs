@@ -115,6 +115,40 @@ public sealed partial class Internet : IDisposable
         return (title, (Dated(page) is { } day ? $"(This page is from {day})\n" : "") + Best(kind.Contains("html") ? Article(page) : page, about, most));
     }
 
+    /// The links of a page with their words, in its order: an address once, with the longest words it has. Not menus that only jump inside the page.
+    public async Task<List<Hit>> LinksAsync(string url, CancellationToken ct)
+    {
+        using var answer = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        answer.EnsureSuccessStatusCode();
+        return Links(await TextAsync(answer, ct), answer.RequestMessage?.RequestUri ?? new Uri(url));
+    }
+
+    public static List<Hit> Links(string html, Uri page)
+    {
+        if (PageBase().Match(html) is { Success: true } b && Uri.TryCreate(page, WebUtility.HtmlDecode(b.Groups[1].Value), out var other)) page = other;
+        var (all, at) = (new List<Hit>(), new Dictionary<string, int>());
+        foreach (Match m in PageLink().Matches(Hidden().Replace(html, " ")))
+        {
+            var (head, inside) = (m.Groups["head"].Value, m.Groups["in"].Value);
+            if (LinkTo().Match(head) is not { Success: true } to || !Uri.TryCreate(page, WebUtility.HtmlDecode(to.Groups[1].Value.Trim('"', '\'', ' ')), out var u) || u.Scheme is not ("http" or "https")) continue;
+            var words = Plain(inside);
+            if (words.Length < 2 && LinkTitle().Match(head) is { Success: true } t) words = Plain(t.Groups[1].Value);
+            if (words.Length < 2 && LinkTitle().Match(inside) is { Success: true } alt) words = Plain(alt.Groups[1].Value);
+            if (words.Length < 2) continue;
+            if (words.Length > 140) words = words[..140] + "…";
+            var key = u.GetLeftPart(UriPartial.Query);
+            if (key == page.GetLeftPart(UriPartial.Query)) continue;
+            if (!at.TryGetValue(key, out var i)) { at[key] = all.Count; all.Add(new(words, key, "")); }
+            else if (words.Length > all[i].Title.Length) all[i] = all[i] with { Title = words };
+        }
+        return all;
+    }
+    [GeneratedRegex(@"<a\s(?<head>[^>]{1,4000})>(?<in>.{0,6000}?)</a\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 4000)] private static partial Regex PageLink();
+    [GeneratedRegex(@"(?:^|\s)href\s*=\s*(""[^""]*""|'[^']*'|[^\s""'>]+)", RegexOptions.IgnoreCase)] private static partial Regex LinkTo();
+    [GeneratedRegex(@"(?:^|\s)(?:title|aria-label|alt)\s*=\s*[""']([^""'>]{2,300})[""']", RegexOptions.IgnoreCase)] private static partial Regex LinkTitle();
+    [GeneratedRegex(@"<base\s[^>]*?href\s*=\s*[""']([^""'>]+)", RegexOptions.IgnoreCase)] private static partial Regex PageBase();
+    [GeneratedRegex(@"<(script|style|noscript)\b.*?</\1\s*>|<!--.*?-->", RegexOptions.IgnoreCase | RegexOptions.Singleline, 4000)] private static partial Regex Hidden();
+
     /// The newest day that a page gives for itself, where search engines look for it.
     public static string? Dated(string html) => PageDay().Matches(html).Select(m => m.Groups[1].Value).Where(d => DateTime.TryParseExact(d, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var at) && at < DateTime.Now.AddDays(2)).Max();
 
