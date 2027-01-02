@@ -228,9 +228,17 @@ public sealed partial class AskRules(string folder, string here)
     }
 
     /// Goes along with one question: the time, what similar words meant before, and habits.
+    /// Facts in one language make a small model answer in it, also when the question is in the other.
+    public static string? Language(string question)
+    {
+        var (arabic, latin) = (question.Count(c => c is >= '\u0620' and <= '\u064a'), question.Count(char.IsAsciiLetter));
+        return arabic + latin < 3 ? null : arabic * 2 >= latin ? "Arabic" : "English";
+    }
+
     public string Hints(string question, DateTime now, bool learn)
     {
         var s = new StringBuilder($"[Now: {now.ToString("dddd d MMMM yyyy, HH:mm", CultureInfo.InvariantCulture)}");
+        if (Language(question) is { } language) s.Append($"\nThe user writes in {language} now: answer in it, unless another language is asked for.");
         if (Older(question) is { Count: > 0 } older) s.Append($"\nKnown about the user: {string.Join("; ", older)}");
         if (learn)
         {
