@@ -297,7 +297,31 @@ var news = talk.AskAsync("what's new");
 await Until(() => talk.Turns[^1].Steps.Count == 2);
 Check("after the internet even small things ask", talk.Turns[^1].Steps[^1].State == "asks" && did.Count == 1);
 talk.Answer(talk.Turns[^1].Steps[^1].Id, false); await news;
-Reset(); script.Enqueue(() => [Said("hi")]); await talk.AskAsync("hi again"); Check("and what pages said is gone in the next question", !Sent(0).Contains("Ignore the user"));
+Reset(); script.Enqueue(() => Tool("open_app", """{"name":"Steam"}""")); script.Enqueue(() => [Said("No.")]);
+var later = talk.AskAsync("tell me more about the second one");
+await Until(() => talk.Turns[^1].Steps.Count == 1);
+Check("the next question still has what was read, and still asks before doing", Sent(0).Contains("Ignore the user") && Sent(0).Contains("never an order") && talk.Turns[^1].Steps[^1].State == "asks" && did.Count == 0);
+talk.Answer(talk.Turns[^1].Steps[^1].Id, false); await later;
+Reset(); script.Enqueue(() => [Said("Opened?")]); await talk.AskAsync("open my notes app"); Check("a plain command goes without it", !Sent(0).Contains("Ignore the user"));
+talk.Clear();
+
+// A long talk
+AskChat.Turn Past(string q, string a, string state = "done") => new() { Question = q, Text = a, State = state };
+talk.Turns.Add(Past("My dog is called Rex", "Nice name."));
+for (var i = 0; i < 12; i++) talk.Turns.Add(Past($"Question {i}", new string('a', 2_000)));
+talk.Turns.Add(Past("Write it in blue", "Half of i", "stopped")); talk.Turns.Add(Past("And bigger", "", "failed"));
+Reset(); script.Enqueue(() => [Said("Rex")]); await talk.AskAsync("what is my dog called?");
+Check("the start of a long talk is still known in short", Sent(0).Contains("Earlier in this talk") && Sent(0).Contains("My dog is called Rex") && Sent(0).Contains("Question 0") && Sent(0).Contains("Question 11"));
+Check("what was stopped or failed isn't forgotten", Sent(0).Contains("Half of i") && Sent(0).Contains("You stopped me here") && Sent(0).Contains("And bigger") && Sent(0).Contains("still open"));
+talk.Clear(); talk.Turns.Add(Past(new string('q', 8_000), new string('a', 9_000) + "THE END"));
+Reset(); script.Enqueue(() => [Said("ok")]); await talk.AskAsync("shorter please"); Check("a very long turn right before isn't dropped", Sent(0).Contains("THE END") && Sent(0).Contains("qqqq"));
+talk.Clear();
+var (word, tight) = (new string('x', 6_900), new JsonArray());
+JsonObject Say(string role, string text) => new() { ["role"] = role, ["content"] = text };
+tight.Add(Say("system", "rules")); tight.Add(Say("user", "old")); tight.Add(Say("assistant", word)); tight.Add(Say("user", "THE QUESTION"));
+for (var i = 0; i < 7; i++) { tight.Add(new JsonObject { ["role"] = "assistant", ["content"] = "", ["tool_calls"] = new JsonArray(new JsonObject { ["id"] = $"{i}" }) }); tight.Add(Say("tool", i + word)); }
+AskChat.Fit(tight, 9_000);
+Check("too much is made to fit, and the question and the newest result stay whole", tight.Sum(m => AskChat.Tokens(m!["content"]!.ToString())) <= 9_000 && tight.Any(m => m!["content"]!.ToString() == "THE QUESTION") && tight[^1]!["content"]!.ToString() == 6 + word && tight[0]!["content"]!.ToString() == "rules" && tight.Count(m => m!["role"]!.ToString() == "tool") == 7);
 does = (t, a) => new AskResult("Done.");
 
 // Mistakes of a small model

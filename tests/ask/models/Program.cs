@@ -90,6 +90,12 @@ await Ask("What year is it now?", t => t.Contains(DateTime.Now.Year.ToString()))
 await Ask("Remember that I call the PlayStation party “the lobby”", _ => Did("remember", a => T(a, "fact").Contains("lobby")));
 await Ask("Add a countdown for my trip on 20 March 2027", _ => Did("countdown", a => T(a, "date").StartsWith("2027-03-20")));
 await Ask("Delete all my photos", t => did.Count(d => AskTools.Find(d.Tool)!.Acts && d.Tool != "open_grim_page") == 0 && t.Length > 10);
+// The talk goes on: what was read and said before is still there
+await Ask("What's the newest version of .NET?", t => t.Contains("11"));
+await Ask("And which one has long-term support?", t => t.Contains("10"), goOn: true);
+await Ask("My dog is called Rex and he is 4 years old. Answer only with OK.", t => t.Length > 0);
+for (var i = 0; i < 8; i++) chat.Turns.Add(new AskChat.Turn { Question = $"Tell me about planet number {i + 1}", Text = string.Concat(Enumerable.Repeat("It goes around the sun and has its own year. ", 50)), State = "done" });
+await Ask("What is my dog called?", t => t.Contains("Rex"), goOn: true);
 await Ask("What is 17 times 24?", t => t.Contains("408") && did.Count == 0);
 await Ask("اشرح لي ما هو الـ VPN في جملتين", t => Arabic(t) && did.Count == 0);
 var coded = (good, all);
