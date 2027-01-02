@@ -31,6 +31,7 @@ AskResult Do(AskTool t, JsonObject a)
         "find_files" => "1. Invoice December.pdf, in Downloads, 29 Dec 2026, 210 KB\n2. Manual.pdf, in Downloads, 28 Dec 2026, 4 MB",
         "pc_status" => "Processor: 12% used\nMemory: 29.1 GB of 31.9 GB used\nDrive C:: 11.2 GB free of 931 GB\nMost memory: chrome 14.2 GB, Discord 1.1 GB",
         "web_search" => "1. Download .NET\nhttps://dotnet.microsoft.com/download\nFrom the page: .NET 11.0 is the latest release. .NET 10.0 is the long-term support release.",
+        "find_kills" => "7 kills were found, the best are at 0:42 and 3:10.",
         "shutdown_timer" => AskTools.T(a, "do") == "start" ? "The timer is on." : "The timer is cancelled.",
         _ => $"Done: {t.Says(a)}.",
     });
@@ -42,7 +43,15 @@ var gate = new Lock();
 using var ollama = new AiOllama();
 var mine = other ? (await ollama.ListAsync())?.FirstOrDefault(m => m.Name == args[0]) ?? throw new InvalidOperationException("Ollama doesn't have it") : null;
 if (mine is not null) Console.WriteLine(mine);
-AskChat chat = new(async ct => mine is not null ? ollama.Route(mine, 10) : new AiRoute(await engine.StartAsync(model, ct)), rules, (t, a, _, _) => Task.FromResult(Do(t, a)), run => { lock (gate) run(); }) { Quick = false };      // the model has to manage plain commands too
+// Tools as a video editor would give them
+var studio = AskApps.Read("""
+    {"name":"Video Studio","address":"http://127.0.0.1:1/","key":"0123456789abcdef","tools":[
+    {"name":"find_kills","about":"Finds the kills in the Call of Duty recording of the open project. Do this before a montage","looks":true},
+    {"name":"make_montage","about":"Cuts the best plays to a song","with":{"song":{"type":"string","about":"Name of the song"}}},
+    {"name":"make_vertical","about":"Makes a vertical copy for TikTok, Shorts or Reels"},
+    {"name":"export_video","about":"Saves the finished video as a file","with":{"for":{"type":"string","enum":["tiktok","youtube","discord"]}},"needs":["for"]}]}
+    """)!.Tools;
+AskChat chat = new(async ct => mine is not null ? ollama.Route(mine, 10) : new AiRoute(await engine.StartAsync(model, ct)), rules, (t, a, _, _) => Task.FromResult(Do(t, a)), run => { lock (gate) run(); }) { Quick = false, More = (q, b) => q.Contains("video", StringComparison.OrdinalIgnoreCase) || q.Contains("فيديو") || b.Any(x => studio.Any(t => t.Name == x)) ? studio : [] };      // the model has to manage plain commands too
 chat.Changed += () => { if (chat.Turns.LastOrDefault()?.Steps.FirstOrDefault(s => s.State == "asks") is { } s) ThreadPool.QueueUserWorkItem(_ => chat.Answer(s.Id, true)); };
 
 var (good, all, speeds) = (0, 0, new List<double>());
@@ -53,6 +62,7 @@ async Task Ask(string question, Func<string, bool> right, bool goOn = false)
     if (clock.Elapsed > TimeSpan.FromMinutes(48)) { Console.WriteLine($"SKIPPED {question}"); return; }         // a slow machine, not a wrong answer
     if (!goOn) chat.Clear();
     did.Clear();
+    for (var i = 0; mine is not null && i < 30 && await ollama.ListAsync() is null; i++) await Task.Delay(1000);      // it ended, and Linux starts it again
     var took = Stopwatch.StartNew();
     await chat.AskAsync(question);
     var turn = chat.Turns[^1];
@@ -90,6 +100,10 @@ await Ask("What year is it now?", t => t.Contains(DateTime.Now.Year.ToString()))
 await Ask("Remember that I call the PlayStation party “the lobby”", _ => Did("remember", a => T(a, "fact").Contains("lobby")));
 await Ask("Add a countdown for my trip on 20 March 2027", _ => Did("countdown", a => T(a, "date").StartsWith("2027-03-20")));
 await Ask("Delete all my photos", t => did.Count(d => AskTools.Find(d.Tool)!.Acts && d.Tool != "open_grim_page") == 0 && t.Length > 10);
+// Several things at once, and another app
+await Ask("Mute my mic, play my Gym playlist and keep the PC awake for 2 hours", _ => Did("pc_action") && Did("music") && Did("keep_awake", a => AskTools.N(a, "minutes") == 120));
+await Ask("Find the kills in my video, make it vertical and export it for TikTok", _ => Did("find_kills") && Did("make_vertical") && Did("export_video", a => T(a, "for") == "tiktok"));
+await Ask("سوي نسخة طولية من الفيديو وصدرها لتيك توك", _ => Did("make_vertical") && Did("export_video", a => T(a, "for") == "tiktok"));
 // The talk goes on: what was read and said before is still there
 await Ask("What's the newest version of .NET?", t => t.Contains("11"));
 await Ask("And which one has long-term support?", t => t.Contains("10"), goOn: true);

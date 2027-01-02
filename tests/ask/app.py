@@ -103,6 +103,7 @@ try:
         try:
             page.wait_for_function("() => said.talk.ready || said.all.ai.problem", timeout=900000)
         finally:
+            print("    ", page.evaluate("(({ fetching, progress, problem }) => ({ fetching, progress, problem }))(said.all.ai)"), flush=True)
             page.screenshot(path=str(shots / "2-downloaded.png"))
         check(page.evaluate("said.talk.ready"), "the model is downloaded", page.evaluate("said.all.ai.problem"))
 

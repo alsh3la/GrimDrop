@@ -50,6 +50,18 @@ public static partial class AskQuick
         return null;
     }
 
+    private static readonly string[] Firsts = ["first", "second", "third", "fourth", "fifth"], Awwal = ["الاول", "الثاني", "الثالث", "الرابع", "الخامس"];
+
+    /// Which file of a list "open the second one" means.
+    public static int? Nth(string question)
+    {
+        if (Which().Match(Plain(question)) is not { Success: true } m) return null;
+        if (m.Groups["d"].Value is { Length: > 0 } d) return int.Parse(d);
+        var word = m.Groups["w"].Value;
+        return Math.Max(Array.IndexOf(Firsts, word), Array.IndexOf(Awwal, word)) + 1;
+    }
+    [GeneratedRegex(@"^(?:open|افتح) (?:(?:the |file )?(?:(?<w>first|second|third|fourth|fifth)|(?:number |no\.? |# ?)?(?<d>[1-9]\d?))(?: one| file| pdf)?|(?:الملف |رقم |الملف رقم )?(?:(?<w>الاول|الثاني|الثالث|الرابع|الخامس)|(?<d>[1-9]\d?)))$")] private static partial Regex Which();
+
     /// Without what doesn't matter: capitals, please, the end of the sentence, and how Arabic letters are written.
     private static string Plain(string s)
     {

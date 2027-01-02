@@ -27,6 +27,7 @@ public sealed class AskGrim : GrimPlugin
     private AskChat _chat = null!;
     private Timer _tell = null!, _due = null!;
     private AskTasks _tasks = null!;
+    private AskApps _apps = null!;
     private bool _checking;
     private Config _config = new();
     private string _file = "";
@@ -50,7 +51,8 @@ public sealed class AskGrim : GrimPlugin
         _rules = new(keep, grim.Folder);
         try { _rules.Prepare(); } catch (Exception ex) { Log.Quiet(ex); }
         _ai = new(grim);
-        _chat = new(_ai.RouteAsync, _rules, RunAsync, grim.Run) { Choices = () => new(_config.Web, _config.Learn, _config.Think), Own = OwnAsync };
+        _apps = new(AppsFolder);
+        _chat = new(_ai.RouteAsync, _rules, RunAsync, grim.Run) { Choices = () => new(_config.Web, _config.Learn, _config.Think), Own = OwnAsync, More = (question, before) => [.. _apps.For(question, before).SelectMany(a => a.Tools)] };
         _tasks = new(keep, grim.Folder, _web);
         _due = new(_ => _ = DueAsync(), null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5));
         // Words arrive many times a second; the page gets them together.
@@ -59,6 +61,9 @@ public sealed class AskGrim : GrimPlugin
         _ai.Changed += Tell;
         _ai.Freeing += _chat.Stop;
     }
+
+    /// Where other apps on this PC say what they can do for Ask Grim.
+    private static string AppsFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Grim", "Apps");
 
     private void Tell() { if (_telling || _ended) return; _telling = true; _tell.Change(70, Timeout.Infinite); }
 
@@ -239,6 +244,7 @@ public sealed class AskGrim : GrimPlugin
     private async Task<AskResult> RunAsync(AskTool tool, JsonObject a, string question, CancellationToken ct)
     {
         string T(string key) => AskTools.T(a, key);
+        if (tool.App is not null) return await _apps.DoAsync(tool, a, ct);
         switch (tool.Name)
         {
             case "web_search": return await SearchAsync(T("query"), question, ct);
@@ -420,5 +426,6 @@ public sealed class AskGrim : GrimPlugin
         _chat.Stop();
         _ai.Dispose();
         _web.Dispose();
+        _apps.Dispose();
     }
 }
