@@ -21,6 +21,7 @@ public sealed class AiOllama : IDisposable
     {
         _http = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(2) })
         { BaseAddress = new Uri(address ?? $"http://127.0.0.1:{Port(Environment.GetEnvironmentVariable("OLLAMA_HOST"))}"), Timeout = Timeout.InfiniteTimeSpan };
+        Server = Serve;
     }
 
     /// The port someone set for Ollama. The address itself is always this PC.
@@ -48,13 +49,27 @@ public sealed class AiOllama : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
         {
-            if (ex is not HttpRequestException) Log.Warn("ai", $"Ollama answered in a way that isn't understood: {ex.GetType().Name}");
+            if (ex is not (HttpRequestException or OperationCanceledException)) Log.Warn("ai", $"Ollama answered in a way that isn't understood: {ex.GetType().Name}");
             return null;
         }
     }
 
     /// How to open it, null when it isn't on this PC. For tests: another way.
     public Func<Func<Task>?> Opener { get; init; } = () => Program() is { } exe ? () => RunAsync(exe) : null;
+    /// Checks to wait for the app before its server is started alone. Each takes up to three seconds.
+    public int Patience { get; init; } = 5;
+    public Action? Server { get; init; }
+    private Process? _server;
+    private ProcessJob? _job;
+
+    private void Serve()
+    {
+        if (_server is { HasExited: false } || Program() is not { } exe) return;
+        _server?.Dispose();
+        _server = Process.Start(new ProcessStartInfo(exe, "serve") { CreateNoWindow = true, UseShellExecute = false });
+        if (_server is not null && OperatingSystem.IsWindows()) (_job ??= new ProcessJob()).Add(_server);
+    }
+
     public bool Installed => Opener() is not null;
 
     /// Opens Ollama when it's closed, and says what it has. Null when that didn't work.
@@ -64,9 +79,15 @@ public sealed class AiOllama : IDisposable
         if (Opener() is not { } open) return null;
         Log.Info("ai", "Opening Ollama");
         try { await open(); } catch (Exception ex) { Log.Error("ai", "Ollama couldn't be opened", ex); return null; }
-        for (var n = 0; n < 20; n++)
+        for (var n = 0; n < 24; n++)
         {
             if (await ListAsync() is { } models) return models;
+            // Its app is open, but not the part that answers: that one is started without the app, and ends with the add-on.
+            if (n == Patience && Server is { } serve)
+            {
+                Log.Info("ai", "Ollama's app doesn't answer, so its server is started alone");
+                try { serve(); } catch (Exception ex) { Log.Error("ai", "Ollama's server couldn't be started", ex); }
+            }
             await Task.Delay(500);
         }
         Log.Warn("ai", "Ollama was opened, but doesn't answer");
@@ -167,5 +188,5 @@ public sealed class AiOllama : IDisposable
         return part;
     }
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose() { _http.Dispose(); _job?.Dispose(); _server?.Dispose(); }
 }
