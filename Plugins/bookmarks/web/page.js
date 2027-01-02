@@ -21,11 +21,12 @@ const STATES = { ok: ["Works", "ok"], moved: ["Moved", "warn"], dead: ["Doesn't 
 function aiPart(ai) {
   if (ai.fetching) return `<p>The AI is being downloaded: ${Math.round(ai.progress * 100)}%</p><div class="btn-row"><button class="btn small" data-bm-ai-stop>Stop</button></div>`;
   const here = [...ai.ollama.filter((m) => m.tools !== false || m.id === ai.model).map((m) => [m.id, `${m.name} (Ollama)`]), ...ai.models.filter((m) => m.here).map((m) => [m.id, m.name])];
-  const get = `<div class="btn-row">${ai.models.filter((m) => !m.here).map((m) => `<button class="btn small" data-bm-get="${esc(m.id)}">Download ${esc(m.name)}, ${Number(m.gigabytes)} GB</button>`).join("")}</div>`;
+  const get = `<div class="btn-row">${ai.models.filter((m) => !m.here && !m.other).map((m) => `<button class="btn small" data-bm-get="${esc(m.id)}">Download ${esc(m.name)}, ${Number(m.gigabytes)} GB</button>`).join("")}</div>`;
   const games = `<label class="bm-option"><input type="checkbox" class="switch" id="bm-games"${ai.inGames ? " checked" : ""}><span>Let it work while a game runs</span></label>`;
   return (ai.problem ? `<p class="bm-bad">${esc(ai.problem)}</p>` : "") + (here.length
     ? `<label class="bm-ai"><span>The AI on this PC that sorts</span><select class="select" id="bm-model">${ai.ready ? "" : '<option value="">Choose one</option>'}${here.map(([id, name]) => `<option value="${esc(id)}"${ai.ready && ai.model === id ? " selected" : ""}>${esc(name)}</option>`).join("")}</select></label>${games}`
-    : `<p>Sorting needs an AI on this PC. It's free, downloaded once, and your bookmarks stay here. Everything else works without it.</p>${get}`);
+    : `<p>Sorting needs an AI on this PC. It's free, downloaded once, and your bookmarks stay here. Everything else works without it.</p>${{ looking: "<p>Looking for models in Ollama…</p>", opening: "<p>Opening Ollama to see which models you have…</p>", closed: '<p>Ollama is on this PC, but it doesn\'t answer.</p><div class="btn-row"><button class="btn small" data-bm-look>Open Ollama</button></div>' }[ai.place]
+      ?? '<p>Do you have a model in Ollama? Open Ollama, and it shows here.</p><div class="btn-row"><button class="btn small" data-bm-look>Look again</button></div>'}${get}`);
 }
 
 function renderAll(m) {
@@ -153,6 +154,7 @@ export default function (g, root) {
     if (!b) return;
     const d = b.dataset, id = Number(b.closest("[data-id]")?.dataset.id), r = bmRows.find((x) => x.id === id);
     if ("bmStop" in d) send("stop");
+    else if ("bmLook" in d) send("aiLook");
     else if ("bmAiStop" in d) send("aiFetchStop");
     else if (d.bmGet) send("aiFetch", { id: d.bmGet });
     else if (d.bmAll) all(d.bmAll);

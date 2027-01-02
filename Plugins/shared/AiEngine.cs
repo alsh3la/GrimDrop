@@ -7,8 +7,8 @@ using System.Security.Cryptography;
 
 namespace Drop;
 
-/// An AI that runs on this PC. Gigabytes is its download, Memory what it takes on the graphics card with room for a talk.
-public sealed record AiModel(string Id, string Name, string About, string Repo, string Commit, string File, double Gigabytes, double Memory, string Hash);
+/// An AI that runs on this PC. Gigabytes is its download, Memory what it takes on the graphics card with room for a talk, InOllama its name there.
+public sealed record AiModel(string Id, string Name, string About, string Repo, string Commit, string File, double Gigabytes, double Memory, string Hash, string InOllama = "");
 
 /// Gets and runs the AI behind Ask Grim: llama.cpp's own server (MIT, https://github.com/ggml-org/llama.cpp) and a model file from Hugging Face.
 /// Both are pinned and checked. The server listens on this PC only, wants a key that changes every time, and ends with Grim.
@@ -16,9 +16,9 @@ public sealed class AiEngine(string folder) : IDisposable
 {
     public static readonly IReadOnlyList<AiModel> Models =
     [
-        new("gemma12", "Gemma 4 12B", "The best answers in our test, for a 12 GB graphics card", "unsloth/gemma-4-12B-it-qat-GGUF", "main", "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf", 6.7, 9, "90fd44e29e0d7cffeb0fd00dc73cfdab9ed0b0e95306ecf7821ea634c940c370"),
-        new("qwen9", "Qwen 3.5 9B", "Lighter than Gemma, with room for other apps", "unsloth/Qwen3.5-9B-GGUF", "main", "Qwen3.5-9B-Q4_K_M.gguf", 5.7, 7.5, "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"),
-        new("qwen4", "Qwen 3.5 4B", "Lighter and quicker, and makes more mistakes", "unsloth/Qwen3.5-4B-GGUF", "main", "Qwen3.5-4B-Q4_K_M.gguf", 2.7, 4.5, "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
+        new("gemma12", "Gemma 4 12B", "The best answers in our test, for a 12 GB graphics card", "unsloth/gemma-4-12B-it-qat-GGUF", "main", "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf", 6.7, 9, "90fd44e29e0d7cffeb0fd00dc73cfdab9ed0b0e95306ecf7821ea634c940c370", "gemma4:12b"),
+        new("qwen9", "Qwen 3.5 9B", "Lighter than Gemma, with room for other apps", "unsloth/Qwen3.5-9B-GGUF", "main", "Qwen3.5-9B-Q4_K_M.gguf", 5.7, 7.5, "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8", "qwen3.5:9b"),
+        new("qwen4", "Qwen 3.5 4B", "Lighter and quicker, and makes more mistakes", "unsloth/Qwen3.5-4B-GGUF", "main", "Qwen3.5-4B-Q4_K_M.gguf", 2.7, 4.5, "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", "qwen3.5:4b"),
     ];
     public static AiModel Model(string id) => Models.FirstOrDefault(m => m.Id == id) ?? Models[0];
 

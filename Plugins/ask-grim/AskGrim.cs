@@ -64,7 +64,7 @@ public sealed class AskGrim : GrimPlugin
         if (!_grim.Watched && _chat.Turns.LastOrDefault()?.Steps.LastOrDefault(s => s.State == "asks") is { } step && _told.Add(step.Id)) _grim.Notice("Ask Grim wants to do something", $"{step.Says}? Click to allow it or not.");
         _grim.Show(new
         {
-            type = "talk", ready = _ai.Ready, busy = _chat.Busy, starting = _ai.Engine.Starting, model = _ai.ModelName,
+            type = "talk", ready = _ai.Ready, place = _ai.Place, busy = _chat.Busy, starting = _ai.Engine.Starting, model = _ai.ModelName,
             turns = _chat.Turns.Select(t => new
             {
                 t.Id, t.Question, t.Text, t.State, t.Problem, t.Good, t.Quick, speed = Math.Round(t.Speed),

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -36,14 +37,58 @@ public sealed class AiOllama : IDisposable
             foreach (var m in (all?["models"] as JsonArray ?? []).OfType<JsonObject>())
             {
                 if (m["name"]?.ToString() is not { Length: > 0 } name || m["remote_host"]?.ToString() is { Length: > 0 } || m["remote_model"]?.ToString() is { Length: > 0 } || IsCloud(name)) continue;
-                var can = m["capabilities"] as JsonArray ?? await AbilitiesAsync(name, soon.Token);
+                JsonArray can;
+                try { can = m["capabilities"] as JsonArray ?? await AbilitiesAsync(name, soon.Token); }
+                catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or InvalidOperationException) { Log.Quiet(ex); continue; }       // a broken one doesn't hide the others
                 bool Can(string what) => can.Any(c => c?.ToString() == what);
                 if (!Can("completion")) continue;                                              // only for searching, not for talking
                 models.Add(new(name, (m["size"]?.GetValue<double>() ?? 0) / 1e9, Can("tools"), Can("thinking")));
             }
             return models;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException) { return null; }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            if (ex is not HttpRequestException) Log.Warn("ai", $"Ollama answered in a way that isn't understood: {ex.GetType().Name}");
+            return null;
+        }
+    }
+
+    /// How to open it, null when it isn't on this PC. For tests: another way.
+    public Func<Func<Task>?> Opener { get; init; } = () => Program() is { } exe ? () => RunAsync(exe) : null;
+    public bool Installed => Opener() is not null;
+
+    /// Opens Ollama when it's closed, and says what it has. Null when that didn't work.
+    public async Task<List<Model>?> OpenAsync()
+    {
+        if (await ListAsync() is { } there) return there;
+        if (Opener() is not { } open) return null;
+        Log.Info("ai", "Opening Ollama");
+        try { await open(); } catch (Exception ex) { Log.Error("ai", "Ollama couldn't be opened", ex); return null; }
+        for (var n = 0; n < 20; n++)
+        {
+            if (await ListAsync() is { } models) return models;
+            await Task.Delay(500);
+        }
+        Log.Warn("ai", "Ollama was opened, but doesn't answer");
+        return null;
+    }
+
+    private static string? Program()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        // The folders are read again each time: Grim may have been open since before Ollama was installed.
+        var folders = new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Ollama") }
+            .Concat(new[] { EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine }.SelectMany(t => (Environment.GetEnvironmentVariable("PATH", t) ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
+        return folders.Where(Path.IsPathFullyQualified).Select(f => Path.Combine(f, "ollama.exe")).FirstOrDefault(File.Exists);
+    }
+
+    /// Any command of Ollama opens its app first, without a window, when it's closed.
+    private static async Task RunAsync(string exe)
+    {
+        using var p = Process.Start(new ProcessStartInfo(exe, "list") { CreateNoWindow = true, UseShellExecute = false });
+        if (p is null) return;
+        using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try { await p.WaitForExitAsync(soon.Token); } catch (OperationCanceledException) { }
     }
 
     public static bool IsCloud(string name) => name.EndsWith(":cloud", StringComparison.OrdinalIgnoreCase) || name.EndsWith("-cloud", StringComparison.OrdinalIgnoreCase);

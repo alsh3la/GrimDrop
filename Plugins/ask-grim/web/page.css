@@ -22,6 +22,7 @@
 .ak-wrong > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .ak-wrong input { flex: 1 1 260px; }
 .ak-models { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; margin-bottom: 14px; }
+.ak-place { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 32px; color: var(--text-2); }
 .ak-model { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--cell); background-origin: border-box; }
 .ak-model.on { border-color: color-mix(in srgb, var(--lilac) 60%, transparent); box-shadow: inset 3px 0 0 var(--violet-2); }
 .ak-model > div:first-child { flex: 1 1 200px; min-width: 0; }
