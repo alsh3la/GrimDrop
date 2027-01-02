@@ -50,6 +50,34 @@ public static partial class AskQuick
         return null;
     }
 
+    private static readonly Dictionary<string, string> Small = new()
+    {
+        ["lock the pc"] = "lock_pc", ["lock my pc"] = "lock_pc", ["lock pc"] = "lock_pc", ["lock the computer"] = "lock_pc", ["اقفل الكمبيوتر"] = "lock_pc", ["اقفل الجهاز"] = "lock_pc",
+        ["mute my mic"] = "mute_or_unmute_microphone", ["unmute my mic"] = "mute_or_unmute_microphone", ["mute the mic"] = "mute_or_unmute_microphone", ["mute mic"] = "mute_or_unmute_microphone", ["unmute mic"] = "mute_or_unmute_microphone", ["اكتم المايك"] = "mute_or_unmute_microphone", ["افتح المايك"] = "mute_or_unmute_microphone",
+        ["take a screenshot"] = "screenshot", ["screenshot"] = "screenshot", ["صور الشاشه"] = "screenshot", ["open downloads"] = "downloads_folder", ["open my downloads"] = "downloads_folder", ["open the downloads folder"] = "downloads_folder", ["افتح التنزيلات"] = "downloads_folder",
+        ["open task manager"] = "task_manager", ["open windows settings"] = "windows_settings", ["open sound settings"] = "sound_settings", ["open bluetooth settings"] = "bluetooth_settings",
+        ["sleep"] = "sleep_now", ["put the pc to sleep"] = "sleep_now", ["restart the pc"] = "restart_now", ["restart my pc"] = "restart_now", ["shut down the pc"] = "shut_down_now", ["shut down my pc"] = "shut_down_now", ["اطفي الكمبيوتر"] = "shut_down_now", ["empty the recycle bin"] = "empty_recycle_bin",
+    };
+
+    /// More that Grim understands by itself. Used when the AI is off, since the AI knows better which of two things is meant.
+    public static (string Tool, JsonObject Args)? More(string question)
+    {
+        var q = Plain(question);
+        if (Small.TryGetValue(q, out var does)) return ("pc_action", new() { ["action"] = does });
+        if (Awake().Match(q) is { Success: true } a && int.Parse(a.Groups["n"].Value is { Length: > 0 } n ? n : "1") * (a.Groups["h"].Success ? 60 : 1) is > 0 and <= 1440 and var minutes) return ("keep_awake", new() { ["minutes"] = minutes });
+        if (Page().Match(q) is { Success: true } p && AskTools.Pages.Contains(p.Groups[1].Value)) return ("open_grim_page", new() { ["page"] = p.Groups[1].Value });
+        if (Keep().Match(question.Trim()) is { Success: true } k) return ("remember", new() { ["fact"] = k.Groups[1].Value });
+        if (FindFile().Match(q) is { Success: true } f) return ("find_files", new() { ["words"] = f.Groups["x"].Value });
+        if (Playlist().Match(q) is { Success: true } l) return ("music", new() { ["do"] = "play_playlist", ["name"] = l.Groups["x"].Value });
+        return Play().Match(q) is { Success: true } s && s.Groups["x"].Value is not ("my music" or "music" or "it" or "that") ? ("music", new() { ["do"] = "play_song", ["name"] = s.Groups["x"].Value }) : null;
+    }
+    [GeneratedRegex(@"^(?:keep (?:the |my )?(?:pc|computer) awake|خلي الكمبيوتر شغال)(?: for| لمده)? (?:an? |(?<n>\d{1,4}) )?(?:(?<h>hours?|ساعه|ساعات)|minutes?|دقيقه|دقايق|دقائق)$")] private static partial Regex Awake();
+    [GeneratedRegex(@"^open (?:the |grim['’]?s? )?(\w+)(?: page)?$")] private static partial Regex Page();
+    [GeneratedRegex(@"^(?:please )?(?:remember that|remember|تذكر (?:أن|ان|إن)|تذكر) (.+)$", RegexOptions.IgnoreCase)] private static partial Regex Keep();
+    [GeneratedRegex(@"^(?:(?:find|search for|look for) (?:the |my |a )?(?:files? (?:named |called )?(?<x>[^,]{2,60})|(?<x>[^,]{2,60}?) (?:files?|pdf|document))|(?:ابحث عن|دور|دور علي|دور لي) ملف (?<x>[^،]{2,60}))$")] private static partial Regex FindFile();
+    [GeneratedRegex(@"^(?:play (?:my |the )?(?!my |the )(?<x>[^,]{1,50}?) playlist|شغل (?:لي )?(?:قائمه|بلاي ليست|بلايليست) (?<x>[^،]{1,50}))$")] private static partial Regex Playlist();
+    [GeneratedRegex(@"^(?:play(?: the song)?|شغل(?: لي)?(?: اغنيه)?) (?!.*\b(?:and|then)\b)(?<x>[^,،]{2,60})$")] private static partial Regex Play();
+
     private static readonly string[] Firsts = ["first", "second", "third", "fourth", "fifth"], Awwal = ["الاول", "الثاني", "الثالث", "الرابع", "الخامس"];
 
     /// Which file of a list "open the second one" means.

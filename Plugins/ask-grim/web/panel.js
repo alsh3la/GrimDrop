@@ -12,7 +12,7 @@ export default function (grim, box, input) {
 
   function draw() {
     if (!view.turns.length) {
-      talk.innerHTML = `<div class="none">${view.ready ? "For example: “Shut down my PC in 2 hours and play my Gym playlist”." : view.place === "looking" || view.place === "opening" ? "Looking for your AI…": 'Ask Grim needs an AI first. <button type="button" class="btn primary" data-choose>Choose one in Grim</button>'}</div>`;
+      talk.innerHTML = `<div class="none">${view.ready ? view.ai === false ? "For example: “Open Discord”, or /watch and the name of a show." : "For example: “Shut down my PC in 2 hours and play my Gym playlist”." : view.place === "looking" || view.place === "opening" ? "Looking for your AI…": 'Ask Grim needs an AI first. <button type="button" class="btn primary" data-choose>Choose one in Grim</button>'}</div>`;
       talk.talking = false;
     } else {
       if (!talk.talking) talk.replaceChildren();

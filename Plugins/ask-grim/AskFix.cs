@@ -12,13 +12,15 @@ public static partial class AskFix
     public static List<(string Name, string Arguments)> Calls(string text, IReadOnlyCollection<string> tools)
     {
         var found = new List<(string, string)>();
-        // <function=music><parameter=do>next</parameter></function>
+        // <function=music><parameter=do>next</parameter></function>, also with the tags mixed up: <function>music</parameter>
         foreach (Match m in Tagged().Matches(text))
         {
             var args = new JsonObject();
             foreach (Match p in Filled().Matches(m.Groups[2].Value)) args[p.Groups[1].Value] = p.Groups[2].Value.Trim();
-            if (tools.Contains(m.Groups[1].Value)) found.Add((m.Groups[1].Value, args.ToJsonString()));
+            found.Add((m.Groups[1].Value, args.ToJsonString()));
         }
+        if (!found.Any(f => tools.Contains(Known(f.Item1, tools)))) found.Clear();
+        else found = [.. found.Select(f => (Known(f.Item1, tools), f.Item2))];
         if (found.Count > 0) return found;
         var rest = text;
         foreach (var json in Objects(text))
@@ -26,7 +28,7 @@ public static partial class AskFix
             JsonObject? o;
             try { o = JsonNode.Parse(json) as JsonObject; } catch (JsonException) { continue; }
             if (o?["function"] is JsonObject inner) o = inner;
-            if ((o?["name"] ?? o?["tool"])?.ToString() is not { } name || !tools.Contains(name)) continue;
+            if ((o?["name"] ?? o?["tool"])?.ToString() is not { } name || !tools.Contains(name = Known(name, tools))) continue;
             var with = o!["arguments"] ?? o["args"] ?? o["parameters"] ?? new JsonObject();
             found.Add((name, with is JsonValue ? with.ToString() : with.ToJsonString()));
             rest = rest.Replace(json, "");
@@ -34,6 +36,32 @@ public static partial class AskFix
         // With much said around it, it's an example in an answer and not a call.
         return Regex.Replace(rest, @"</?tool_call>|```\w*|\[TOOL_CALLS\]|[\s\[\],]", "").Length <= 120 ? found : [];
     }
+
+    /// Names that models give to tools of their own making, and the one that does it here.
+    public static string Known(string name, IReadOnlyCollection<string> tools) => tools.Contains(name) ? name : name.ToLowerInvariant().Replace('-', '_') switch
+    {
+        "open_url" or "open_website" or "open_web_page" or "open_webpage" or "open_page" or "open_browser" or "browse" or "browser" or "visit" or "navigate" or "open_site" => "open_link",
+        "search" or "google" or "google_search" or "internet_search" or "search_web" or "search_internet" or "websearch" => "web_search",
+        "fetch" or "fetch_url" or "read_url" or "get_page" or "read_website" or "web_fetch" => "read_page",
+        "launch_app" or "start_app" or "run_app" or "open_application" or "launch" => "open_app",
+        _ => name,
+    };
+
+    /// The same for what is filled in.
+    public static void Rename(AskTool tool, JsonObject args)
+    {
+        var (to, from) = tool.Name switch
+        {
+            "open_link" => ("page", new[] { "url", "link", "address", "website", "site" }), "read_page" => ("url", ["page", "link", "address"]),
+            "web_search" => ("query", ["search", "words", "q", "text"]), "open_app" => ("name", ["app", "app_name", "application"]), _ => ("", []),
+        };
+        if (to == "" || args.ContainsKey(to) || from.FirstOrDefault(args.ContainsKey) is not { } was || (tool.Name == "open_link" && args.ContainsKey("search"))) return;
+        args[to] = args[was]?.DeepClone();
+        args.Remove(was);
+    }
+
+    /// What a person may see of an answer: without calls that were written into it.
+    public static string Shown(string text) => text.Contains('<') ? Regex.Replace(Written().Replace(text, ""), @"\n{3,}", "\n\n").TrimEnd() : text;
 
     private static IEnumerable<string> Objects(string text)
     {
@@ -78,8 +106,9 @@ public static partial class AskFix
     /// How many things are asked for at once: "mute my mic and lock the PC, then play my Gym playlist" are three.
     public static int Parts(string question) => question.Length > 600 ? 1 : Math.Max(1, Verb().Matches(question).Count);
 
-    [GeneratedRegex(@"<function=([\w.-]+)>(.*?)(?:</function>|\z)", RegexOptions.Singleline)] private static partial Regex Tagged();
-    [GeneratedRegex(@"<parameter=([\w.-]+)>(.*?)</parameter>", RegexOptions.Singleline)] private static partial Regex Filled();
+    [GeneratedRegex(@"<function(?:=|>|\s+name=""?)\s*([\w.-]+)""?\s*(?:>|</\w+>)?(.*?)(?:</function>|(?=<function)|\z)", RegexOptions.Singleline)] private static partial Regex Tagged();
+    [GeneratedRegex(@"<tool_call>.*?(?:</tool_call>|\z)|<function(?:=|>|\s+name=).*?(?:</function>|\z)|</?tool_call>|<(?:t(?:o(?:o(?:l(?:_(?:c(?:a(?:l(?:l)?)?)?)?)?)?)?)?)?\z", RegexOptions.Singleline)] private static partial Regex Written();
+    [GeneratedRegex(@"<parameter=([\w.-]+)>(.*?)(?:</parameter>|(?=<parameter)|(?=</)|\z)", RegexOptions.Singleline)] private static partial Regex Filled();
     [GeneratedRegex(@"^\W*(done\b|(ok(ay)?[,.!]? )?(i['’]?ve|i have|i) (now |just |already |successfully )?(opened|started|set|cancell?ed|played|paused|stopped|added|saved|created|deleted|removed|sent|turned|muted|unmuted|locked|exported|cut|trimmed|rendered|remembered|scheduled|closed)\b|تم (فتح|تشغيل|إيقاف|ايقاف|إلغاء|الغاء|حفظ|إضافة|اضافة|ضبط|قفل|حذف|إرسال|كتم|قص|تصدير)|(فتحت|شغلت|وقفت|ألغيت|الغيت|حفظت|أضفت|اضفت|قفلت|كتمت|قصيت)(?!\p{L}))", RegexOptions.IgnoreCase)]
     private static partial Regex Claim();
     [GeneratedRegex(@"\b(?:i(?: am|['’]m)?(?: sorry,? (?:but )?i)? ?(?:cannot|can['’]?t|can not|unable to|not able to|don['’]t have (?:the ability|access|a way))|as an ai)\b|لا (?:أستطيع|استطيع|يمكنني|أقدر|اقدر)|ما (?:أقدر|اقدر)|ليس بإمكاني|لا أملك القدرة", RegexOptions.IgnoreCase)]

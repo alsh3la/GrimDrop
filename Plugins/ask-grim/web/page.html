@@ -1,7 +1,7 @@
 <header class="page-head head-row">
   <div>
     <h1>Ask Grim</h1>
-    <p>Say what you want in your own words. The AI runs on this PC, free and private. <span class="ak-from">From anywhere: <kbd class="hotkey" id="ak-key"></kbd></span></p>
+    <p>Tell Grim what to do. <span id="ak-says">The AI is off, so Grim does it by itself.</span> <span class="ak-from">From anywhere: <kbd class="hotkey" id="ak-key"></kbd></span></p>
   </div>
   <button class="btn hidden" id="ak-new">New talk</button>
 </header>
@@ -23,7 +23,7 @@
   <div id="ak-empty" class="ak-empty hidden">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 19 17h-7l-4.500 3.500V17H5a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 5z"/><path d="m12 7.500.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9z"/></svg>
     <h2>What should Grim do?</h2>
-    <p>The first answer takes a few seconds longer, while the AI is loaded.</p>
+    <p id="ak-empty-says">The first answer takes a few seconds longer, while the AI is loaded.</p>
     <div class="ak-chips" id="ak-first"></div>
   </div>
   <div id="ak-talk" aria-live="polite"></div>
@@ -62,6 +62,14 @@
     </div>
     <div class="ak-edit-foot"><span id="ak-task-problem" role="alert"></span><button class="btn small" id="ak-task-no">Cancel</button><button class="btn small primary" id="ak-task-save">Save</button></div>
   </div>
+  <div class="card ak-task" id="ak-watch">
+    <div class="row-title">Find a show: /watch</div>
+    <div class="row-sub">Write /watch, the name and the episode. Grim searches your trusted websites first, then the rest of the internet, and opens only the number you choose.</div>
+    <div class="ak-fields">
+      <label class="wide">Trusted websites, one on each line, the best first<textarea class="search" id="ak-trusted" dir="ltr" rows="4" maxlength="2000" placeholder="Name https://example.com" spellcheck="false"></textarea></label>
+      <label>Open them in<select class="select" id="ak-shows-in"><option value="">My normal browser</option><option value="brave">Brave</option><option value="chrome">Chrome</option><option value="edge">Edge</option><option value="firefox">Firefox</option><option value="opera">Opera</option><option value="vivaldi">Vivaldi</option></select></label>
+    </div>
+  </div>
 </div>
 
 <div data-akpanel="rules" class="hidden">
@@ -91,9 +99,20 @@
 </div>
 
 <div data-akpanel="options" class="hidden">
+  <div class="card ak-ai">
+  <label class="row switch-row">
+    <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500v8M7 6.500a7.500 7.500 0 1 0 10 0"/></svg><div>
+      <div class="row-title">Use the AI</div>
+      <div class="row-sub">For questions, summaries, translation and fixing your writing. Off: nothing is loaded, Ollama isn't started, and Grim does commands such as /watch and “open Discord” by itself.</div>
+    </div>
+    <input type="checkbox" class="switch" data-ak="ai">
+  </label>
+  </div>
+  <div id="ak-ai-only">
   <div class="section-label">The AI</div>
   <div class="ak-models" id="ak-models"></div>
   <p class="ak-note">All three are free and open. Ask each the same questions and keep the one you like.</p>
+  </div>
   <div class="flow cols-2 cp-options">
   <div class="section-label">How it answers</div>
   <div class="card">

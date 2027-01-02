@@ -354,11 +354,67 @@ Reset(); script.Enqueue(() => Tool("open_link", """{"page":"https://evil.example
 await talk.AskAsync("open that apps thing in Brave"); Check("an address that it made up isn't opened", did.Count == 0 && Sent(1).Contains("No page like that is known"), string.Join(",", did));
 talk.Clear(); does = (t, a) => new AskResult("Done.");
 
+// The AI is off: nothing is asked, and Grim does what it can
+{
+    List<string> doneNow = [];
+    var alone = new AskChat(_ => throw new InvalidOperationException("no AI may be loaded"), rules, (t, a, q, ct) => { doneNow.Add($"{t.Name}{a.ToJsonString(new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })}"); return Task.FromResult(new AskResult("Done.")); }, run => { lock (gate) run(); }) { Choices = () => new(true, true, "hard", false) };
+    foreach (var (q, want) in new[] { ("Open Discord", """open_app{"name":"Discord"}"""), ("skip", """music{"do":"next"}"""), ("play my Gym playlist", """music{"do":"play_playlist","name":"gym"}"""), ("شغل قائمة الجيم", """music{"do":"play_playlist","name":"الجيم"}"""), ("play Hello by Adele", """music{"do":"play_song","name":"hello by adele"}"""),
+        ("Lock the PC", """pc_action{"action":"lock_pc"}"""), ("Keep the PC awake for 2 hours", """keep_awake{"minutes":120}"""), ("open settings", """open_grim_page{"page":"settings"}"""), ("Why is my PC slow?", "pc_status{}"), ("search for red shoes", """web_search{"query":"red shoes"}"""),
+        ("What's the best iOS app for the week", """web_search{"query":"What's the best iOS app for the week"}"""), ("Find an article about batteries on example.com", """search_site{"site":"https://example.com/","words":"batteries"}"""), ("find the insurance pdf", """find_files{"words":"insurance"}"""), ("remember that I play on PS5", """remember{"fact":"I play on PS5"}"""),
+        ("Explain what a VPN does", ""), ("Summarize a file that I choose", ""), ("play music and open Steam", "") })
+    {
+        doneNow.Clear(); await alone.AskAsync(q);
+        Check($"without the AI: {q}", string.Join("", doneNow) == want && alone.Turns[^1] is { State: "done", Quick: true } && (want != "") == (alone.Turns[^1].Text == "Done.") && (want != "" || alone.Turns[^1].Text.Contains("it's off")), $"{string.Join("", doneNow)} {alone.Turns[^1].State} {alone.Turns[^1].Problem} {alone.Turns[^1].Text}");
+    }
+}
+
+// A show: on the trusted websites first, then everywhere
+string Wished(string t) => AskShow.Read(t) is var w ? $"{w.Name}|{w.Season}|{w.Episode}" : "";
+foreach (var (t, want) in new[] { ("ورود وذنوب 48", "ورود وذنوب|0|48"), ("مسلسل ورود وذنوب الحلقة ٤٨", "ورود وذنوب|0|48"), ("Roses and Sins S2E5", "Roses and Sins|2|5"), ("roses and sins season 2 episode 5", "roses and sins|2|5"), ("1899", "1899|0|0"), ("Kara Sevda", "Kara Sevda|0|0") })
+    Check($"the show in: {t}", Wished(t) == want, Wished(t));
+var w48 = AskShow.Read("ورود وذنوب 48");
+Check("only this show and episode", AskShow.Fits(w48, "مسلسل ورود و ذنوب الحلقة 48 مترجم") && !AskShow.Fits(w48, "مسلسل ورود وذنوب الحلقة 47") && !AskShow.Fits(w48, "مسلسل الحمال الحلقة 48") && AskShow.Fits(AskShow.Read("Gönül Dağı"), "Gonul Dagi episode 3"));
+var told2 = AskShow.Sites("Name: Qrmzi URL: https://www.qrmzi.tv/\n\nName: shooflive URL: https://shooflive.cloud/\nexample.com\nnot one");
+Check("the trusted websites", string.Join("|", told2.Select(s => $"{s.Name} {s.Url}")) == "Qrmzi https://www.qrmzi.tv/|shooflive https://shooflive.cloud/|Example https://example.com/" && AskShow.Sites(AskShow.Lines(told2)).SequenceEqual(told2), string.Join("|", told2));
+Check("a number", AskShow.Number("2") == 2 && AskShow.Number("open 2") == 2 && AskShow.Number("number 12.") == 12 && AskShow.Number("٣") == 3 && AskShow.Number("the 2 of them") is null && AskShow.Stops("None") && !AskShow.Stops("none of your business"));
+{
+    var (one, two, three) = (Free(), Free(), Free());
+    string Ep(int door, int n) => $$"""{"title":"مسلسل ورود وذنوب الحلقة {{n}}","url":"http://127.0.0.1:{{door}}/e/{{n}}"}""";
+    foreach (var (door, wait) in new[] { (one, 300), (two, 0), (three, 0) })
+    {
+        var host = new HttpListener(); host.Prefixes.Add($"http://127.0.0.1:{door}/"); host.Start();
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                var c = await host.GetContextAsync(); await Task.Delay(wait);
+                var path = c.Request.Url!.AbsolutePath;
+                var says = door == three ? $"""<a class="result__a" href="http://127.0.0.1:{two}/e/48">مسلسل ورود وذنوب الحلقة 48</a><a class="result__a" href="https://example.org/48">ورود وذنوب الحلقة 48</a><a class="result__a" href="https://example.org/x">Something else 48</a>""" : path.StartsWith("/wp-json") ? $"[{Ep(door, 47)},{Ep(door, 48)}]" : "";
+                c.Response.StatusCode = path == "/e/48" && door == one ? 404 : 200;
+                c.Response.OutputStream.Write(Encoding.UTF8.GetBytes(says)); c.Response.Close();
+            }
+        });
+    }
+    using var net = new Internet { AllowPrivate = true, Search = $"http://127.0.0.1:{three}/", Wikipedia = $"http://127.0.0.1:{three}" };
+    var show = new AskShow(net);
+    List<string> soFar = [];
+    Check("asks for the name", show.AskName().Contains("Which show") && show.Answers("ورود وذنوب 48", true) && !show.Answers("ورود وذنوب 48", false));
+    var said = await show.FindAsync("ورود وذنوب 48", [new("One", $"http://127.0.0.1:{one}/"), new("Two", $"http://localhost:{two}/")], t => { lock (soFar) soFar.Add(t); }, default);
+    Check("found, in the person's order", show.List.Count >= 2 && show.List[0] is { Site: "One", Trusted: true } && show.List[0].Url.EndsWith($"{one}/e/48") && said.Contains("1. **[TRUSTED]** One | [مسلسل ورود وذنوب الحلقة 48]") && said.Contains("Which number") && !said.Contains("47") && !said.Contains("Something else") && show.List[^1] is { Trusted: false, Site: "example.org" }, said);
+    Check("what is there is shown while it goes on", soFar.Count > 0 && soFar[^1].Contains("Still searching"), string.Join("\n---\n", soFar));
+    Check("waits for a number", show.Answers("2", true) && !show.Answers("2", false) && show.Answers("open 2", false) && show.Answers("none", true) && !show.Answers("Open Discord", true) && !show.Answers("/new", true));
+    Check("a page that is gone is said", await show.ProblemAsync(show.List[0], default) is { } gone && gone.Contains("404") && await show.ProblemAsync(show.List[0] with { Url = $"http://127.0.0.1:{two}/e/48" }, default) is null);
+    Check("none, and another name", show.Nothing().Contains("stop") && show.Waits == "again" && show.Answers("Kara Sevda", true));
+    Check("nothing found is said", (await show.FindAsync("قصة غير موجودة", [new("One", $"http://127.0.0.1:{one}/")], _ => { }, default)).StartsWith("Nothing was found") && show.Waits == "again");
+}
+
 // What small models get wrong
 string[] known = ["music", "open_app", "keep_awake", "web_search"];
 string Calls(string text) => string.Join(" ", AskFix.Calls(text, known).Select(c => c.Name + c.Arguments));
 Check("a call written as words", Calls("""<tool_call>{"name": "music", "arguments": {"do": "next"}}</tool_call>""") == """music{"do":"next"}""" && Calls("Sure!\n```json\n{\"tool\": \"open_app\", \"args\": {\"name\": \"a } b\"}}\n```") == """open_app{"name":"a } b"}""" &&
     Calls("<function=music><parameter=do>play_playlist</parameter><parameter=name>Gym</parameter></function>") == """music{"do":"play_playlist","name":"Gym"}""", Calls("Sure!\n```json\n{\"tool\": \"open_app\", \"args\": {\"name\": \"a } b\"}}\n```"));
+var mixed = "Let me try opening them in Brave:\n\n<tool_call>\n<function>open_url</parameter>\n<parameter=url>\nqrmzi.tv/\n</parameter>\n</function>\n</tool_call>\n<tool_call>\n<function>open_url</parameter>\n<parameter=url>\nshooflive.cloud/\n</parameter>\n</function>\n</tool_call>";
+Check("tags that are mixed up are still calls, and never shown", AskFix.Calls(mixed, ["open_link"]) is [("open_link", var q1), ("open_link", var q2)] && q1.Contains("qrmzi.tv/") && q2.Contains("shooflive.cloud/") && AskFix.Shown(mixed) == "Let me try opening them in Brave:" && AskFix.Shown("a < b and <b>x</b>") == "a < b and <b>x</b>", AskFix.Shown(mixed));
 Check("an answer with JSON isn't one", Calls("""{"name": "Bob", "arguments": 1}""") == "" && Calls("{ not json") == "" && Calls(new string('x', 200) + """ {"name":"music","arguments":{"do":"next"}}""") == "");
 Check("the tool that was meant", AskFix.Unknown("open_application_app", known).Contains("Did you mean open_app?") && AskFix.Unknown("zzz", known).Contains("The tools are: music"));
 Check("says what it did", AskFix.Claims("I've opened Steam.") && AskFix.Claims("Done! It's on.") && AskFix.Claims("تم فتح ستيم") && !AskFix.Claims("I can open it for you.") && !AskFix.Claims("Steam was opened in 2003."));

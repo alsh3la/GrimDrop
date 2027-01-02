@@ -13,9 +13,12 @@ public sealed class AskGrim : GrimPlugin
 {
     public sealed class Config
     {
+        public bool Ai { get; set; }                       // off: no model is loaded, Ollama stays closed, and Grim does what it understands by itself
         public bool Web { get; set; } = true;
         public bool Learn { get; set; } = true;
         public bool Details { get; set; } = true;           // keeps lasting details about the person by itself
+        public string Trusted { get; set; } = "";          // the websites /watch searches first, one on each line
+        public string ShowsIn { get; set; } = "brave";     // the browser it opens them in, "" for the normal one
         public string Think { get; set; } = "hard";       // never, hard (only questions that need it) or always
     }
 
@@ -27,6 +30,8 @@ public sealed class AskGrim : GrimPlugin
     private AskChat _chat = null!;
     private Timer _tell = null!, _due = null!;
     private AskTasks _tasks = null!;
+    private AskShow _show = null!;
+    private AskChat.Turn? _showed;
     private AskApps _apps = null!;
     private bool _checking;
     private Config _config = new();
@@ -52,7 +57,9 @@ public sealed class AskGrim : GrimPlugin
         try { _rules.Prepare(); } catch (Exception ex) { Log.Quiet(ex); }
         _ai = new(grim);
         _apps = new(AppsFolder);
-        _chat = new(_ai.RouteAsync, _rules, RunAsync, grim.Run) { Choices = () => new(_config.Web, _config.Learn, _config.Think), Own = OwnAsync, More = (question, before) => [.. _apps.For(question, before).SelectMany(a => a.Tools)] };
+        _chat = new(_ai.RouteAsync, _rules, RunAsync, grim.Run) { Choices = () => new(_config.Web, _config.Learn, _config.Think, _config.Ai), Own = OwnAsync, More = (question, before) => [.. _apps.For(question, before).SelectMany(a => a.Tools)] };
+        _show = new(_web);
+        _chat.Expects = text => _show.Answers(text, _showed is not null && _chat.Turns.Count > 1 && _chat.Turns[^2] == _showed);
         _tasks = new(keep, grim.Folder, _web);
         _due = new(_ => _ = DueAsync(), null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5));
         // Words arrive many times a second; the page gets them together.
@@ -77,7 +84,7 @@ public sealed class AskGrim : GrimPlugin
         if (!_grim.Watched && _chat.Turns.LastOrDefault()?.Steps.LastOrDefault(s => s.State == "asks") is { } step && _told.Add(step.Id)) _grim.Notice("Ask Grim wants to do something", $"{step.Says}? Click to allow it or not.");
         _grim.Show(new
         {
-            type = "talk", ready = _ai.Ready, place = _ai.Place, busy = _chat.Busy, starting = _ai.Engine.Starting, model = _ai.ModelName, commands = _tasks.Commands(),
+            type = "talk", ai = _config.Ai, ready = !_config.Ai || _ai.Ready, place = _ai.Place, busy = _chat.Busy, starting = _ai.Engine.Starting, model = _ai.ModelName, commands = _tasks.Commands(),
             turns = _chat.Turns.Select(t => new
             {
                 t.Id, t.Question, t.Text, t.State, t.Problem, t.Good, t.Quick, kept = t.Kept.Select(k => k.Fact), speed = Math.Round(t.Speed),
@@ -87,7 +94,7 @@ public sealed class AskGrim : GrimPlugin
         // The rest only when it changed: the files would be read each time.
         if (_chat.Busy) _stale = true;
         else if (_stale) { _read = (_rules.All(), _rules.Noticed()); _stale = false; }
-        var rest = new { type = "all", ai = _ai.View(), settings = new { _config.Web, _config.Learn, _config.Details, _config.Think }, rules = _read.Rules, noticed = _read.Noticed, examples = _rules.Examples,
+        var rest = new { type = "all", ai = _ai.View(), settings = new { _config.Ai, _config.Web, _config.Learn, _config.Details, _config.Think, _config.Trusted, _config.ShowsIn }, rules = _read.Rules, noticed = _read.Noticed, examples = _rules.Examples,
             tasks = _tasks.All().Select(t => new { t.Job.Name, t.Job.Url, t.Job.Words, t.Job.Every, t.At, t.Problem }) };
         var text = JsonSerializer.Serialize(rest);
         if (text == _sent) return;
@@ -101,27 +108,39 @@ public sealed class AskGrim : GrimPlugin
     {
         string T(string key) => data[key]?.ToString() ?? "";
         var on = T("on") == "true";
+        if (!_config.Ai && what is "aiWarm" or "aiLook") return;
         if (await _ai.OnMessageAsync(what, data)) return;
         switch (what)
         {
-            case "show": PushAll(); await _ai.LookAsync(); break;
+            case "show": PushAll(); if (_config.Ai) await _ai.LookAsync(); break;
             case "ask": await AskAsync(T("text")); break;
             case "stop": _chat.Stop(); break;
-            case "clear": _chat.Clear(); if (_chat.Turns.Count == 0) _pages.Clear(); break;
+            case "clear": _chat.Clear(); if (_chat.Turns.Count == 0) _show.Forget(); if (_chat.Turns.Count == 0) _pages.Clear(); break;
             case "answer": _chat.Answer(T("id"), on); break;
             case "rate": _chat.Rate(T("id"), T("good") switch { "true" => true, "false" => false, _ => null }); _stale = true; Tell(); break;
-            case "link": _grim.OpenLink(T("url")); break;
+            // A page of the list goes where its number would.
+            case "link": if (_show.Of(T("url")) is { } chosen) Open(chosen.Url, _config.ShowsIn); else _grim.OpenLink(T("url")); break;
             case "copy": _grim.Copy(T("text")); break;
             case "set":
                 switch (T("key"))
                 {
+                    case "ai": _config.Ai = on; break;
+                    case "trusted": _config.Trusted = AskShow.Lines(AskShow.Sites(T("text"))); break;
+                    case "showsIn": _config.ShowsIn = AskOpen.Browsers.Contains(T("text")) ? T("text") : ""; break;
                     case "web": _config.Web = on; break;
                     case "details": _config.Details = on; break;
                     case "learn": _config.Learn = on; break;
                     case "think" when T("text") is "never" or "hard" or "always": _config.Think = T("text"); break;
                 }
-                try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch (Exception ex) { Log.Quiet(ex); }
+                Save();
                 PushAll();
+                if (T("key") == "ai")
+                {
+                    if (on) { await _ai.LookAsync(); break; }
+                    _chat.Stop();
+                    await _ai.OnMessageAsync("aiFetchStop", []);
+                    await _ai.OnMessageAsync("aiFree", []);
+                }
                 break;
             case "taskSave":
                 _grim.Show(new { type = "task", problem = _tasks.Save(T("was"), T("name"), T("url"), T("words"), int.TryParse(T("every"), out var hours) ? hours : 0) });
@@ -144,9 +163,10 @@ public sealed class AskGrim : GrimPlugin
     {
         if (_chat.Busy || question.Trim().Length == 0) return;
         _ai.Problem = null;
-        if (question.Trim().ToLowerInvariant() is "/new") { _chat.Clear(); _pages.Clear(); return; }
+        if (question.Trim().ToLowerInvariant() is "/new") { _chat.Clear(); _show.Forget(); _pages.Clear(); return; }
         if (AskTasks.Work(question) is var (work, text))
         {
+            if (!_config.Ai) { _chat.Add($"/{work}", AskChat.NeedsAi); return; }
             if (text == "") text = (AskFiles.Copied() ?? "").Trim();
             if (text == "") { _chat.Add($"/{work}", $"Copy some text first, then choose `/{work}` again. Or write the text after it."); return; }
             if (text.Length > MostWork) { _chat.Add($"/{work}", $"That text is too long: {text.Length:N0} characters, and {MostWork:N0} is the most."); return; }
@@ -163,15 +183,59 @@ public sealed class AskGrim : GrimPlugin
 
     // MARK: The person's tasks
 
+    /// Without the AI the pages themselves are the answer, to choose from like the shows.
+    private AskResult Listed(IEnumerable<AskShow.Found> found)
+    {
+        _showed = _chat.Turns.LastOrDefault();
+        return new(_show.Offer([.. found.Take(8)]));
+    }
+
+    /// "/watch name episode", and what is written after its list.
+    private async Task<string> WatchAsync(string text, CancellationToken ct)
+    {
+        _showed = _chat.Turns.LastOrDefault();
+        if (text != "" && AskShow.Sites(text) is { Count: > 0 } sites)
+        {
+            _config.Trusted = AskShow.Lines(sites);
+            Save();
+            return $"These are your trusted websites now, in this order:\n{string.Join("\n", sites.Select((s, i) => $"{i + 1}. {s.Name} | {s.Url}"))}\n\nChange them under **Tasks**. {_show.AskName()}";
+        }
+        if (_show.Waits == "number" && !text.StartsWith('/') && AskShow.Number(text) is { } n)
+        {
+            if (n < 1 || n > _show.List.Count) return $"There is no number {n} in the list. Write one from 1 to {_show.List.Count}, or “none”.";
+            var page = _show.List[n - 1];
+            if (await _show.ProblemAsync(page, ct) is { } wrong) return $"{wrong} Here is the list again:\n\n{AskShow.Written(_show.List)}\n\nWhich number do you want to open?";
+            var did = Open(page.Url, _config.ShowsIn);
+            return $"Number {n}, “{page.Title}”. {did.Text}";
+        }
+        if (AskShow.Stops(text))
+        {
+            if (_show.Waits == "number") return _show.Nothing();
+            _show.Forget();
+            return "OK, stopped.";
+        }
+        if (text.Trim() == "") return _show.AskName();
+        if (!_config.Web) return "The internet is turned off for Ask Grim. Turn it on under **Model and options**.";
+        if (_config.ShowsIn != "" && OperatingSystem.IsWindows() && AskOpen.Program(_config.ShowsIn) is null)
+            return $"{AskOpen.Shown(_config.ShowsIn)} isn't installed on this PC, so nothing could be opened in it. Choose another browser under **Tasks**.";
+        var trusted = AskShow.Sites(_config.Trusted);
+        var list = await _show.FindAsync(text, trusted, _chat.SoFar, ct);
+        return list + (trusted.Count == 0 ? "\n\n*You have no trusted websites yet. Write `/watch` and their addresses, or add them under Tasks.*" : "");
+    }
+
+    private void Save() { try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch (Exception ex) { Log.Quiet(ex); } }
+
     private async Task<string?> OwnAsync(string question, CancellationToken ct)
     {
         var text = question.Trim();
+        if (!text.StartsWith('/')) return await WatchAsync(text, ct);
         if (text.StartsWith("/grim ", StringComparison.OrdinalIgnoreCase)) text = "/" + text[6..].TrimStart();
         var space = text.IndexOfAny([' ', '\n']);
         var (word, rest) = ((space < 0 ? text : text[..space]).TrimStart('/').ToLowerInvariant(), space < 0 ? "" : text[space..].Trim());
         _stale = true;
         switch (word)
         {
+            case "watch" or "show" when _tasks.All().All(t => t.Job.Name != word): _show.Forget(); return await WatchAsync(rest, ct);
             case "" or "help" when rest == "":
                 return "Write one of these, or type / to choose:\n" + string.Join("\n", _tasks.Commands().Select(c => $"- `/{c.Name}` {c.About}"));
             case "add":
@@ -270,14 +334,14 @@ public sealed class AskGrim : GrimPlugin
         var with = (JsonObject)a.DeepClone();
         if (tool.Name == "pc_action") with["action"] = AskTools.Actions[T("action")].Command;
         var did = await _grim.DoAsync(tool.Name, with, ct);
-        if (tool.Name != "pc_status" || did.Failed) return new(did.Text, did.Failed);
+        if (tool.Name != "pc_status" || did.Failed || !_config.Ai) return new(tool.Name == "pc_status" && !did.Failed ? "- " + did.Text.Trim().Replace("\n", "\n- ") + $"\n- Most processor: {await Task.Run(() => BusiestAsync(ct), ct)}" : did.Text, did.Failed);
         return new($"{did.Text}\nMost processor right now: {await Task.Run(() => BusiestAsync(ct), ct)}\nYou yourself use a part of the graphics card and its memory.\nHow to read this: something that is over 85% used, or a Windows drive with under 10% free, makes a PC slow. Say first which one that is, then which apps to close. When nothing is that full, say that nothing stands out now. Never advise closing Windows' own parts.");
     }
 
     /// After an answer: was there something about the person in the question that is worth keeping?
     private async Task KeepAsync(AskChat.Turn turn)
     {
-        if (!_config.Details || _ended || turn.State != "done" || turn.Quick || turn.Alone is not null || turn.Steps.Any(s => s.Tool is "remember" or "forget") || !AskMemory.Worth(turn.Question)) return;
+        if (!_config.Ai || !_config.Details || _ended || turn.State != "done" || turn.Quick || turn.Alone is not null || turn.Steps.Any(s => s.Tool is "remember" or "forget") || !AskMemory.Worth(turn.Question)) return;
         try
         {
             var known = _rules.Facts().TakeLast(AskMemory.MostKnown).ToList();
@@ -406,6 +470,7 @@ public sealed class AskGrim : GrimPlugin
         var hits = await _web.InsideAsync(url, words, ct);
         if (hits.Count == 0) return AskResult.Wrong($"Nothing about that was found on {new Uri(url).Host}. Say so, and don't answer from memory.");
         lock (_pages) foreach (var h in hits) if (Address(h.Url) is { } u) _pages.Add(u);
+        if (!_config.Ai) return Listed(hits.Select(h => new AskShow.Found(new Uri(url).Host.Replace("www.", ""), h.Title, h.Url, false)));
         foreach (var h in hits.Take(2))
         {
             try
@@ -427,6 +492,7 @@ public sealed class AskGrim : GrimPlugin
         var hits = await _web.SearchAsync(words, ct, AskChat.IsFast(question) ? "m" : AskChat.IsFresh(question) ? "y" : "");
         if (hits.Count == 0) return AskResult.Wrong("Nothing was found.");
         lock (_pages) foreach (var h in hits) if (Address(h.Url) is { } u) _pages.Add(u);
+        if (!_config.Ai) return Listed(hits.Select(h => new AskShow.Found(new Uri(h.Url).Host.Replace("www.", ""), h.Title, h.Url, false)));
         // The first pages are read at once: small models seldom ask for them, and the short texts alone are often old.
         var read = await Task.WhenAll(hits.Take(2).Select(async h =>
         {

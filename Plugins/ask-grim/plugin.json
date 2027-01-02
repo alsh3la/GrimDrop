@@ -1,14 +1,14 @@
 {
   "name": "Ask Grim",
-  "about": "Say what you want in your own words. An AI on this PC answers, or does it in Grim. English and Arabic.",
+  "about": "Tell Grim what to do: find a show, open apps, search, music and timers. An AI on this PC can answer too, if you turn it on. English and Arabic.",
   "icon": "<path d=\"M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z\"/><path d=\"m12 7.5.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z\"/>",
   "needs": [
     "Uses Grim's buttons for music, timers, apps and files, and asks before it shuts down or sends anything",
     "Reads a document when you ask about it, and the text you copied when you choose /fix, /translate or /short. Both stay on this PC",
     "Opens web pages in your browser when you ask for it",
-    "Uses the internet to search, and to download an AI if you have none (3 to 7 GB)",
+    "Uses the internet to search, and to download an AI if you turn it on and have none (3 to 7 GB)",
     "Can use the tools of other apps on this PC that offer them, after you allow it",
-    "Uses the graphics card while it answers"
+    "Uses the graphics card only while the AI is on and answers"
   ],
   "leaves": "Your rules, its examples and an AI that it downloaded are deleted too. To keep them, turn it off instead.",
   "shortcut": { "label": "Ctrl + Alt + G", "mods": 3, "key": 71, "about": "A small box over everything, for a question or a command" },

@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const html = (el, text) => { if (el.akWas !== text) el.innerHTML = el.akWas = text; };
 
 let ak = null, akView = { turns: [], ready: false, busy: false };
-let akTab = "talk", akRule = null, akRuleWas = "", akWrong = null;
+let akOff = false, akTab = "talk", akRule = null, akRuleWas = "", akWrong = null;
 
 // MARK: What to try
 
@@ -22,6 +22,14 @@ const AK_TRY = [
   ["Music", ["Play my Gym playlist", "Skip this song", "Set the volume to 30", "شغل قائمة الجيم"]],
   ["Time, apps and games", ["Shut down my PC in 2 hours", "Keep the PC awake for 90 minutes", "اطفي الكمبيوتر بعد ساعة", "افتح الآلة الحاسبة"]],
 ];
+/** What Grim does by itself, while the AI is off. */
+const AK_TRY_ALONE = [
+  ["Shows", ["/watch"]],
+  ["Apps and websites", ["Open Discord", "Open browser", "افتح ديسكورد"]],
+  ["Search", ["Search for the best iPhone apps this week", "ابحث عن أفضل ألعاب بلايستيشن 5"]],
+  ["Music", ["Play my Gym playlist", "Skip this song", "Set the volume to 30", "شغل قائمة الجيم"]],
+  ["Your PC", ["Why is my PC slow?", "Shut down my PC in 2 hours", "Keep the PC awake for 90 minutes", "Lock the PC"]],
+];
 const AK_CAN = ["Do plain commands such as \"skip\" or \"pause\" at once, without loading the AI or using your graphics card.", "Understand what you mean in Arabic and English, and use Grim's own buttons for you.", "Do several things from one sentence.", "Look things up on the internet and show where it found them.", "Explain, write, translate and help with code.", "Follow the rules you write, and copy the answers you marked as good."];
 const AK_CANT = [
   "Know everything. It is far smaller than ChatGPT or Claude, and it can be sure and wrong. Check what matters.",
@@ -34,8 +42,12 @@ const AK_CANT = [
 
 function akDrawTry() {
   const chip = (t) => `<button type="button" class="ak-try" data-try="${esc(t)}" dir="auto">${esc(t)}</button>`;
-  $("ak-tries").innerHTML = AK_TRY.map(([name, all]) => `<div class="ak-kind"><h3>${esc(name)}</h3><div>${all.map(chip).join("")}</div></div>`).join("");
-  $("ak-first").innerHTML = [AK_TRY[0][1][0], AK_TRY[1][1][0], AK_TRY[2][1][1], AK_TRY[4][1][0], AK_TRY[2][1][2]].map(chip).join("");
+  const tries = akOff ? AK_TRY_ALONE : AK_TRY;
+  document.querySelector(".ak-honest").classList.toggle("hidden", akOff);
+  $("ak-says").textContent = akOff ? "The AI is off, so Grim does it by itself." : "The AI runs on this PC, free and private.";
+  $("ak-empty-says").textContent = akOff ? "No AI is used. Write /watch and the name of a show, or type / for all commands." : "The first answer takes a few seconds longer, while the AI is loaded.";
+  $("ak-tries").innerHTML = tries.map(([name, all]) => `<div class="ak-kind"><h3>${esc(name)}</h3><div>${all.map(chip).join("")}</div></div>`).join("");
+  $("ak-first").innerHTML = akOff ? ["/watch", "Open Discord", "Play my Gym playlist", "Why is my PC slow?"].map(chip).join("") : [AK_TRY[0][1][0], AK_TRY[1][1][0], AK_TRY[2][1][1], AK_TRY[4][1][0], AK_TRY[2][1][2]].map(chip).join("");
   $("ak-can").innerHTML = AK_CAN.map((t) => `<li>${esc(t)}</li>`).join("");
   $("ak-cant").innerHTML = AK_CANT.map((t) => `<li>${esc(t)}</li>`).join("");
 }
@@ -44,6 +56,7 @@ function akDrawTry() {
 
 function renderTalk(v) {
   akView = v;
+  if (akOff !== (v.ai === false)) { akOff = v.ai === false; akDrawTry(); }
   avDraw($("ak-talk"), v, document.querySelector(".main"));
   const some = v.turns.length > 0;
   $("ak-empty").classList.toggle("hidden", some || !v.ready);
@@ -124,6 +137,7 @@ const AK_USES = { always: "With every question", coding: "Only for code", never:
 function renderAll(m) {
   ak = m.ai;
   ak.rules = m.rules;
+  $("ak-ai-only").classList.toggle("hidden", m.settings.ai === false);
   const models = akPlace() + ak.ollama.map(akOther).join("") + ak.models.map(akModel).join("");
   html($("ak-models"), models);
   html($("ak-get-models"), models);
@@ -139,6 +153,8 @@ function renderAll(m) {
 
   html($("ak-rules"), m.rules.map((r) => `<button type="button" class="ak-rule${r.name === akRule ? " on" : ""}" data-rule="${esc(r.name)}"><b dir="auto">${esc(r.name)}</b><small dir="auto">${esc(r.about)}</small><span class="${esc(r.use)}">${esc(AK_USES[r.use] || r.use)}</span></button>`).join(""));
   akDrawTasks(m.tasks || []);
+  if (document.activeElement !== $("ak-trusted")) $("ak-trusted").value = m.settings.trusted || "";
+  if (document.activeElement !== $("ak-shows-in")) $("ak-shows-in").value = m.settings.showsIn ?? "";
   const open = m.rules.find((r) => r.name === akRule);
   // What is being written stays; a file that changed by itself is shown anew.
   if (open && !akDirty()) akOpenRule(open.name);
@@ -245,6 +261,8 @@ export default function (g, root) {
   $("ak-wrong-no").onclick = akWrongClose;
   $("ak-wrong-text").addEventListener("keydown", (e) => { if (e.key === "Enter") akWrongSave(); else if (e.key === "Escape") akWrongClose(); });
   $("ak-rule-new").onclick = async () => { if (await akLeaveRule()) { akOpenRule("new"); $("ak-rule-name").focus(); } };
+  $("ak-trusted").onchange = () => send("set", { key: "trusted", text: $("ak-trusted").value });
+  $("ak-shows-in").onchange = () => send("set", { key: "showsIn", text: $("ak-shows-in").value });
   $("ak-task-new").onclick = () => akOpenTask("");
   $("ak-task-no").onclick = () => $("ak-task").classList.add("hidden");
   $("ak-task-save").onclick = () => send("taskSave", { was: akTaskWas, name: $("ak-task-name").value, url: $("ak-task-url").value, words: $("ak-task-words").value, every: $("ak-task-every").value });

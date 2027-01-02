@@ -61,6 +61,9 @@ public static partial class AskOpen
     /// An app's name as Windows has it.
     public static string AsInstalled(string name) => Arabic.GetValueOrDefault(name.Trim()) ?? (Name(name.Trim()) is { Length: > 0 } b ? Shown(b) : name.Trim());
 
+    /// "Search for red shoes", "ابحث عن ...": what to search for. Null when it's about files or isn't a search.
+    public static string? Search(string question) => Searching().Match(Split(question).Left) is { Success: true } m && !OfThisPc().IsMatch(question) ? m.Groups["x"].Value.Trim() : null;
+
     /// The browser that is named in a text, or "".
     public static string Browser(string text) => Named().Match(text) is { Success: true } m ? Name(m.Groups["b"].Value) : "";
 
@@ -154,6 +157,7 @@ public static partial class AskOpen
     [GeneratedRegex(@"^(?:the )?(?:app |game |program )?|^(?:تطبيق|برنامج|لعب[ةه]) |(?: app| game| program)?(?: for me| now| please| الآن| الان| لو سمحت)*$", RegexOptions.IgnoreCase)] private static partial Regex Around();
     [GeneratedRegex(@"^(?:it|this|that|them|something|anything|ه|ها)$|\b(?:and|then|my|a|an|first|second|third|fourth|fifth|one|thing|things|last|newest|latest|files?|folders?|pages?|links?|sites?|websites?|pdfs?|documents?|photos?|pictures?|videos?|downloads|results?|articles?|tabs?|windows?|door|settings|playlists?|songs?|grim)\b|ملف|مجلد|صفح|رابط|موقع|الأول|الاول|الثاني|الثالث|آخر|اخر|إعدادات|اعدادات|قائم|أغني|اغني|\sو", RegexOptions.IgnoreCase)] private static partial Regex NotApp();
     [GeneratedRegex(@"^(?:the |my |a |default |web |internet )*browser$|^(?:ال)?متصفح(?: الإنترنت| الانترنت)?$", RegexOptions.IgnoreCase)] private static partial Regex AnyBrowser();
+    [GeneratedRegex(@"\b(?:files?|folders?|pdfs?|documents?|photos?|screenshots?|downloads?|my)\b|ملف|مجلد|الصور|التنزيلات", RegexOptions.IgnoreCase)] private static partial Regex OfThisPc();
     private const string Known = @"(?<b>brave|(?:google )?chrome|(?:microsoft )?edge|firefox|opera|vivaldi|بريف|برايف|(?:جوجل )?كروم|[اإ]يدج|فايرفوكس|[اأ]وبرا)";
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
     [GeneratedRegex(@"^(?:(?:yes|yeah|yep|yup|sure|ok|okay|please|do it|go ahead|do that|of course|نعم|[اأإ]يه|[اأ]يوه?|[اأ]جل|تمام|[اأ]وكي|طيب|يلا|سو[يّ]?ه?ا?|من فضلك|لو سمحت)(?![\p{L}\p{N}])[\s,،.!]*)+", RegexOptions.IgnoreCase)] private static partial Regex Yes();

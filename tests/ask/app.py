@@ -87,6 +87,9 @@ try:
         check(page.evaluate("addOns.list.find((a) => a.id === 'ask-grim').shortcut") == "Ctrl + Alt + G", "its shortcut works", page.evaluate("addOns.list"))
         page.click('[data-page="addon-ask-grim"]')
         page.wait_for_function("() => said.all && said.talk", timeout=30000)
+        check(page.evaluate("said.talk.ready && said.talk.ai === false") and page.evaluate("said.all.ai.ollama.length") == 0, "the AI is off at first, and Grim is ready without it", page.evaluate("said.talk"))
+        page.evaluate("() => send('addon', { id: 'ask-grim', name: 'set', data: { key: 'ai', on: true } })")
+        page.wait_for_function("() => said.talk.ai === true", timeout=30000)
         if CLOSED:
             try:
                 page.wait_for_function("() => said.talk.ready || said.all.ai.place === 'closed'", timeout=90000)

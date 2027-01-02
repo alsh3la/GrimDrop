@@ -8,7 +8,7 @@ export default [
   { type: "all", ai: { model: "qwen9", ready: true, keep: 10, inGames: false, loaded: "qwen9", fetching: null, progress: 0, problem: null,
     ollama: [{ id: "ollama:qwen3.8:27b", name: "qwen3.8:27b", gigabytes: 18, tools: true, tooBig: true }],
     models: [["qwen9", "Qwen 3.5 9B", "The best balance for a 12 GB graphics card", 5.7, 7.5, true], ["qwen4", "Qwen 3.5 4B", "Lighter and quicker, and makes more mistakes", 2.7, 4.5, false, .4], ["gemma12", "Gemma 4 12B", "Google's. The largest one that fits in 12 GB", 6.7, 9, false]].map(([id, name, about, gigabytes, memory, here, begun = 0]) => ({ id, name, about, gigabytes, memory, here, begun })) },
-    settings: { web: true, learn: true, details: true, think: "hard" },
+    settings: { ai: true, trusted: "", showsIn: "brave", web: true, learn: true, details: true, think: "hard" },
     rules: [["about-me.md", "always", "Who you are and what you work on", "- I speak Arabic and English."], ["how-to-answer.md", "always", "The tone and length of answers", "- Start with the answer."], ["coding.md", "coding", "Read only when the question is about code", "Before writing\n- Say in one line what you understood.\n- Fix the cause, not the sign."], ["learned.md", "always", "What you told Ask Grim to remember", ""], ["قواعدي.md", "never", "<b>Old</b>", "x"]].map(([name, use, about, text]) => ({ name, use, about, text })),
     noticed: ["Play the playlist “Gym”: 12 times, mostly 16:00 to 19:00", "Shut the PC down in 2 hours: 5 times, mostly 22:00 to 1:00"], examples: 3,
     tasks: [{ name: "news", url: "https://example.com/", words: "", every: 6, at: "2027-01-02T09:00:00", problem: null }] },

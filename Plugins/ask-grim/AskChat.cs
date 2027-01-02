@@ -53,7 +53,8 @@ public sealed partial class AskChat
     }
 
     /// Think: "never", "hard" (only for questions that need it) or "always".
-    public sealed record Options(bool Web, bool Learn, string Think);
+    /// Ai: false and no model is asked, so Grim does only what it understands by itself.
+    public sealed record Options(bool Web, bool Learn, string Think, bool Ai = true);
 
     /// Is it worth thinking about first? A command isn't: that only makes it slow. Code, comparing, planning and long questions are.
     public static bool Hard(string question) => !Command().IsMatch(question) && (question.Length > 280 || question.Contains("```") || Deep().IsMatch(question));
@@ -105,6 +106,10 @@ public sealed partial class AskChat
     public Func<Options> Choices { get; set; } = () => new(true, true, "hard");
     /// The person's own tasks, such as /qrmzi: gives the report, or null when it isn't one.
     public Func<string, CancellationToken, Task<string?>>? Own { get; set; }
+    /// Is a message without "/" for Own too, such as the number of something it listed?
+    public Func<string, bool> Expects { get; set; } = _ => false;
+    /// What Own has so far, while it's still at work.
+    public void SoFar(string text) => _run(() => { if (Turns.LastOrDefault(t => t.State == "working") is { } t) { t.Text = text; Changed?.Invoke(); } });
     /// Tools of other apps on this PC that a question is about. Gets the question and the names of the tools used just before.
     public Func<string, IReadOnlyCollection<string>, IReadOnlyList<AskTool>> More { get; set; } = (_, _) => [];
     /// Apps that were allowed in this talk. The first thing each one does asks.
@@ -285,7 +290,7 @@ public sealed partial class AskChat
             if (done.Trim().Length == 0) await OnUi(() => turn.Text = "The AI gave nothing back. Try again.");
             return;
         }
-        if (Own is { } own && turn.Question.StartsWith('/'))
+        if (Own is { } own && (turn.Question.StartsWith('/') || Expects(turn.Question)))
         {
             await OnUi(() => turn.Quick = true);
             if (await own(turn.Question, ct) is { } report) { await OnUi(() => turn.Text = report); return; }
@@ -320,6 +325,13 @@ public sealed partial class AskChat
             await OnUi(() => turn.Text = told.StartsWith("FAILED. ") || !arabic ? told.Replace("FAILED. ", "") : told.Contains("isn't installed") ? $"{into} مو مثبت على الجهاز، ففتحتها في متصفحك الأساسي." : $"فتحتها في {into}.");
             return;
         }
+        if (!o.Ai && AskQuick.More(turn.Question) is var (simple, filled))
+        {
+            await OnUi(() => turn.Quick = true);
+            var (told, _) = await RunAsync(turn, new Call { Id = "quick", Name = simple, Arguments = filled.ToJsonString(Plain) }, [], false, o, ct);
+            await OnUi(() => turn.Text = told.Replace("FAILED. ", ""));
+            return;
+        }
         // "Open Discord" needs no AI. When there is no such app, the AI hears that and looks further: it may be a website.
         Call? tried = null;
         var notThere = "";
@@ -334,6 +346,7 @@ public sealed partial class AskChat
                 return;
             }
         }
+        if (!o.Ai) { await AloneAsync(turn, tried is null ? null : notThere, o, ct); return; }
         JsonArray messages = [];
         var outside = false;                               // words from the internet are in the talk: nothing is done after that without a click
         await OnUi(() => (messages, outside) = History(turn, o));
@@ -498,6 +511,22 @@ public sealed partial class AskChat
     private static bool Arabic(string s) => s.Any(c => c is >= '\u0600' and <= '\u06ff');
     private static Call Look(string words) => new() { Id = "look", Name = "web_search", Arguments = new JsonObject { ["query"] = First(OneLine(words).TrimEnd('?', '؟', '.', '!'), 150).TrimEnd('…') }.ToJsonString(Plain) };
 
+    public const string NeedsAi = "That one needs the AI, and it's off. Grim does these by itself:\n- `/watch` and the name of a show\n- Open an app, a game or a website, such as “open Discord”\n- “Search for” and what you look for\n- Music, such as “play my Gym playlist”, “skip” or “volume 30”\n- “Shut down my PC in 2 hours” and “keep the PC awake for 2 hours”\n- Type `/` for all commands\n\n*Summaries, translation and fixing your writing come back when you turn the AI on, under Model and options.*";
+
+    /// What Grim can do for a question when the AI is off: a list of pages, how the PC is doing, or a plain word that it can't.
+    private async Task AloneAsync(Turn turn, string? notThere, Options o, CancellationToken ct)
+    {
+        await OnUi(() => turn.Quick = true);
+        var q = turn.Question;
+        Call? call = null;
+        if (notThere is null && IsSlow(q)) call = new Call { Id = "status", Name = "pc_status", Arguments = "{}" };
+        else if (notThere is null && o.Web && Addresses(q) is [var site, ..] && Inside(q, site) is { } topic) call = new Call { Id = "look", Name = "search_site", Arguments = new JsonObject { ["site"] = site, ["words"] = topic }.ToJsonString(Plain) };
+        else if (notThere is null && o.Web && !AskRules.IsCoding(q) && (AskOpen.Search(q) ?? (IsFresh(q) ? q : null)) is { } words) call = Look(words);
+        var text = notThere?.Replace("FAILED. ", "") ?? NeedsAi;
+        if (call is not null) (text, _) = await RunAsync(turn, call, [], false, o, ct);
+        await OnUi(() => turn.Text = text.Replace("FAILED. ", ""));
+    }
+
     // MARK: Pages to open
 
     private static List<AskLink> LinksOf(Turn t) => [.. t.Steps.SelectMany(s => s.Links), .. t.Quick ? AskOpen.Links(t.Text) : []];
@@ -557,7 +586,7 @@ public sealed partial class AskChat
         [.. WebAddress().Matches(text).Select(m => m.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']', '>', '"', '\'', '،', '؟', '؛', '*'))
             .Select(a => a.Contains("://") ? a : "https://" + a)
             .Select(a => Uri.TryCreate(a, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u!.Host.Contains('.') ? u.AbsoluteUri : "").Where(a => a.Length > 0).Distinct()];
-    [GeneratedRegex(@"https?://[^\s<>""]+|(?<![\w@./\\-])(?:www\.[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|tv|me|co|ai|app|dev|info|gg|sa|ae|bh|kw|qa|om|eg|uk|edu|gov))(?![\w.@-]*\w@|\w)(?:/[^\s<>""]*)?", RegexOptions.IgnoreCase)] private static partial Regex WebAddress();
+    [GeneratedRegex(@"https?://[^\s<>""]+|(?<![\w@./\\-])(?:www\.[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|cloud|live|online|site|xyz|stream|watch|club|vip|tv|me|co|ai|app|dev|info|gg|sa|ae|bh|kw|qa|om|eg|uk|edu|gov))(?![\w.@-]*\w@|\w)(?:/[^\s<>""]*)?", RegexOptions.IgnoreCase)] private static partial Regex WebAddress();
     /// "Open example.com" is for the browser.
     [GeneratedRegex(@"^\s*(please )?(open|launch|go to|افتح)\s+\S+\s*$", RegexOptions.IgnoreCase)] private static partial Regex OnlyOpen();
 
@@ -585,10 +614,12 @@ public sealed partial class AskChat
 
     private async Task<(string Result, bool Web)> RunAsync(Turn turn, Call call, HashSet<string> seen, bool outside, Options o, CancellationToken ct)
     {
+        call.Name = AskFix.Known(call.Name, [.. _tools.Select(t => t.Name)]);
         if ((_tools.FirstOrDefault(t => t.Name == call.Name) ?? AskTools.Find(call.Name)) is not { } tool || (tool.Web && !o.Web)) return (AskFix.Unknown(call.Name, [.. _tools.Select(t => t.Name)]), false);
         JsonObject args;
         try { args = JsonNode.Parse(call.Arguments.Trim() is { Length: > 0 } a ? a : "{}") as JsonObject ?? []; }
         catch (JsonException) { return ($"Not done. What you filled in wasn't JSON. {AskFix.Wants(tool)}. Try again.", false); }
+        AskFix.Rename(tool, args);
         if (AskTools.Problem(tool, args) is { } problem) return ($"Not done. {problem} {AskFix.Wants(tool)}. Call it again, filled in right.", false);
         if (tool.Name == "web_search" && turn.Steps.Count(s => s.Tool == "web_search") >= MostSearches) return ("You searched enough. Answer from what was found, and say what is still not sure.", false);
         var sure = false;
@@ -709,7 +740,7 @@ public sealed partial class AskChat
         await Show();
         foreach (var (at, c) in calls) if (c.Id == "") c.Id = $"call-{at}";
         return (Clean(text.ToString()), [.. calls.Values.Where(c => c.Name != "").Take(8)], cut);
-        Task Show() { var now = Clean(text.ToString()); return OnUi(() => turn.Text = now); }
+        Task Show() { var now = Clean(text.ToString()); if (!turn.Coding && turn.Alone is null) now = AskFix.Shown(now); return OnUi(() => turn.Text = now); }
     }
 
     /// Thoughts that a model wrote between its words.
