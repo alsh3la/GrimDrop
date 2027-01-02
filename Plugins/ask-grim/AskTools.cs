@@ -122,6 +122,11 @@ public static class AskTools
             "query": {"type": "string", "description": "A few search words, without private details"}
             """, "query"))
         { Web = true, Says = a => $"Search the internet for “{T(a, "query")}”" },
+        new("search_site", "Searches inside one website that the user named, and reads the best article there.", Object("""
+            "site": {"type": "string", "description": "The website, such as example.com"},
+            "words": {"type": "string", "description": "What the article is about, in a few words and in the website's language. Empty for its newest article"}
+            """, "site"))
+        { Web = true, Says = a => T(a, "words") is { Length: > 0 } w ? $"Search {Site(AskChat.Addresses(T(a, "site")).FirstOrDefault() ?? T(a, "site"))} for “{w}”" : $"Look for the newest article on {Site(AskChat.Addresses(T(a, "site")).FirstOrDefault() ?? T(a, "site"))}" },
         new("read_page", "Reads a web page from the search results, or one the user gave.", Object("""
             "url": {"type": "string"}
             """, "url"))
@@ -186,6 +191,7 @@ public static class AskTools
             "open_file" => N(args, "number") < 1 ? "The first file is number 1." : null,
             "web_search" => Empty("query"),
             "read_page" => Empty("url"),
+            "search_site" => Empty("site"),
             "remember" or "forget" => Empty("fact"),
             _ => null,
         };

@@ -107,7 +107,26 @@ rules.Swap("Plays on a PC", null); rules.Swap("Lives in Jeddah", null); Check("a
     Check("added from the list", tasks.Add("www.Example.com") is ("example", null) && tasks.Add("www.example.com") is ("example", null) && tasks.Add("example.org") is ("example2", null) && tasks.Add("mine news.co.uk") is ("mine", null) && tasks.Add("bbc.co.uk") is ("bbc", null) && tasks.Add("add.com") is ("add2", null), string.Join(",", tasks.All().Select(t => t.Job.Name)));
     Check("not added", tasks.Add("").Wrong is not null && tasks.Add("just words here").Wrong is not null && tasks.Add("help a.com").Wrong is not null);
     Check("the list for /", tasks.Commands() is [{ Name: "shows" }, { Name: "example", About: "What is new on www.example.com" }, ..] && tasks.Commands().Any(c => c is { Name: "add", More: not null }));
+    Check("/search", tasks.Search("/search example batteries at home") == "Find an article about batteries at home on www.example.com and summarize it" && tasks.Search("/search xq55.com تسريع") == "ابحث في xq55.com عن مقال تسريع ولخصه" && tasks.Search("/search ps5 price") == "Search the internet for ps5 price and summarize it" && tasks.Search("/search") is null);
     foreach (var t in tasks.All()) tasks.Delete(t.Job.Name); Check("deleted", tasks.All().Count == 0);
+}
+
+// MARK: Searching inside a website
+{
+    var door = Free(); var wordpress = true;
+    var house = new HttpListener(); house.Prefixes.Add($"http://127.0.0.1:{door}/"); house.Start();
+    _ = Task.Run(async () => { while (true) { var c = await house.GetContextAsync(); var (path, q) = (c.Request.Url!.AbsolutePath, c.Request.QueryString);
+        var says = path == "/wp-json/wp/v2/search" && wordpress ? (q["search"] == "phone batteries" ? $$"""[{"title":"About cars &amp; roads","url":"http://127.0.0.1:{{door}}/cars"},{"title":"Your phone battery","url":"http://127.0.0.1:{{door}}/phone"},{"title":"Elsewhere","url":"http://other.example/phone"}]""" : "[]")
+            : path == "/wp-json/wp/v2/posts" && wordpress ? """[{"link":"http://127.0.0.1:0/new","title":{"rendered":"Newest"}}]""".Replace(":0/", $":{door}/")
+            : path == "/" && q["s"] is not null ? "<a href='/about'>About us</a><a href='/p2'>All phones and batteries</a>" : "";
+        if (says == "") c.Response.StatusCode = 404; c.Response.OutputStream.Write(Encoding.UTF8.GetBytes(says)); c.Response.Close(); } });
+    using var net = new Internet { AllowPrivate = true, Search = $"http://127.0.0.1:{door}/none", Wikipedia = $"http://127.0.0.1:{door}" };
+    async Task<string> Inside(string words) => string.Join("|", (await net.InsideAsync($"http://127.0.0.1:{door}/", words, default)).Select(h => h.Title));
+    Check("a site's own search, the best first", await Inside("phone batteries") == "Your phone battery|About cars & roads", await Inside("phone batteries"));
+    Check("its newest", await Inside("") == "Newest");
+    wordpress = false;
+    Check("another kind of site", await Inside("phone batteries") == "All phones and batteries", await Inside("phone batteries"));
+    Check("nothing there", await Inside("gardens") == "");
 }
 
 var noon = new DateTime(2027, 1, 1, 18, 5, 0);
@@ -196,6 +215,11 @@ Check("addresses in a question", Found("Summarize  https://xq55.com/xq55-my-box/
 Check("not an address", Found("fix a.pdf and Program.cs in .NET 10.0, mail me@example.com or C:\\a.com, e.g. this") == "", Found("fix a.pdf and Program.cs in .NET 10.0, mail me@example.com or C:\\a.com, e.g. this"));
 Reset(); script.Enqueue(() => Words("It is about boxes.")); await talk.AskAsync("Summarize https://xq55.com/xq55-my-box/");
 Check("a page that was given is read first", heard.Count == 1 && did is [var theOne] && theOne.ToString()!.Contains("https://xq55.com/xq55-my-box/") && Sent(0).Contains("\"role\":\"tool\"") && talk.Turns[^1].Text == "It is about boxes.", string.Join(",", did));
+string? In(string q) => AskChat.Inside(q, AskChat.Addresses(q)[0]);
+foreach (var (q, topic) in new (string, string?)[] { ("Search inside xq55.com for an article about Windows speed and summarize it", "Windows speed"), ("ابحث في موقع xq55.com عن مقال تسريع ويندوز ولخصه", "تسريع ويندوز"), ("Summarize the newest article on xq55.com", ""), ("لخص آخر مقال في xq55.com", ""), ("Summarize xq55.com", null), ("What does https://a.com/article/5 say about cars", null) })
+    Check($"what to look for: {q}", In(q) == topic, In(q));
+Reset(); script.Enqueue(() => Words("It says so.")); await talk.AskAsync("Find an article about batteries on xq55.com and summarize it");
+Check("a website is searched before the AI answers", heard.Count == 1 && string.Join("", did).Contains("search_site") && string.Join("", did).Contains("batteries"), string.Join(",", did));
 Reset(); script.Enqueue(() => Words("Opened it?")); await talk.AskAsync("open example.com"); Check("but not when it should only be opened", did.Count == 0);
 talk.Clear();
 Reset(); script.Enqueue(() => Words("It is a.pdf.")); await talk.AskAsync("What is the newest file in my folder"); Check("its own files aren't searched on the internet", heard.Count == 1);

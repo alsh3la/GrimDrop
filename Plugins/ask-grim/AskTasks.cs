@@ -85,6 +85,7 @@ public sealed partial class AskTasks
     private static readonly Slash[] Own =
     [
         new("add", "Add a website to check", "Write its address, such as /add example.com. For a name of your own: /add name example.com"),
+        new("search", "Search inside a website and sum up the article", "Write the website and what to look for, such as /search example.com batteries. Without a website it searches the internet"),
         new("all", "Check all your websites now"),
         new("remove", "Take a website off the list", "Write its name, such as /remove example"),
         new("remember", "Keep something in mind for later", "Write what to remember, such as /remember I play on PS5"),
@@ -98,6 +99,22 @@ public sealed partial class AskTasks
     public List<Slash> Commands()
     {
         lock (_lock) return [.. _jobs.Select(j => new Slash(j.Name, $"What is new on {new Uri(j.Url).Host}")), .. Own];
+    }
+
+    /// "/search example.com batteries" as a question for the AI. One of the person's websites can be written by its name.
+    public string? Search(string question)
+    {
+        var parts = question.Trim().Split((char[]?)null, 3, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 || !parts[0].Equals("/search", StringComparison.OrdinalIgnoreCase)) return null;
+        var all = string.Join(' ', parts[1..]);
+        string? site;
+        lock (_lock) site = _jobs.FirstOrDefault(j => j.Name.Equals(parts[1].TrimStart('/'), StringComparison.OrdinalIgnoreCase))?.Url;
+        site ??= AskChat.Addresses(parts[1]).FirstOrDefault();
+        var arabic = all.Any(c => c is >= '\u0600' and <= '\u06ff');
+        if (site is null) return arabic ? $"ابحث في الإنترنت عن {all} ولخصه" : $"Search the internet for {all} and summarize it";
+        var host = new Uri(site).Host;
+        if (parts.Length < 3) return $"Summarize the newest article on {host}";
+        return arabic ? $"ابحث في {host} عن مقال {parts[2]} ولخصه" : $"Find an article about {parts[2]} on {host} and summarize it";
     }
 
     /// "/add example.com" and "/add name example.com": the task it made, or what was wrong. An address that is there already isn't added twice.

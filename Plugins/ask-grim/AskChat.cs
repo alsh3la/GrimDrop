@@ -217,7 +217,10 @@ public sealed partial class AskChat
         {
             foreach (var url in Addresses(turn.Question).Take(2))
             {
-                var read = new Call { Id = $"page{messages.Count}", Name = "read_page", Arguments = new JsonObject { ["url"] = url }.ToJsonString(Plain) };
+                // A website and a topic: the article is looked for inside it.
+                var read = Inside(turn.Question, url) is { } topic
+                    ? new Call { Id = $"page{messages.Count}", Name = "search_site", Arguments = new JsonObject { ["site"] = url, ["words"] = topic }.ToJsonString(Plain) }
+                    : new Call { Id = $"page{messages.Count}", Name = "read_page", Arguments = new JsonObject { ["url"] = url }.ToJsonString(Plain) };
                 var (page, web) = await RunAsync(turn, read, seen, outside, o, ct);
                 outside |= web;
                 Did(messages, "", [read]);
@@ -256,7 +259,7 @@ public sealed partial class AskChat
                 if (round == 1 && turn.Steps.Count == 0 && !turn.Coding && Command().IsMatch(turn.Question) && text.Trim().Length > 0) await OnUi(() => turn.Text += "\n\n*Grim did nothing for this one.*");
                 if (text.Trim().Length == 0 && round > 0 && !last) { messages.Add(Message("user", "Answer now, in one or two sentences.")); continue; }
                 if (text.Trim().Length == 0) await OnUi(() => turn.Text = "I have no answer to that. Try saying it another way.");
-                else if (IsFresh(turn.Question) && !Command().IsMatch(turn.Question) && !turn.Steps.Any(s => s is { Tool: "web_search" or "read_page", State: "done" }))
+                else if (IsFresh(turn.Question) && !Command().IsMatch(turn.Question) && !turn.Steps.Any(s => s is { Tool: "web_search" or "read_page" or "search_site", State: "done" }))
                     await OnUi(() => turn.Text += turn.Question.Any(c => c is >= '\u0600' and <= '\u06ff') ? "\n\n*من ذاكرة النموذج وبدون بحث، وقد تكون المعلومة قديمة.*" : "\n\n*From the AI's memory, not searched. It can be out of date.*");
                 return;
             }
@@ -283,6 +286,21 @@ public sealed partial class AskChat
     [GeneratedRegex(@"https?://[^\s<>""]+|(?<![\w@./\\-])(?:www\.[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|tv|me|co|ai|app|dev|info|gg|sa|ae|bh|kw|qa|om|eg|uk|edu|gov))(?![\w.@-]*\w@|\w)(?:/[^\s<>""]*)?", RegexOptions.IgnoreCase)] private static partial Regex WebAddress();
     /// "Open example.com" is for the browser.
     [GeneratedRegex(@"^\s*(please )?(open|launch|go to|افتح)\s+\S+\s*$", RegexOptions.IgnoreCase)] private static partial Regex OnlyOpen();
+
+    /// What to look for inside a website: "find an article about batteries in example.com and summarize it" gives "batteries".
+    /// "" when its newest article is meant, and null when the page itself is, such as "summarize example.com".
+    public static string? Inside(string question, string url)
+    {
+        if (new Uri(url).PathAndQuery.Length > 1) return null;
+        var rest = WebAddress().Replace(question, " ");
+        if (!Look().IsMatch(rest)) return null;
+        var words = string.Join(' ', Regex.Matches(rest, @"[\p{L}\p{M}\p{N}#+.'’-]+").Select(m => m.Value.Trim('.', '\'', '’', '-')).Where(w => w.Length > 0 && !Filler().IsMatch(w)));
+        if (words.Length > 0) return words.Length > 120 ? words[..120] : words;
+        return Newest().IsMatch(rest) ? "" : null;
+    }
+    [GeneratedRegex(@"\b(search|find|look|looking|articles?|posts?|topics?|guides?|reviews?|about|inside|says? (on|about))\b|ابحث|إبحث|بحث|دور|دوّر|لقى|مقال|موضوع|شرح|عن(?!\p{L})|داخل", RegexOptions.IgnoreCase)] private static partial Regex Look();
+    [GeneratedRegex(@"\b(newest|latest|last|new|recent)\b|آخر|اخر|أحدث|احدث|جديد", RegexOptions.IgnoreCase)] private static partial Regex Newest();
+    [GeneratedRegex(@"^(please|can|could|would|you|i|want|need|to|search|find|look|looking|open|read|get|give|show|tell|me|us|my|inside|in|on|at|of|from|into|the|this|that|a|an|any|some|website|websites|web|site|page|article|articles|post|posts|topic|topics|for|about|and|then|it|its|them|with|summari[sz]e|summari[sz]ed|summary|sum|up|explain|short|shortly|briefly|what|what's|what’s|whats|is|are|does|do|says?|there|newest|latest|last|new|recent|one|their|his|her|ابحث|إبحث|بحث|ابي|أبي|أبغى|ابغى|ابغا|دور|دوّر|لي|القى|لقى|افتح|اقرأ|اقرا|في|من|على|عن|الى|إلى|داخل|هذا|هذه|الموقع|موقع|موقعه|صفحة|الصفحة|مقال|مقالة|مقاله|المقال|المقالة|مقالات|موضوع|الموضوع|و|ثم|بعدين|وبعدين|و?لخص(ه|ها|لي|هالي|هولي)?|و?لخّص(ه|ها)?|ملخص|تلخيص|و?اختصر(ه|ها)?|و?اشرح(ه|ها|لي)?|وش|ايش|ما|هو|هي|آخر|اخر|أحدث|احدث|جديد|الجديد)$", RegexOptions.IgnoreCase)] private static partial Regex Filler();
 
     private async Task<(string Result, bool Web)> RunAsync(Turn turn, Call call, HashSet<string> seen, bool outside, Options o, CancellationToken ct)
     {

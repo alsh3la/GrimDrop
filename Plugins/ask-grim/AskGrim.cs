@@ -139,6 +139,7 @@ public sealed class AskGrim : GrimPlugin
         if (_chat.Busy || question.Trim().Length == 0) return;
         _ai.Problem = null;
         if (question.Trim().ToLowerInvariant() is "/new") { _chat.Clear(); _pages.Clear(); return; }
+        if (_tasks.Search(question) is { } search) question = search;
         // Only pages it was led to may be opened: an address can carry words out of this PC.
         foreach (var u in AskChat.Addresses(question)) lock (_pages) _pages.Add(u);
         using (_ai.Use()) await _chat.AskAsync(question);
@@ -173,6 +174,7 @@ public sealed class AskGrim : GrimPlugin
                 var told = new List<string>();
                 foreach (var t in all) told.Add($"#### /{t.Job.Name}\n{await LookAsync(t.Job.Name, ct)}");
                 return string.Join("\n\n", told);
+            case "search": return "Write the website and what to look for, such as `/search example.com batteries`.";
             case "remember":
                 if (rest == "") return "Write what to remember, such as `/remember I play on PS5`.";
                 _grim.Run(() => _rules.Remember(rest));
@@ -231,6 +233,7 @@ public sealed class AskGrim : GrimPlugin
         switch (tool.Name)
         {
             case "web_search": return await SearchAsync(T("query"), question, ct);
+            case "search_site": return await InsideAsync(T("site"), T("words"), question, ct);
             case "read_page":
                 bool known;
                 var url = Address(T("url"));
@@ -284,6 +287,30 @@ public sealed class AskGrim : GrimPlugin
         _rules.Swap(fact, was);
         turn.Kept.RemoveAt(at);
         PushAll();
+    }
+
+    /// Looks for an article inside a website and reads the best one.
+    private async Task<AskResult> InsideAsync(string site, string words, string question, CancellationToken ct)
+    {
+        if (AskChat.Addresses(site).FirstOrDefault() is not { } url) return AskResult.Wrong("That isn't a website.");
+        bool known;
+        lock (_pages) known = _pages.Any(p => new Uri(p).Host == new Uri(url).Host);
+        if (!known) return AskResult.Wrong("Only a website that the user named, or one from the search results, can be searched.");
+        var hits = await _web.InsideAsync(url, words, ct);
+        if (hits.Count == 0) return AskResult.Wrong($"Nothing about that was found on {new Uri(url).Host}. Say so, and don't answer from memory.");
+        lock (_pages) foreach (var h in hits) if (Address(h.Url) is { } u) _pages.Add(u);
+        foreach (var h in hits.Take(2))
+        {
+            try
+            {
+                var (title, text) = await _web.ReadAsync(h.Url, $"{words} {h.Title}", 5500, ct);
+                if (text.Length < 200) continue;
+                var others = hits.Where(x => x != h).ToList();
+                return new($"The best article there: {h.Title}\n{h.Url}\n\n{text}" + (others.Count > 0 ? $"\n\nOthers there, not read:\n{string.Join("\n", others.Select(x => $"- {x.Title}"))}" : ""), Links: [new(h.Title, h.Url), .. others.Take(4).Select(x => new AskLink(x.Title, x.Url))]);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { Log.Quiet(ex); }
+        }
+        return new($"These articles were found, but none could be opened:\n{string.Join("\n", hits.Select(x => $"- {x.Title} {x.Url}"))}", true, [.. hits.Take(5).Select(x => new AskLink(x.Title, x.Url))]);
     }
 
     private async Task<AskResult> SearchAsync(string words, string question, CancellationToken ct)
