@@ -86,6 +86,7 @@ public sealed partial class AskTasks
     [
         new("add", "Add a website to check", "Write its address, such as /add example.com. For a name of your own: /add name example.com"),
         new("search", "Search inside a website and sum up the article", "Write the website and what to look for, such as /search example.com batteries. Without a website it searches the internet"),
+        new("watch", "Find a show on your trusted websites, then everywhere", "Write its name and the episode, such as /watch name 48. You choose what is opened"),
         new("file", "Sum up a document on this PC"),
         new("slow", "Why the PC is slow, and what to close"),
         new("fix", "Correct the text you copied"),

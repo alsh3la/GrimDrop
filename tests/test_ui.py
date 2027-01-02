@@ -1318,6 +1318,15 @@ with sync_playwright() as p:
     page.click('#ak-rules [data-rule="learned.md"]'); page.click("#ask-yes"); page.click("#ak-rule-delete"); page.click("#ask-yes"); expect("ask-grim.ruleDelete {name: learned.md}", "delete a file")
     page.click("#ak-forget-habits"); expect("ask-grim.forget {what: habits}", "forget the habits"); page.click("#ak-rule-folder"); expect("ask-grim.ruleFolder", "the folder")
     page.click('#ak-tabs [data-tab="options"]'); page.click("#ak-keys"); assert page.is_visible("#page-addons")
+    # without the AI, and the websites for shows
+    page.click('[data-page="addon-ask-grim"]'); page.evaluate("() => { tell({ ...was[0], ai: false, turns: [] }); tell({ ...was[1], settings: { ...was[1].settings, ai: false, trusted: 'Example https://example.com/' } }); }")
+    assert page.is_hidden("#ak-ai-only"); page.click('.switch[data-ak="ai"]'); expect("ask-grim.set {key: ai, on: true}", "turn the AI on"); page.click('#ak-tabs [data-tab="talk"]')
+    assert "AI is off" in page.inner_text("#ak-says") and page.is_visible("#ak-bar"); page.click('#ak-first [data-try="/watch"]'); expect("ask-grim.ask {text: /watch}", "find a show")
+    page.click('#ak-tabs [data-tab="tasks"]'); assert "example.com" in page.input_value("#ak-trusted"); page.fill("#ak-trusted", "example.org"); page.press("#ak-trusted", "Tab"); page.select_option("#ak-shows-in", "edge"); expect("ask-grim.set {key: showsIn, text: edge}", "the browser for shows")
+    assert any("key: trusted, text: example.org" in s for s in sent[-4:]), sent[-4:]
+    if shots:
+        page.screenshot(path=os.path.join(shots, "ask-watch.png")); page.click('#ak-tabs [data-tab="options"]'); page.screenshot(path=os.path.join(shots, "ask-off.png"))
+    page.evaluate("() => was.forEach(tell)")
     # the music it asks this page for
     does = lambda **args: (page.evaluate("(args) => onMessage({ type: 'musicDo', id: 'm1', args })", args), page.wait_for_timeout(80), sent[-1])[2]
     page.evaluate("() => { window.muWas = mu.lists; mu.lists = [{ name: 'Gym', songs: [{ title: 'a', path: 'C:/a.mp3' }] }, { name: 'أغاني الجيم', songs: [] }]; }")

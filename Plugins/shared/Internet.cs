@@ -74,6 +74,13 @@ public sealed partial class Internet : IDisposable
         return await WikipediaAsync(words, ct);
     }
 
+    /// The number a page answers with, such as 200 or 404. Only its beginning is fetched.
+    public async Task<int> StatusAsync(string url, CancellationToken ct)
+    {
+        using var answer = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        return (int)answer.StatusCode;
+    }
+
     /// Articles inside one website, the best first: its own search (WordPress answers that plainly), its results page, and then the search engine for that site only.
     /// Without words: its newest articles.
     public async Task<List<Hit>> InsideAsync(string site, string words, CancellationToken ct)

@@ -1,5 +1,7 @@
 # Ask Grim
 An add-on for Grim: add it on the **Add-ons** page. Then Sidebar › **Ask Grim**, or Ctrl+Alt+G from anywhere (the small window is Spotlight's). An AI on this PC that answers and does things in Grim. English and Arabic.
+- **The AI is off until you turn it on** (Model and options › Use the AI). Until then no model is loaded, Ollama isn't started, and Grim does what it understands by itself (`AskQuick`, `AskOpen`, `AskChat.AloneAsync`): shows, apps, websites, searches, music, timers, files by name. For the rest it says that it needs the AI.
+- **`/watch name 48`** (`AskShow.cs`) finds a show without the AI: all your trusted websites at the same time, and the rest of the internet. The list has the trusted ones first and grows while it searches. Only the number you write, or the one you click, is opened, in the browser you chose. The websites are yours: Tasks › Find a show, or `/watch` and their addresses.
 - **The model only understands, Grim acts** (`AskTools.cs`): music on this PC and in the party and Discord bots, the shutdown timer, keep awake, apps, files, countdowns, PC status,
   Grim's pages. Every tool has fixed choices that are checked before anything happens. It can't delete, type, click or run commands.
 - **Asks first** before shutting down, restarting, sleeping or signing out, and before anything that follows words from the internet (`AskGrim.cs`).
