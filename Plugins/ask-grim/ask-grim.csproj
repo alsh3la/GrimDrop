@@ -9,5 +9,13 @@
   <ItemGroup>
     <Compile Include="..\shared\*.cs;..\..\ProcessJob.cs" LinkBase="shared" />
     <ProjectReference Include="..\GrimPlugin\GrimPlugin.csproj" Private="false" />
+    <!-- Reads PDF files (Apache 2.0). Grim loads plugin.dll alone, so it goes inside that one: AskFiles.cs takes it out. -->
+    <PackageReference Include="PdfPig" Version="0.1.16" GeneratePathProperty="true" />
   </ItemGroup>
+  <Target Name="PutPdfInside" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <PdfDll Include="$(PkgPdfPig)/lib/net9.0/*.dll" />
+      <EmbeddedResource Include="@(PdfDll)" LogicalName="lib/%(Filename)%(Extension)" Link="lib/%(Filename)%(Extension)" WithCulture="false" />
+    </ItemGroup>
+  </Target>
 </Project>

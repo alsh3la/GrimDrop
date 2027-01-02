@@ -86,6 +86,11 @@ public sealed partial class AskTasks
     [
         new("add", "Add a website to check", "Write its address, such as /add example.com. For a name of your own: /add name example.com"),
         new("search", "Search inside a website and sum up the article", "Write the website and what to look for, such as /search example.com batteries. Without a website it searches the internet"),
+        new("file", "Sum up a document on this PC"),
+        new("slow", "Why the PC is slow, and what to close"),
+        new("fix", "Correct the text you copied"),
+        new("translate", "Translate the text you copied, Arabic and English"),
+        new("short", "Make the text you copied shorter"),
         new("all", "Check all your websites now"),
         new("remove", "Take a website off the list", "Write its name, such as /remove example"),
         new("remember", "Keep something in mind for later", "Write what to remember, such as /remember I play on PS5"),
@@ -100,6 +105,33 @@ public sealed partial class AskTasks
     {
         lock (_lock) return [.. _jobs.Select(j => new Slash(j.Name, $"What is new on {new Uri(j.Url).Host}")), .. Own];
     }
+
+    /// "/file insurance" and "/slow" as a question, in which Grim does its part by itself.
+    public static string? Ask(string question)
+    {
+        var parts = question.Trim().Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 0 ? null : parts[0].ToLowerInvariant() switch
+        {
+            "/slow" => "Why is my PC slow now, and what should I close?",
+            "/file" => parts.Length > 1 ? $"Summarize the file {parts[1]}" : "Summarize a file that I choose",
+            _ => null,
+        };
+    }
+
+    /// "/fix", "/translate" and "/short": the command, what was written after it, and what the AI is asked for.
+    public static (string Name, string Text)? Work(string question) =>
+        Works().Match(question.Trim()) is { Success: true } m ? (m.Groups[1].Value.ToLowerInvariant(), m.Groups[2].Value.Trim()) : null;
+    public static string Do(string name, string text)
+    {
+        var arabic = text.Count(c => c is >= '\u0600' and <= '\u06ff') * 2 > text.Count(char.IsLetter);
+        return (name switch
+        {
+            "fix" => "Correct the spelling, grammar and punctuation of this text. Keep its language, its meaning, its tone and its lines. Change nothing that is right.",
+            "translate" => $"Translate this text into natural {(arabic ? "English" : "Arabic")}. Keep names, numbers and lines as they are.",
+            _ => "Make this text about half as long, in its own language. Keep what matters and its tone.",
+        }) + $"\n\n<text>\n{text}\n</text>";
+    }
+    [GeneratedRegex(@"^/(fix|translate|short)(?:\s+(.+))?$", RegexOptions.IgnoreCase | RegexOptions.Singleline)] private static partial Regex Works();
 
     /// "/search example.com batteries" as a question for the AI. One of the person's websites can be written by its name.
     public string? Search(string question)
