@@ -1,0 +1,43 @@
+<header class="page-head head-row">
+  <div>
+    <h1>Transcript</h1>
+    <p>The words of a YouTube video or a subtitle file, with the times.</p>
+  </div>
+  <div class="btn-row hidden" id="tc-does">
+    <button class="btn" id="tc-close">Another one</button>
+    <button class="btn" id="tc-copy">Copy</button>
+    <button class="btn primary" id="tc-save">Save</button>
+  </div>
+</header>
+<div id="tc-problem" class="tc-problem hidden" role="alert"></div>
+
+<div id="tc-none">
+  <form class="card main-cell tc-ask" id="tc-form">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h11M4 12h8M4 17.5h6"/><path d="M15 11.5v8l6-4z"/></svg>
+    <h2>Which video?</h2>
+    <p>Paste its YouTube address. This PC asks YouTube for the captions; the video isn't downloaded.</p>
+    <div class="tc-in"><input type="text" class="search grow" id="tc-url" spellcheck="false" autocomplete="off" placeholder="https://youtu.be/…" aria-label="YouTube address"><button class="btn primary" id="tc-read">Read</button><button type="button" class="btn hidden" id="tc-stop">Stop</button></div>
+  </form>
+  <div class="card tc-file"><div class="row">
+    <svg class="row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500M9 13h6M9 16.500h4"/></svg>
+    <div><div class="row-title">A subtitle file</div><div class="row-sub">SRT, VTT, SBV or TXT. It stays on this PC and isn't changed.</div></div>
+    <button class="btn" id="tc-pick">Choose the file</button>
+  </div></div>
+  <div id="tc-recent-box" class="hidden">
+    <div class="section-row"><div class="section-label">Recent</div><button class="link" id="tc-forget">Clear</button></div>
+    <div class="card list cells" id="tc-recent"></div>
+  </div>
+</div>
+
+<div id="tc-work" class="hidden">
+  <div class="card tc-sum"><div><div class="row-title" id="tc-title" dir="auto"></div><div class="row-sub" id="tc-about"></div></div><div class="tc-count"><strong id="tc-words"></strong><span>words</span></div></div>
+  <div class="tc-bar">
+    <div class="tc-options">
+      <label class="tc-option hidden" id="tc-track-box"><span>Language</span><select class="select" id="tc-track"></select></label>
+      <label class="tc-option" id="tc-times-box"><input type="checkbox" class="switch" role="switch" id="tc-times"><span>Times</span></label>
+      <label class="tc-option" id="tc-as-box"><span>Save as</span><select class="select" id="tc-as"><option value="srt">SRT subtitles</option><option value="vtt">VTT subtitles</option><option value="txt">Text</option></select></label>
+    </div>
+    <div class="tc-find"><span id="tc-found" role="status"></span><input type="search" class="search" id="tc-q" dir="auto" placeholder="Search" aria-label="Search the words"></div>
+  </div>
+  <div class="card tc-lines" id="tc-lines"></div>
+</div>

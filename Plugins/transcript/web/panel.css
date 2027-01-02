@@ -1,0 +1,6 @@
+/* Transcript in Spotlight's window. */
+.tc-wrong.none { color: var(--bad); }
+.tc-again { display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 9px 12px; border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.tc-again:hover, .tc-again:focus-visible { background: rgb(255 255 255 / .05); }
+.tc-again b { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.tc-again span { flex: none; max-width: 40%; overflow: hidden; color: var(--text-3); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }

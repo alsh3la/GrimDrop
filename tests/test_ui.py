@@ -1355,6 +1355,32 @@ with sync_playwright() as p:
     bm(ai="{ ready: false, ollama: [] }"); assert page.is_hidden("#bm-sort") and page.is_visible("#bm-titles"); page.click("[data-bm-look]"); expect("bookmarks.aiLook", "look again"); page.click('[data-bm-get="gemma12"]'); expect("bookmarks.aiFetch {id: gemma12}", "get an AI"); bm(ai="{ ready: false, ollama: [], fetching: 'gemma12', progress: .3 }"); assert "30%" in page.inner_text("#bm-ai"); bm()
     page.click("#bm-file"); expect("bookmarks.save {as: file}", "save"); page.evaluate("() => bmTell({ type: 'saved', name: 'new.html', links: 371, page: false })"); assert "371 links" in page.inner_text("#bm-saved"); page.click("#bm-page"); expect("bookmarks.save {as: page}", "as a page")
     page.click("#bm-close"); page.click("#ask-yes"); page.wait_for_timeout(50); expect("bookmarks.close", "another file")
+    # transcript: an address or a file, its words, searching them, and the options
+    page.evaluate("""async () => { onMessage({ ...adWas, list: [{ ...adWas.list[0], id: "transcript", name: "Transcript", added: true, on: true, runs: true, page: "https://addons.grim.invalid/transcript-12345678" }] });
+      window.tcTell = (message) => onMessage({ type: "addon", id: "transcript", message }); window.tcWas = (await import("https://addons.grim.invalid/transcript-12345678/preview.js")).default; }""")
+    page.wait_for_selector('[data-page="addon-transcript"]'); page.click('[data-page="addon-transcript"]'); expect("transcript.show", "its page is opened")
+    assert page.evaluate("() => [...document.querySelectorAll('#page-addon-transcript [id]')].filter((e) => document.querySelectorAll('#' + e.id).length > 1).length") == 0, "its ids are its own"
+    tc = lambda over="{}", doc="{}": page.evaluate(f"() => {{ const a = tcWas[0]; tcTell({{ ...a, ...{over}, doc: {doc} && {{ ...a.doc, ...{doc} }} }}); }}")
+    fits = lambda: page.evaluate("() => { const m = document.querySelector('.main'); return m.scrollWidth <= m.clientWidth && [...document.querySelectorAll('#page-addon-transcript *')].every((e) => e.getBoundingClientRect().right <= m.getBoundingClientRect().right + 1); }")
+    for name, doc in (("none", "null"), ("words", "{}")):
+        tc(doc=doc); page.evaluate("() => tcTell(tcWas[1])")
+        for width in (2560, 980, 600, 1240):
+            page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(40); assert fits(), f"transcript {name} sticks out at {width}"
+            if shots: page.screenshot(path=os.path.join(shots, f"transcript-{name}-{width}.png"))
+    tc(doc="null"); assert page.is_visible("#tc-none") and page.is_hidden("#tc-does") and page.locator("#tc-recent i").count() == 0, "titles are only text"
+    page.fill("#tc-url", "https://youtu.be/aaaaaaaaaaa"); page.press("#tc-url", "Enter"); expect("transcript.read {url: https://youtu.be/aaaaaaaaaaa}", "read it"); page.click("#tc-pick"); expect("transcript.pick", "choose a file")
+    page.click('[data-tc-again="2"]'); expect("transcript.again {kind: file, id: C:", "one from before"); page.click("#tc-forget"); expect("transcript.forget", "clear the list")
+    tc("{ busy: true }", "null"); assert page.is_disabled("#tc-read") and page.is_disabled("#tc-pick"); page.click("#tc-stop"); expect("transcript.stop", "stop")
+    tc("{ problem: 'No <b>captions</b>' }", "null"); assert page.inner_text("#tc-problem") == "No <b>captions</b>"
+    tc(doc="{ key: 2 }"); expect("transcript.lines", "its words are asked for"); page.evaluate("() => tcTell({ ...tcWas[1], key: 1 })"); assert page.locator(".tc-line").count() == 0, "the words of another one"
+    page.evaluate("() => tcTell({ ...tcWas[1], key: 2 })"); assert page.locator(".tc-line:visible").count() == 8 and page.locator("#tc-lines b").count() == 0 and page.is_hidden("#tc-problem")
+    page.click('.tc-line[data-n="2"]'); expect("transcript.open {line: 2}", "the video at that line")
+    page.fill("#tc-q", "MAP"); page.wait_for_timeout(200); assert page.locator(".tc-line").count() == 3 and page.locator(".tc-line mark").first.inner_text() == "map" and page.inner_text("#tc-found") == "3 lines"
+    page.click('.tc-line[data-n="5"]'); expect("transcript.open {line: 5}", "the right one while searching"); page.fill("#tc-q", "(.*"); page.wait_for_timeout(200); assert "Nothing with these words" in page.inner_text("#tc-lines"); page.fill("#tc-q", ""); page.wait_for_timeout(200)
+    page.click("#tc-times"); expect("transcript.times {on: false}", "without times"); tc("{ times: false }", "{ key: 2 }"); assert page.locator(".tc-line time").count() == 0 and page.locator(".tc-line").count() == 8
+    page.select_option("#tc-track", "en.auto"); expect("transcript.track {id: en.auto}", "another language"); page.select_option("#tc-as", "txt"); expect("transcript.saveAs {type: txt}", "save as text")
+    page.click("#tc-copy"); expect("transcript.copy", "copy"); page.click("#tc-save"); expect("transcript.save", "save"); page.evaluate("() => tcTell({ type: 'done', text: 'Copied' })"); page.click("#tc-close"); expect("transcript.close", "another one")
+    tc(doc="{ key: 3, kind: 'file', timed: false, tracks: [], track: null }"); page.evaluate("() => tcTell({ ...tcWas[1], key: 3 })"); assert page.is_hidden("#tc-track-box") and page.is_hidden("#tc-times-box") and page.is_hidden("#tc-as-box") and page.locator("button.tc-line").count() == 0 and page.locator(".tc-line time").count() == 0
     page.evaluate("() => { onMessage(adWas); adIs({ added: true, on: true, runs: true, page: 'https://addons.grim.invalid/ask-grim-12345678' }); }"); page.wait_for_selector('[data-page="addon-ask-grim"]')
 
     # turned off: its page is gone, its place in the sidebar is kept
@@ -1382,6 +1408,14 @@ with sync_playwright() as p:
     spot.evaluate("() => onMessage({ type: 'results', seq, items: [{ id: 'panel:ask-grim', kind: 'panel', title: 'Ask Grim', svg: PANEL.icon }] })"); spot.fill("#q", "why so slow"); spot.evaluate("() => onMessage({ type: 'results', seq, items: [{ id: 'panel:ask-grim', kind: 'panel', title: 'Ask Grim', svg: '' }] })"); spot.press("#q", "Enter"); spot.wait_for_timeout(60)
     assert any('"panel","id":"ask-grim","text":"why so slow"' in t for t in told); spot.evaluate("() => { says({}); onMessage({ type: 'panel', panel: PANEL, text: 'why so slow' }); says({}); }"); spot.wait_for_timeout(60)
     assert spot.is_visible("#panel") and any('"ask","data":{"text":"why so slow"}' in t for t in told), told[-4:]
+    # transcript in the same window: what was read before, an address, and something that isn't one
+    spot.evaluate("() => { window.TC = { id: 'transcript', icon: '', page: 'https://addons.grim.invalid/transcript-12345678', placeholder: 'Paste' }; onMessage({ type: 'show', accent: 'violet', panel: TC }); }"); spot.wait_for_selector("#panel .none"); told.clear()
+    spot.fill("#q", "hello"); spot.press("#q", "Enter"); spot.wait_for_timeout(60); assert "isn't the address" in spot.inner_text("#panel") and not any('"read"' in t for t in told), told
+    spot.fill("#q", "https://youtu.be/aaaaaaaaaaa"); assert "isn't the address" not in spot.inner_text("#panel"); spot.press("#q", "Enter"); spot.wait_for_timeout(60); did = [t for t in told if '"size"' not in t]; assert '"read","data":{"url":"https://youtu.be/aaaaaaaaaaa"}' in did[-2] and '"panelPage"' in did[-1], did
+    spot.evaluate("() => onMessage({ type: 'panelSays', message: { type: 'all', recent: [{ kind: 'video', id: 'aaaaaaaaaaa', title: 'One <i>x</i>', about: 'Me' }] } })"); assert spot.locator("#panel i").count() == 0
+    if shots:
+        spot.screenshot(path=os.path.join(shots, "transcript-spotlight.png"))
+    spot.click("#panel .tc-again"); spot.wait_for_timeout(60); did = [t for t in told if '"size"' not in t]; assert '"again","data":{"kind":"video","id":"aaaaaaaaaaa"}' in did[-2] and '"panelPage"' in did[-1], did
     spot.close()
 
     # remote: installing, on and off, the ways in, who is connected, the options
