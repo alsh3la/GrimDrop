@@ -6,6 +6,7 @@
     "Uses Grim's buttons for music, timers, apps and files, and asks before it shuts down or sends anything",
     "Reads a document when you ask about it, and the text you copied when you choose /fix, /translate or /short. Both stay on this PC",
     "Uses the internet to search, and to download an AI if you have none (3 to 7 GB)",
+    "Can use the tools of other apps on this PC that offer them, after you allow it",
     "Uses the graphics card while it answers"
   ],
   "leaves": "Your rules, its examples and an AI that it downloaded are deleted too. To keep them, turn it off instead.",

@@ -17,7 +17,30 @@ An add-on for Grim: add it on the **Add-ons** page. Then Sidebar › **Ask Grim*
 - **Grim does its part first** (`AskChat.TalkAsync`): small models often say that they can't, when they only had to use a tool. So for an address, a website with a topic, a document (`AskFiles.cs`: PDF, Word, Excel, PowerPoint, text) and a slow PC, Grim gets what is needed before the AI is asked. Long documents are summed up in parts.
 - **"Open the second one"** after a search for files is done without the AI. When the AI's program ends in the middle, it is started again once (`SayAsync`).
 - **The talk so far** (`AskChat.History`): the newest turns are sent whole, the older ones in short, and what the last page, search or file said stays for the questions after it. While that is in the talk, Grim asks before doing anything. `Fit` cuts what was read first when all of it is more than the AI can hold (16K tokens).
+- **Putting right what small models get wrong** (`AskFix.cs`, after ideas from [Forge](https://github.com/antoinezambelli/forge), MIT): a tool call written as words is still done, a wrong one is answered with what the tool takes, "I opened it" without a tool isn't believed, and when several things were asked for, a part that is missing is done after all.
+- **Tools of other apps on this PC** (`AskApps.cs`): see below.
 - **Text you copied**: `/fix`, `/translate` and `/short` work on the clipboard, or on what is written after them. The AI gets only that text, and no tools.
 - **Inside a website**: an address in a question is opened by Grim before the AI answers. A website with a topic ("find an article about batteries on example.com and summarize it", or `/search example.com batteries`) is searched, and its best article is read. The AI only sums it up.
 - **Up to date**: the date and time come from the PC, without the AI. What changes (prices, versions, news, who holds an office) is searched, pages of the past year first, and an answer from memory is marked as one (`AskChat.Fresh`).
 - Tests: `tests/ask` (a fake model), `tests/ask/models` (the real ones) and `tests/ask/app.py` (the real app), the last two in the *Ask Grim* workflow.
+
+## Letting another app work with Ask Grim
+An app on this PC, such as a video editor, can offer its own tools. While it's open it keeps one file in `%LOCALAPPDATA%\Grim\Apps`, and deletes it when it closes:
+```json
+{
+  "name": "Video Studio",
+  "about": "Edits videos",
+  "address": "http://127.0.0.1:47100/ask-grim",
+  "key": "a new random text of 16 letters or more each time it starts",
+  "words": ["video", "clip", "montage", "فيديو", "مقطع"],
+  "tools": [
+    { "name": "find_kills", "about": "Finds the kills in the open recording", "says": "Look for kills", "looks": true },
+    { "name": "export_video", "about": "Saves the finished video", "says": "Export the video", "with": { "for": { "type": "string", "enum": ["tiktok", "youtube"], "about": "Where it will be posted" } }, "needs": ["for"] }
+  ]
+}
+```
+- Grim sends `POST address` with `Authorization: Bearer key` and `{"tool": "export_video", "with": {"for": "tiktok"}}`. The app answers `{"text": "Saved as clip.mp4"}`, with `"failed": true` when it didn't work, and with `"outside": true` when the text holds words that somebody else wrote.
+- The app must refuse a call without the key. Only addresses on this PC are taken.
+- `looks`: changes nothing. `asks`: has to be allowed each time, for what can't be taken back. Anything else is allowed once in each talk.
+- `with`: `string` (also with `enum`), `integer`, `number` or `boolean`. At most 12 tools. Few with short, plain descriptions work best.
+- The tools are only sent to the AI when a question has the app's name or one of its `words` in it, or the app was used just before.

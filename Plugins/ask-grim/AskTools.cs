@@ -13,12 +13,16 @@ public sealed record AskTool(string Name, string About, string Parameters)
     /// What it is about to do, in plain words.
     public Func<JsonObject, string> Says { get; init; } = _ => "Working";
     public bool Web { get; init; }
+    /// The other app on this PC that does it (AskApps.cs). Null when Grim does.
+    public string? App { get; init; }
 }
 
 /// What a tool came back with: the words for the AI, and the links the person can press.
 public sealed record AskResult(string Text, bool Failed = false, IReadOnlyList<AskLink>? Links = null, string? Note = null)
 {
     public static AskResult Wrong(string text) => new(text, true);
+    /// Has words in it that somebody else wrote, such as the text in a video: nothing is done after it without a click.
+    public bool Outside { get; init; }
 }
 public sealed record AskLink(string Title, string Url);
 
@@ -166,6 +170,12 @@ public static class AskTools
                     else if (value is JsonValue s && s.GetValueKind() == JsonValueKind.String && int.TryParse(s.ToString(), out var i)) args[key] = i;
                     else if (value is null) args.Remove(key);
                     else return $"{key} must be a whole number.";
+                    break;
+                case "number":
+                    if (value is JsonValue x && x.GetValueKind() == JsonValueKind.Number) break;
+                    if (value is null) args.Remove(key);
+                    else if (double.TryParse(value.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var f) && double.IsFinite(f)) args[key] = f;
+                    else return $"{key} must be a number.";
                     break;
                 case "boolean":
                     if (value?.GetValueKind() is JsonValueKind.True or JsonValueKind.False) break;

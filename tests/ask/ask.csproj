@@ -10,7 +10,7 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);models\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\Plugins\shared\*.cs;..\..\Plugins\ask-grim\AskChat.cs;..\..\Plugins\ask-grim\AskMemory.cs;..\..\Plugins\ask-grim\AskTasks.cs;..\..\Plugins\ask-grim\AskFiles.cs;..\..\Plugins\ask-grim\AskQuick.cs;..\..\Plugins\ask-grim\AskRules.cs;..\..\Plugins\ask-grim\AskStart.cs;..\..\Plugins\ask-grim\AskTools.cs;..\..\ProcessJob.cs" LinkBase="App" />
+    <Compile Include="..\..\Plugins\shared\*.cs;..\..\Plugins\ask-grim\AskChat.cs;..\..\Plugins\ask-grim\AskFix.cs;..\..\Plugins\ask-grim\AskApps.cs;..\..\Plugins\ask-grim\AskMemory.cs;..\..\Plugins\ask-grim\AskTasks.cs;..\..\Plugins\ask-grim\AskFiles.cs;..\..\Plugins\ask-grim\AskQuick.cs;..\..\Plugins\ask-grim\AskRules.cs;..\..\Plugins\ask-grim\AskStart.cs;..\..\Plugins\ask-grim\AskTools.cs;..\..\ProcessJob.cs" LinkBase="App" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <ProjectReference Include="..\..\Plugins\GrimPlugin\GrimPlugin.csproj" />
   </ItemGroup>
