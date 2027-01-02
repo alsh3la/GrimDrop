@@ -22,16 +22,17 @@ public sealed class LocalAi : IDisposable
     private readonly IGrim _grim;
     private readonly string _file;
     private readonly Timer _idle;
-    private readonly AiOllama _ollama = new();
+    private readonly AiOllama _ollama;
     private Config _config = new();
     private CancellationTokenSource? _fetch;
     private DateTime _used = DateTime.UtcNow;
     private int _working;
     private string? _otherLoaded;
 
-    public LocalAi(IGrim grim)
+    public LocalAi(IGrim grim, AiOllama? ollama = null)
     {
         _grim = grim;
+        _ollama = ollama ?? new();
         var folder = grim.Shared("ai");
         Directory.CreateDirectory(folder);
         _file = Path.Combine(folder, "ai.json");
@@ -48,6 +49,9 @@ public sealed class LocalAi : IDisposable
 
     public AiEngine Engine { get; }
     public IReadOnlyList<AiOllama.Model> Others { get; private set; } = [];
+    /// Ollama: "looking", "opening", "on", "closed" (on this PC, but it doesn't answer) or "none".
+    public string Place { get; private set; } = "looking";
+    private bool _looking;
     /// The graphics card's whole memory in GB; 0 when it can't be read.
     public double Room { get; private set; }
     public string? Fetching { get; private set; }
@@ -68,21 +72,37 @@ public sealed class LocalAi : IDisposable
     /// For the page: what there is, and what is chosen.
     public object View() => new
     {
-        model = _config.Model, name = ModelName, ready = Ready, loaded = Loaded, fetching = Fetching, progress = Math.Round(Progress, 3), problem = Problem, keep = _config.KeepMinutes, _config.InGames,
-        models = AiEngine.Models.Select(m => new { m.Id, m.Name, m.About, m.Gigabytes, m.Memory, here = Engine.Here(m), begun = Engine.Begun(m) }),
+        model = _config.Model, name = ModelName, ready = Ready, loaded = Loaded, fetching = Fetching, progress = Math.Round(Progress, 3), problem = Problem, place = Place, keep = _config.KeepMinutes, _config.InGames,
+        models = AiEngine.Models.Select(m => new { m.Id, m.Name, m.About, m.Gigabytes, m.Memory, here = Engine.Here(m), begun = Engine.Begun(m), other = Others.FirstOrDefault(o => o.Name == m.InOllama)?.Name }),
         ollama = Others.Select(m => new { id = AiOllama.Prefix + m.Name, m.Name, gigabytes = Math.Round(m.Gigabytes, 1), m.Tools, tooBig = Room > 0 && m.Gigabytes > Room * .9 }),
     };
 
     /// Looks what Ollama has. When nothing was downloaded for Grim yet, one of those is used.
-    public async Task LookAsync()
+    /// Ollama is opened for it when there's no other AI to use, or when that was asked for.
+    public async Task LookAsync(bool open = false)
+    {
+        if (_looking) return;
+        _looking = true;
+        try { await LookNowAsync(open); } finally { _looking = false; }
+    }
+
+    private async Task LookNowAsync(bool open)
     {
         Read();                                                                                // another add-on may have chosen
-        if (Room == 0) Room = double.TryParse((await _grim.DoAsync("graphics_memory", [])).Text, CultureInfo.InvariantCulture, out var gb) ? gb : 0;
-        var others = await Task.Run(_ollama.ListAsync) ?? [];
+        try { if (Room == 0) Room = double.TryParse((await _grim.DoAsync("graphics_memory", [])).Text, CultureInfo.InvariantCulture, out var gb) ? gb : 0; }
+        catch (Exception ex) { Log.Quiet(ex); }
+        var found = await Task.Run(_ollama.ListAsync);
+        if (found is null && _ollama.Installed && (open || Other is not null || (!Ready && Fetching is null)))
+        {
+            _grim.Run(() => { Place = "opening"; Changed?.Invoke(); });
+            found = await Task.Run(_ollama.OpenAsync);
+        }
+        var place = found is not null ? "on" : _ollama.Installed ? "closed" : "none";
+        var others = found ?? [];
         _grim.Run(() =>
         {
-            Others = others;
-            if (!Ready && Fetching is null && Engine.Begun(Model) == 0 && AiOllama.Best(others, Room > 0 ? Room : 8) is { } best) Set("model", false, AiOllama.Prefix + best.Name);
+            (Others, Place) = (others, place);
+            if (!Ready && Fetching is null && Engine.Begun(Model) == 0 && AiOllama.Best(others, Room > 0 ? Room : 10) is { } best) Set("model", false, AiOllama.Prefix + best.Name);
             Changed?.Invoke();
         });
     }
@@ -94,7 +114,7 @@ public sealed class LocalAi : IDisposable
         if (Paused) throw new InvalidOperationException("A game is running, so the graphics memory is left to it. Ask again after it, or let the AI work while a game runs.");
         if (Other is { } other)
         {
-            if (await _ollama.ListAsync() is not { } all) throw new InvalidOperationException("Ollama isn't running. Open it, then ask again.");
+            if (await _ollama.OpenAsync() is not { } all) throw new InvalidOperationException("Ollama isn't running. Open it, then ask again.");
             if (all.FirstOrDefault(m => m.Name == other) is not { } model) throw new InvalidOperationException($"{other} isn't in Ollama any more. Choose another model.");
             _otherLoaded = other;
             return _ollama.Route(model, _config.KeepMinutes);
@@ -163,7 +183,7 @@ public sealed class LocalAi : IDisposable
         string T(string key) => data[key]?.ToString() ?? "";
         switch (what)
         {
-            case "aiLook": await LookAsync(); return true;
+            case "aiLook": await LookAsync(open: true); return true;
             case "aiFetch": await FetchAsync(T("id")); return true;
             case "aiFetchStop": _fetch?.Cancel(); return true;
             case "aiRemove": Remove(T("id")); return true;

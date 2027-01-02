@@ -81,3 +81,35 @@ jobs:
           name: ask
           path: shots
           if-no-files-found: ignore
+
+  # Ollama is on the PC but closed: the page has to find what it has.
+  closed-ollama:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Get Ollama and a small model, and close it
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o setup.exe https://ollama.com/download/OllamaSetup.exe
+          if ($LASTEXITCODE) { throw 'No Ollama' }
+          Start-Process .\setup.exe -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES' -Wait
+          & "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" pull qwen3.5:0.8b 2>&1 | Select-Object -Last 1
+          Get-Process 'ollama*' -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 3
+          if (Get-Process 'ollama*' -ErrorAction SilentlyContinue) { throw 'Ollama is still open' }
+      - name: Ask Grim opens it
+        shell: pwsh
+        run: |
+          pip install --quiet playwright pillow
+          dotnet build Drop.csproj -c Debug -p:Platform=x64 -o app -v q --nologo
+          if ($LASTEXITCODE) { throw 'The build failed' }
+          python Plugins/pack.py app\Plugins
+          if ($LASTEXITCODE) { throw 'The add-ons failed' }
+          python tests/ask/app.py app\Grim.exe shots qwen3.5:0.8b

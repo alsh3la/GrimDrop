@@ -23,6 +23,13 @@ data = pathlib.Path(os.environ["LOCALAPPDATA"], "Grim")
 data.mkdir(exist_ok=True)
 (data / "settings.json").write_text(json.dumps({"Onboarded": True}), encoding="utf-8")
 PORT, failed = 9335, 0
+CLOSED = sys.argv[3] if len(sys.argv) > 3 else None          # a model in an Ollama that is closed: only that is tried
+
+
+class Done(Exception):
+    pass
+
+
 user32 = ctypes.windll.user32
 
 
@@ -80,6 +87,15 @@ try:
         check(page.evaluate("addOns.list.find((a) => a.id === 'ask-grim').shortcut") == "Ctrl + Alt + G", "its shortcut works", page.evaluate("addOns.list"))
         page.click('[data-page="addon-ask-grim"]')
         page.wait_for_function("() => said.all && said.talk", timeout=30000)
+        if CLOSED:
+            try:
+                page.wait_for_function("() => said.talk.ready || said.all.ai.place === 'closed'", timeout=90000)
+            except Exception as e:
+                print("    ", str(e)[:200])
+            page.screenshot(path=str(shots / "ollama.png"))
+            ai = page.evaluate("said.all.ai")
+            check(ai["place"] == "on" and ai["model"] == f"ollama:{CLOSED}" and page.is_visible("#ak-bar"), "a closed Ollama is opened and its model used", ai)
+            raise Done
         check(len(page.evaluate("said.all.rules.map((r) => r.name)")) == 4, "the first rules are there", page.evaluate("said.all.rules"))
         check(page.is_visible("#ak-get"), "it asks for a model first")
         page.screenshot(path=str(shots / "1-choose.png"))
@@ -163,6 +179,8 @@ try:
         page.wait_for_function("() => said.all", timeout=30000)
         check(page.is_visible("#bm-pick") and page.evaluate("said.all.file") is None, "Bookmarks asks for a file", page.evaluate("said.all"))
         page.screenshot(path=str(shots / "6-bookmarks.png"))
+except Done:
+    pass
 finally:
     grim.kill()
     grim.wait()

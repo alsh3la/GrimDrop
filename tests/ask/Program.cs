@@ -298,6 +298,22 @@ using (var ollama = new AiOllama(here))
     using var none = new AiOllama("http://127.0.0.1:9"); Check("no Ollama", await none.ListAsync() is null);
     Check("its port", AiOllama.Port(null) == 11434 && AiOllama.Port("0.0.0.0:5000") == 5000 && AiOllama.Port("somewhere.example") == 11434);
 }
+{
+    // Closed at first: it's opened when there is no other AI, and its model is chosen
+    var (shown, opened) = (new TestGrim(Path.Combine(folder, "look")), 0);
+    var late = Free();
+    AiOllama Closed(bool works) => new($"http://127.0.0.1:{late}") { Opener = () => () => { opened++; if (works) _ = ServeTagsAsync(late); return Task.CompletedTask; } };
+    using (var local = new LocalAi(shown, new AiOllama("http://127.0.0.1:9") { Opener = () => null })) { Check("looks first", local.Place == "looking"); await local.LookAsync(); Check("no Ollama on this PC is said", local is { Place: "none", Ready: false }, local.Place); }
+    using (var local = new LocalAi(shown, new AiOllama("http://127.0.0.1:9") { Opener = () => () => throw new IOException("no") })) { await local.LookAsync(); Check("one that can't be opened is said", local is { Place: "closed", Ready: false }, local.Place); }
+    using (var local = new LocalAi(shown, Closed(true)))
+    {
+        List<string> places = []; local.Changed += () => places.Add(local.Place);
+        await local.LookAsync();
+        Check("a closed Ollama is opened and its model chosen, one broken model hides nothing", opened == 1 && places.First() == "opening" && local is { Place: "on", Ready: true, ModelName: "qwen3.5:9b" }, $"{opened} {string.Join(",", places)} {local.ModelName}");
+        Check("the same model isn't offered as a download", System.Text.Json.JsonSerializer.SerializeToNode(local.View())!["models"]!.AsArray().Count(m => m!["other"]?.ToString() == "qwen3.5:9b") == 1);
+        await local.LookAsync(); Check("and not opened twice", opened == 1);
+    }
+}
 bool Public(string a) => Internet.IsPublic(IPAddress.Parse(a));
 Check("which addresses are the internet", Public("1.1.1.1") && Public("2606:4700::1111") && !new[] { "10.0.0.1", "192.168.1.1", "172.20.1.1", "100.100.1.1", "169.254.1.1", "::1", "fe80::1", "fd00::1", "::ffff:192.168.1.1", "0.0.0.0" }.Any(Public));
 var longText = string.Join('\n', Enumerable.Range(0, 200).Select(i => i == 150 ? "The price of the moon is 42" : $"Line {i} about nothing at all"));
@@ -328,3 +344,38 @@ using (var engine = new AiEngine(Path.Combine(folder, "engine")) { OtherProgram 
 Directory.Delete(folder, recursive: true);
 Console.WriteLine(failed == 0 ? $"All {passed} good" : $"{failed} failed, {passed} good");
 return failed == 0 ? 0 : 1;
+
+static int Free() { var l = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0); l.Start(); var p = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop(); return p; }
+
+// An Ollama that tells what a model can only one at a time, and not at all for one of them
+static async Task ServeTagsAsync(int port)
+{
+    var site = new HttpListener(); site.Prefixes.Add($"http://127.0.0.1:{port}/"); site.Start();
+    while (true)
+    {
+        var c = await site.GetContextAsync();
+        var asked = await new StreamReader(c.Request.InputStream).ReadToEndAsync();
+        var says = c.Request.Url!.AbsolutePath == "/api/tags" ? """{"models":[{"name":"broken:1b","size":1000000000},{"name":"qwen3.5:9b","size":6600000000}]}""" : asked.Contains("broken") ? "oops" : """{"capabilities":["completion","tools","thinking"]}""";
+        c.Response.ContentType = "application/json"; c.Response.OutputStream.Write(Encoding.UTF8.GetBytes(says)); c.Response.Close();
+    }
+}
+
+sealed class TestGrim(string folder) : GrimPlugins.IGrim
+{
+    public string Folder => Directory.CreateDirectory(folder).FullName;
+    public string Shared(string name) => Directory.CreateDirectory(Path.Combine(folder, name)).FullName;
+    public void Show(object message) { }
+    public void Run(Action what) { lock (this) what(); }
+    public void Notice(string title, string text) { }
+    public void Log(string text, Exception? problem = null) { }
+    public bool Watched => true;
+    public bool GameRunning => false;
+    public event Action? GameChanged { add { } remove { } }
+    public void TogglePanel() { }
+    public void OpenLink(string url) { }
+    public void Copy(string text) { }
+    public void ShowInFolder(string path) { }
+    public Task<string?> PickFileAsync(params string[] types) => Task.FromResult<string?>(null);
+    public Task<string?> SaveFileAsync(string name) => Task.FromResult<string?>(null);
+    public Task<GrimPlugins.GrimAnswer> DoAsync(string what, JsonObject with, CancellationToken ct = default) => throw new InvalidOperationException("no graphics card");
+}

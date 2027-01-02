@@ -1278,6 +1278,10 @@ with sync_playwright() as p:
     page.evaluate("() => tell(was[0])"); page.click("#ak-new"); expect("ask-grim.clear", "a new talk")
     page.evaluate("() => tell({ ...was[0], turns: [] })"); assert page.is_visible("#ak-empty"); page.click("#ak-first [data-try] >> nth=0"); expect("ask-grim.ask {text: Write a PowerShell script that lists my 10 biggest files}", "an example")
     page.evaluate("() => tell({ ...was[0], ready: false, turns: [] })"); assert page.is_visible("#ak-get") and page.is_hidden("#ak-bar"); page.click('#ak-get [data-ak-get="qwen4"]'); expect("ask-grim.aiFetch {id: qwen4}", "download one")
+    akPlace = lambda place: page.evaluate("(place) => tell({ ...was[1], ai: { ...was[1].ai, ready: false, ollama: [], place } })", place)
+    akPlace("opening"); assert "Opening Ollama" in page.inner_text("#ak-get") and page.locator("#ak-get [data-ak-look]").count() == 0
+    akPlace("closed"); page.click("#ak-get [data-ak-look]"); expect("ask-grim.aiLook", "open Ollama")
+    page.evaluate("() => tell({ ...was[1], ai: { ...was[1].ai, models: was[1].ai.models.map((m) => ({ ...m, other: m.id === 'qwen4' ? 'qwen3.5:4b' : null })) } })"); assert page.locator('#ak-get [data-ak-get="qwen4"]').count() == 0 and "You have this one in Ollama" in page.inner_text("#ak-get"); page.evaluate("() => tell(was[1])")
     page.click('#ak-get [data-ak-use="ollama:qwen3.8:27b"]'); expect("ask-grim.aiSet {key: model, text: ollama:qwen3.8:27b}", "one from Ollama")
     page.evaluate("() => { tell(was[0]); tell({ ...was[1], ai: { ...was[1].ai, fetching: 'gemma12', progress: .3 } }); }"); page.click('#ak-tabs [data-tab="options"]'); assert "30%" in page.inner_text("#ak-models"); page.click("#ak-models [data-ak-stop]"); expect("ask-grim.aiFetchStop", "stop the download")
     page.evaluate("() => tell(was[1])"); page.click('#ak-models [data-ak-remove="qwen9"]'); page.click("#ask-yes"); expect("ask-grim.aiRemove {id: qwen9}", "remove a model")
@@ -1335,7 +1339,7 @@ with sync_playwright() as p:
     page.click("#bm-suggest"); expect("bookmarks.folders", "suggest folders"); page.fill("#bm-folders", "Games\nWork"); bm("{ done: 1 }"); assert page.input_value("#bm-folders") == "Games\nWork", "what was typed stays"
     page.click("#bm-sort"); page.click("#ask-yes"); page.wait_for_timeout(50); expect("bookmarks.sort {folders: Games\nWork}", "sort")
     page.click('[data-bm-option="barToo"]'); expect("bookmarks.option {key: barToo, on: true}", "the bar too"); page.click("#bm-games"); expect("bookmarks.aiSet {key: inGames, on: true}", "in games")
-    bm(ai="{ ready: false, ollama: [] }"); assert page.is_hidden("#bm-sort") and page.is_visible("#bm-titles"); page.click('[data-bm-get="gemma12"]'); expect("bookmarks.aiFetch {id: gemma12}", "get an AI"); bm(ai="{ ready: false, ollama: [], fetching: 'gemma12', progress: .3 }"); assert "30%" in page.inner_text("#bm-ai"); bm()
+    bm(ai="{ ready: false, ollama: [] }"); assert page.is_hidden("#bm-sort") and page.is_visible("#bm-titles"); page.click("[data-bm-look]"); expect("bookmarks.aiLook", "look again"); page.click('[data-bm-get="gemma12"]'); expect("bookmarks.aiFetch {id: gemma12}", "get an AI"); bm(ai="{ ready: false, ollama: [], fetching: 'gemma12', progress: .3 }"); assert "30%" in page.inner_text("#bm-ai"); bm()
     page.click("#bm-file"); expect("bookmarks.save {as: file}", "save"); page.evaluate("() => bmTell({ type: 'saved', name: 'new.html', links: 371, page: false })"); assert "371 links" in page.inner_text("#bm-saved"); page.click("#bm-page"); expect("bookmarks.save {as: page}", "as a page")
     page.click("#bm-close"); page.click("#ask-yes"); page.wait_for_timeout(50); expect("bookmarks.close", "another file")
     page.evaluate("() => { onMessage(adWas); adIs({ added: true, on: true, runs: true, page: 'https://addons.grim.invalid/ask-grim-12345678' }); }"); page.wait_for_selector('[data-page="addon-ask-grim"]')

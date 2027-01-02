@@ -95,10 +95,10 @@ const akBig = (gb) => `${Number(gb).toFixed(1)} GB`;
 
 function akModel(m) {
   const fetching = ak.fetching === m.id, mine = ak.model === m.id, id = esc(m.id);
-  const state = fetching ? `Downloading, ${Math.floor(ak.progress * 100)}% of ${akBig(m.gigabytes)}` : m.here ? (ak.loaded === m.id ? "In the memory now" : mine ? "Answers your questions" : "Downloaded") : `${akBig(m.gigabytes)} download`;
+  const state = fetching ? `Downloading, ${Math.floor(ak.progress * 100)}% of ${akBig(m.gigabytes)}` : m.here ? (ak.loaded === m.id ? "In the memory now" : mine ? "Answers your questions" : "Downloaded") : m.other ? "You have this one in Ollama" : `${akBig(m.gigabytes)} download`;
   const act = fetching ? '<button class="btn small" data-ak-stop>Stop</button>'
     : m.here ? `${mine ? "" : `<button class="btn small" data-ak-use="${id}">Use this one</button>`}<button class="icon-btn" data-ak-remove="${id}" title="Remove ${esc(m.name)}" aria-label="Remove ${esc(m.name)}">${grim.icons.trash}</button>`
-    : `<button class="btn small${mine ? " primary" : ""}" data-ak-get="${id}"${ak.fetching ? " disabled" : ""}>${m.begun > 0 ? "Go on downloading" : "Download"}</button>`;
+    : m.other ? "" : `<button class="btn small${mine ? " primary" : ""}" data-ak-get="${id}"${ak.fetching ? " disabled" : ""}>${m.begun > 0 ? "Go on downloading" : "Download"}</button>`;
   return `<div class="ak-model${mine && m.here ? " on" : ""}"><div><div class="row-title">${esc(m.name)}</div><div class="row-sub">${esc(m.about)}</div><div class="ak-facts"><span>${esc(state)}</span><span>About ${Number(m.memory)} GB of graphics memory</span></div></div><div class="btn-row">${act}</div>${fetching ? `<progress max="1" value="${Number(ak.progress)}"></progress>` : ""}</div>`;
 }
 
@@ -109,12 +109,20 @@ function akOther(m) {
   return `<div class="ak-model${mine ? " on" : ""}"><div><div class="row-title">${esc(m.name)}</div><div class="row-sub">${warn || "Already on this PC, in Ollama"}</div><div class="ak-facts"><span>${ak.loaded === m.id ? "In the memory now" : mine ? "Answers your questions" : "Downloaded"}</span><span>${akBig(m.gigabytes)}</span></div></div><div class="btn-row">${mine ? "" : `<button class="btn small" data-ak-use="${id}">Use this one</button>`}</div></div>`;
 }
 
+/** What is going on with Ollama, when none of its models are shown. */
+function akPlace() {
+  const look = (text) => `<button class="btn small" data-ak-look>${text}</button>`;
+  const says = { looking: ["Looking for models in Ollama…", ""], opening: ["Opening Ollama to see which models you have…", ""], closed: ["Ollama is on this PC, but it doesn't answer. Open it to use its models here.", look("Open Ollama")],
+    on: ["Ollama has no model yet.", look("Look again")], none: ["Do you have a model in Ollama? Open Ollama, and it shows here.", look("Look again")] }[ak.place];
+  return ak.ollama.length || !says ? "" : `<div class="ak-place" role="status"><span>${says[0]}</span>${says[1]}</div>`;
+}
+
 const AK_USES = { always: "With every question", coding: "Only for code", never: "Off" };
 
 function renderAll(m) {
   ak = m.ai;
   ak.rules = m.rules;
-  const models = ak.ollama.map(akOther).join("") + ak.models.map(akModel).join("");
+  const models = akPlace() + ak.ollama.map(akOther).join("") + ak.models.map(akModel).join("");
   html($("ak-models"), models);
   html($("ak-get-models"), models);
   $("ak-problem").textContent = ak.problem || "";
@@ -197,11 +205,12 @@ export default function (g, root) {
   $("ak-stop").onclick = () => send("stop");
   $("ak-new").onclick = () => { akWrongClose(); send("clear"); $("ak-q").focus(); };
   root.addEventListener("click", async (e) => {
-    const b = e.target.closest("[data-try], [data-ak-get], [data-ak-stop], [data-ak-use], [data-ak-remove], [data-rule]");
+    const b = e.target.closest("[data-try], [data-ak-get], [data-ak-stop], [data-ak-use], [data-ak-remove], [data-ak-look], [data-rule]");
     if (!b) return;
     const d = b.dataset;
     if (d.try) akAsk(d.try);
     else if (d.akGet) send("aiFetch", { id: d.akGet });
+    else if ("akLook" in d) send("aiLook");
     else if ("akStop" in d) send("aiFetchStop");
     else if (d.akUse) send("aiSet", { key: "model", text: d.akUse });
     else if (d.akRemove) { const m = ak.models.find((x) => x.id === d.akRemove); if (await grim.confirm(`Remove ${m.name}?`, `This frees ${akBig(m.gigabytes)}. You can download it again.`, "Remove", true)) send("aiRemove", { id: m.id }); }
