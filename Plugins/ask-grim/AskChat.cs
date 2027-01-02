@@ -84,7 +84,7 @@ public sealed partial class AskChat
     }
     [GeneratedRegex(@"\b20[12]\d\b")] private static partial Regex Year();
 
-    private const int MostRounds = 12, MostWrong = 4, MostParts = 3, MostResult = 7_000, MostHistory = 14_000, MostQuestion = 8_000, MostTurn = 5_000, MostBrief = 3_000, MostSource = 6_000;
+    private const int MostRounds = 12, MostWrong = 4, MostSearches = 3, MostParts = 3, MostResult = 7_000, MostHistory = 14_000, MostQuestion = 8_000, MostTurn = 5_000, MostBrief = 3_000, MostSource = 6_000;
 
     private readonly Func<CancellationToken, Task<AiRoute>> _engine;
     private readonly AskRules _rules;
@@ -131,7 +131,7 @@ public sealed partial class AskChat
         catch (Exception ex)
         {
             Log.Error("ask", "An answer failed", ex);
-            (state, problem) = ("failed", ex is HttpRequestException or JsonException ? "The AI stopped in the middle. Ask again." : ex.Message);
+            (state, problem) = ("failed", ex is HttpRequestException or JsonException or IOException ? "The AI stopped in the middle. Ask again." : ex.Message);
         }
         _run(() =>
         {
@@ -295,6 +295,7 @@ public sealed partial class AskChat
         await OnUi(() => usedBefore = [.. Turns.TakeWhile(t => t != turn).TakeLast(2).SelectMany(t => t.Steps).Select(s => s.Tool)]);
         tools.AddRange(More(turn.Question, usedBefore));
         _tools = tools;
+        var revived = false;
         var (unmade, unchecked_, wrong) = (false, false, 0);           // what it was already told once, and how often in a row a tool went wrong
         var route = await _engine(ct);
         var think = o.Think == "always" || (o.Think == "hard" && Hard(turn.Question));
@@ -328,7 +329,19 @@ public sealed partial class AskChat
         for (var round = 0; round < MostRounds; round++)
         {
             var last = round == MostRounds - 1 || wrong >= MostWrong;
-            var (text, calls, cut) = await SayAsync(route, turn, messages, last ? [] : tools, think, "", ct);
+            var offered = last ? [] : turn.Steps.Count(s => s.Tool == "web_search") >= MostSearches ? [.. tools.Where(t => t.Name != "web_search")] : tools;
+            (string Text, List<Call> Calls, bool Cut) told;
+            try { told = await SayAsync(route, turn, messages, offered, think, "", ct); }
+            catch (Exception ex) when (ex is HttpRequestException or IOException && !revived && !ct.IsCancellationRequested)
+            {
+                revived = true;
+                Log.Warn("ask", $"The AI stopped in the middle and is started again: {ex.GetType().Name}");
+                await OnUi(() => turn.Text = "");
+                await Task.Delay(Pause, ct);
+                route = await _engine(ct);
+                told = await SayAsync(route, turn, messages, offered, think, "", ct);
+            }
+            var (text, calls, cut) = told;
             // Longer than one answer may be: it goes on where it stopped, so nothing ends in the middle.
             for (var more = 0; cut && calls.Count == 0 && text.Length > 0 && more < MostParts; more++)
             {
@@ -441,6 +454,7 @@ public sealed partial class AskChat
         try { args = JsonNode.Parse(call.Arguments.Trim() is { Length: > 0 } a ? a : "{}") as JsonObject ?? []; }
         catch (JsonException) { return ($"Not done. What you filled in wasn't JSON. {AskFix.Wants(tool)}. Try again.", false); }
         if (AskTools.Problem(tool, args) is { } problem) return ($"Not done. {problem} {AskFix.Wants(tool)}. Call it again, filled in right.", false);
+        if (tool.Name == "web_search" && turn.Steps.Count(s => s.Tool == "web_search") >= MostSearches) return ("You searched enough. Answer from what was found, and say what is still not sure.", false);
         var key = $"{tool.Name}({args.ToJsonString(Plain)})";
         if (!seen.Add(key)) return ("You already did exactly this. Don't do it again; answer the user.", false);
 

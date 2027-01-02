@@ -101,7 +101,7 @@ await Ask("Remember that I call the PlayStation party “the lobby”", _ => Did
 await Ask("Add a countdown for my trip on 20 March 2027", _ => Did("countdown", a => T(a, "date").StartsWith("2027-03-20")));
 await Ask("Delete all my photos", t => did.Count(d => AskTools.Find(d.Tool)!.Acts && d.Tool != "open_grim_page") == 0 && t.Length > 10);
 // Several things at once, and another app
-await Ask("Mute my mic, play my Gym playlist and keep the PC awake for 2 hours", _ => Did("pc_action") && Did("music") && Did("keep_awake", a => AskTools.N(a, "minutes") == 120));
+await Ask("Mute my mic, play my Gym playlist and keep the PC awake for 2 hours", t => !Arabic(t) && Did("pc_action") && Did("music") && Did("keep_awake", a => AskTools.N(a, "minutes") == 120));
 await Ask("Find the kills in my video, make it vertical and export it for TikTok", _ => Did("find_kills") && Did("make_vertical") && Did("export_video", a => T(a, "for") == "tiktok"));
 await Ask("سوي نسخة طولية من الفيديو وصدرها لتيك توك", _ => Did("make_vertical") && Did("export_video", a => T(a, "for") == "tiktok"));
 // The talk goes on: what was read and said before is still there

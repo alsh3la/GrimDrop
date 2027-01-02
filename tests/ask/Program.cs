@@ -375,6 +375,11 @@ var starts = 0; using var dead = new HttpClient { BaseAddress = new Uri($"http:/
 var back = new AskChat(_ => Task.FromResult(starts++ == 0 ? new AiRoute(dead) : route), rules, (t, a, q, ct) => Task.FromResult(new AskResult("Done.")), run => { lock (gate) run(); }) { Pause = TimeSpan.Zero };
 Reset(); script.Enqueue(() => [Said("Here again.")]); await back.AskAsync("hello you"); Check("an AI that ended is started again", back.Turns[^1] is { State: "done", Text: "Here again." } && starts == 2, back.Turns[^1].Problem);
 
+Check("the language of the question", AskRules.Language("Mute my mic") == "English" && AskRules.Language("شغل Gym") == "Arabic" && AskRules.Language("hello يا there my friends") == "English" && AskRules.Language("12?") is null);
+Reset(); script.Enqueue(() => [Said("Half"), """data: {"error":{"message":"the runner has ended"}}"""]); script.Enqueue(() => [Said("All of it.")]); await talk.AskAsync("hello there"); Check("it stops in the middle and goes on", talk.Turns[^1] is { State: "done", Text: "All of it." } && Sent(0).Contains("writes in English"), talk.Turns[^1].Text + talk.Turns[^1].Problem);
+Reset(); for (var i = 0; i < 4; i++) { var n = i; script.Enqueue(() => Tool("web_search", $$"""{"query":"cup {{n}}"}""")); } script.Enqueue(() => [Said("Found.")]); await talk.AskAsync("who won the latest cup"); Check("three searches are enough", did.Count == 3 && Sent(4).Contains("You searched enough") && !Sent(3).Contains("\"name\":\"web_search\",\"description"), string.Join(",", did));
+talk.Clear();
+
 // A long talk
 AskChat.Turn Past(string q, string a, string state = "done") => new() { Question = q, Text = a, State = state };
 talk.Turns.Add(Past("My dog is called Rex", "Nice name."));
