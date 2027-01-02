@@ -33,6 +33,8 @@ public sealed partial class AskChat
         /// working, done, stopped, failed
         public string State { get; set; } = "working";
         public string? Problem { get; set; }
+        /// Details about the person that were kept from this question, and what each took the place of.
+        public List<(string Fact, string? Was)> Kept { get; } = [];
         public double Speed { get; set; }
         public bool? Good { get; set; }
         public bool Coding { get; set; }
@@ -274,7 +276,7 @@ public sealed partial class AskChat
             step.Note = result.Failed ? First(result.Text) : null;
             // Not what the internet said: that must not come back in a later question, where nothing is asked before doing.
             if (!result.Failed && tool.Name == "find_files") turn.Found = First(result.Text, 1500);
-            if (!result.Failed && tool.Acts && o.Learn && tool.Name is not ("remember" or "open_file" or "countdown")) _rules.Did(step.Says, Now());
+            if (!result.Failed && tool.Acts && o.Learn && tool.Name is not ("remember" or "forget" or "open_file" or "countdown")) _rules.Did(step.Says, Now());
         });
         return ((result.Failed ? "FAILED. " : "") + result.Text, tool.Web);
     }

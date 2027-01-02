@@ -130,6 +130,10 @@ public static class AskTools
             "fact": {"type": "string", "description": "One short sentence"}
             """, "fact"))
         { Acts = true, Says = a => $"Remember: {T(a, "fact")}" },
+        new("forget", "Takes back a fact about the user that was remembered. Use it only when the user asks to forget something.", Object("""
+            "fact": {"type": "string", "description": "The fact to forget, in a few words"}
+            """, "fact"))
+        { Acts = true, Says = a => $"Forget: {T(a, "fact")}" },
     ];
 
     public static AskTool? Find(string name) => All.FirstOrDefault(t => t.Name == name);
@@ -182,7 +186,7 @@ public static class AskTools
             "open_file" => N(args, "number") < 1 ? "The first file is number 1." : null,
             "web_search" => Empty("query"),
             "read_page" => Empty("url"),
-            "remember" => Empty("fact"),
+            "remember" or "forget" => Empty("fact"),
             _ => null,
         };
     }

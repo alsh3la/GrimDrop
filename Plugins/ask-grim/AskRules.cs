@@ -101,6 +101,16 @@ public sealed partial class AskRules(string folder, string here)
         Save(LearnedFile, was.Use, was.About, string.Join('\n', was.Text.Split('\n').Where(l => l != line)));
     }
 
+    /// What learned.md has, a fact on each line, the oldest first.
+    public List<string> Facts() => [.. (All().FirstOrDefault(r => r.Name == LearnedFile)?.Text ?? "").Split('\n').Where(l => l.StartsWith("- ")).Select(l => l[2..].Trim()).Where(l => l.Length > 0)];
+
+    /// Another fact in the place of one. Without a new one it's only taken out.
+    public void Swap(string was, string? fact)
+    {
+        if (All().FirstOrDefault(r => r.Name == LearnedFile) is not { } file) return;
+        Save(LearnedFile, file.Use, file.About, string.Join('\n', file.Text.Split('\n').Select(l => l.StartsWith("- ") && l[2..].Trim() == was ? fact is null ? null : $"- {OneLine(fact)}" : l).Where(l => l is not null)));
+    }
+
     // MARK: Learning from use
 
     private Learned Data
@@ -193,7 +203,7 @@ public sealed partial class AskRules(string folder, string here)
         var left = MostInPrompt;
         foreach (var r in All().Where(r => r.Text.Length > 0 && (r.Use == "always" || (r.Use == "coding" && coding))))
         {
-            var text = Cut(r.Text, left);
+            var text = Cut(r.Name == LearnedFile ? Newest(r.Text) : r.Text, left);
             if (text.Length == 0) break;
             left -= text.Length;
             s.Append($"\nThe user's rules, from {r.Name}\n{text}\n");
@@ -201,10 +211,27 @@ public sealed partial class AskRules(string folder, string here)
         return s.ToString();
     }
 
+    private const int MostLearned = 3_500;
+    /// The newest facts that fit. The older ones come with a question that has to do with them.
+    private static string Newest(string text)
+    {
+        if (text.Length <= MostLearned) return text;
+        var at = text.IndexOf('\n', text.Length - MostLearned);
+        return at < 0 ? text[^MostLearned..] : text[(at + 1)..];
+    }
+
+    private List<string> Older(string question)
+    {
+        if (All().FirstOrDefault(r => r.Name == LearnedFile) is not { Use: not "never" } r || r.Text.Length <= MostLearned) return [];
+        var (kept, words) = (Newest(r.Text).Split('\n').ToHashSet(), AskMemory.Roots(question));
+        return [.. r.Text.Split('\n').Where(l => l.StartsWith("- ") && !kept.Contains(l)).Select(l => (Fact: l[2..], Score: AskMemory.Roots(l).Count(words.Contains))).Where(x => x.Score > 0).OrderByDescending(x => x.Score).Take(5).Select(x => x.Fact)];
+    }
+
     /// Goes along with one question: the time, what similar words meant before, and habits.
     public string Hints(string question, DateTime now, bool learn)
     {
         var s = new StringBuilder($"[Now: {now.ToString("dddd d MMMM yyyy, HH:mm", CultureInfo.InvariantCulture)}");
+        if (Older(question) is { Count: > 0 } older) s.Append($"\nKnown about the user: {string.Join("; ", older)}");
         if (learn)
         {
             foreach (var e in Similar(question)) s.Append($"\nBefore, “{e.Question}” meant: {e.Did}");
