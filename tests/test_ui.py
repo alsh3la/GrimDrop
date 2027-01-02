@@ -1242,6 +1242,12 @@ with sync_playwright() as p:
     # add-ons: the list, getting one, its page out of its own folder, its shortcut, its place in the sidebar, and gone again
     page.click('[data-page="home"]'); page.click('[data-page="addons"]'); expect("addonsShow", "look what is published")
     assert page.locator("#ad-list .ad").count() == 2 and page.locator("#ad-list b").count() == 0, "an add-on's words are only text"
+    page.click("#ad-look"); expect("addonsLook", "check for new ones")
+    page.evaluate("() => { window.adFirst = addOns; onMessage({ ...adFirst, looking: true }); }"); assert page.is_disabled("#ad-look")
+    page.evaluate("() => onMessage({ ...adFirst, list: [...adFirst.list, { ...adFirst.list[0], id: 'three', name: 'Three' }] })"); assert page.is_enabled("#ad-look") and page.inner_text("#toast") == "New: Three" and page.locator("#ad-list .ad").count() == 3, page.inner_text("#toast")
+    for over, says in (("{}", "An update is ready: Another <b>one</b>"), ("{ offline: true }", "The list of add-ons couldn't be reached."), ("{ list: [] }", "Nothing new.")):
+        page.click("#ad-look"); page.evaluate(f"() => {{ onMessage({{ ...adFirst, looking: true }}); onMessage({{ ...adFirst, ...{over} }}); }}"); assert page.inner_text("#toast") == says, page.inner_text("#toast")
+    page.evaluate("() => onMessage(adFirst)")
     page.click('[data-id="ask-grim"] [data-ad="add"]'); expect("addonAdd {id: ask-grim}", "add it")
     page.click('[data-id="two"] [data-ad="turn"]'); expect("addonTurn {id: two, on: true}", "turn it on"); page.click('[data-id="two"] [data-ad="update"]'); expect("addonUpdate {id: two}", "the newer one")
     page.click('[data-id="two"] [data-ad="remove"]'); page.click("#ask-yes"); expect("addonRemove {id: two}", "remove it")
