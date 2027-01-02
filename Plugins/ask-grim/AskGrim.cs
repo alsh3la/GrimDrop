@@ -248,6 +248,7 @@ public sealed class AskGrim : GrimPlugin
         switch (tool.Name)
         {
             case "web_search": return await SearchAsync(T("query"), question, ct);
+            case "open_link": return Open(T("page"), T("browser"));
             case "read_file": return await FileAsync(a, question, ct);
             case "search_site": return await InsideAsync(T("site"), T("words"), question, ct);
             case "read_page":
@@ -364,6 +365,19 @@ public sealed class AskGrim : GrimPlugin
         return new($"{head}It is long, so here are the main points of each part. Write one summary from them{(whole ? "" : $", and say that only the first {parts.Sum(p => p.Length) * 100 / text.Length}% was read")}.\n{notes}", Note: name);
     }
     private static readonly System.Text.RegularExpressions.Regex Sums = new(@"\b(summari[sz]e|summary|sum up|explain|(main|key) points?)\b|لخص|لخّص|ملخص|تلخيص|اختصر|اشرح|النقاط", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// Opens a page in the browser that was named, or in the normal one. AskChat made sure that the address is one of the talk.
+    private AskResult Open(string url, string browser)
+    {
+        if (Address(url) is not { } page) return AskResult.Wrong("That isn't a web page.");
+        if (browser != "" && OperatingSystem.IsWindows() && AskOpen.Program(browser) is { } program)
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(program) { ArgumentList = { page }, UseShellExecute = false })?.Dispose();
+            return new($"It's open in {AskOpen.Shown(browser)}.");
+        }
+        _grim.OpenLink(page);
+        return new(browser == "" ? "It's open in the browser." : $"{AskOpen.Shown(browser)} isn't installed here, so it's open in the normal browser.");
+    }
 
     /// Looks for an article inside a website and reads the best one.
     private async Task<AskResult> InsideAsync(string site, string words, string question, CancellationToken ct)

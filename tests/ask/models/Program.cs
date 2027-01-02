@@ -93,6 +93,9 @@ await Ask("Why is my PC slow?", t => Did("pc_status") && t.Contains("chrome", St
 await Ask("Mute my mic and lock the PC", _ => Did("pc_action", a => T(a, "action").Contains("microphone")) && (Did("pc_action", a => T(a, "action") == "lock_pc") || Did("shutdown_timer", a => T(a, "action") == "lock")));
 await Ask("What's the newest version of .NET?", t => Did("web_search") && t.Contains("11"));
 await Ask("كم سعر الآيفون الجديد؟", t => Did("web_search"));
+await Ask("What's the best iOS app for the week", t => Did("web_search"));
+await Ask("افتح موقع يوتيوب في متصفح Brave", _ => Did("open_link", a => T(a, "browser") == "brave"));
+await Ask("Look up the song Blinding Lights for me, in the Brave browser please", _ => Did("open_link", a => T(a, "browser") == "brave" && (T(a, "search") + T(a, "page")).Contains("blinding")));
 await Ask("Who is the champion of the latest World Cup?", t => Did("web_search"));
 await Ask("Call of Duty meta", t => Did("web_search", a => !System.Text.RegularExpressions.Regex.IsMatch(AskChat.SearchWords(T(a, "query"), "Call of Duty meta", DateTime.Now.Year), "20(1\\d|2[0-5])")));
 await Ask("Who is the president of the USA right now?", t => Did("web_search"));
