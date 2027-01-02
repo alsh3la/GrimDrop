@@ -28,7 +28,7 @@ public sealed partial class AskTasks
     public sealed record Report(string Text, int New);
 
     public const int MostJobs = 30;
-    private const int MostSeen = 4_000, MostShown = 25, FirstShown = 10;
+    private const int MostSeen = 4_000, MostShown = 400;
     private readonly string _file, _pastFile;
     private readonly Internet _web;
     private readonly SemaphoreSlim _one = new(1, 1);
@@ -64,6 +64,7 @@ public sealed partial class AskTasks
         name = name.Trim().TrimStart('/').ToLowerInvariant();
         if (!Name().IsMatch(name)) return "The name is one word of up to 30 letters and digits, such as qrmzi.";
         if (Site(url) is not { } site) return "Write the address of a website, such as qrmzi.tv.";
+        if (Reserved.Contains(name)) return $"/{name} is one of Grim's own commands. Choose another name.";
         lock (_lock)
         {
             if (was != name && _jobs.Any(j => j.Name == name)) return $"There is a task called /{name} already.";
@@ -76,6 +77,55 @@ public sealed partial class AskTasks
         }
         return null;
     }
+
+    // MARK: What can be written after a /
+
+    /// more: what still has to be written after the name.
+    public sealed record Slash(string Name, string About, string? More = null);
+    private static readonly Slash[] Own =
+    [
+        new("add", "Add a website to check", "Write its address, such as /add example.com. For a name of your own: /add name example.com"),
+        new("all", "Check all your websites now"),
+        new("remove", "Take a website off the list", "Write its name, such as /remove example"),
+        new("remember", "Keep something in mind for later", "Write what to remember, such as /remember I play on PS5"),
+        new("memory", "What Ask Grim remembers about you"),
+        new("new", "Start a new talk"),
+        new("help", "Everything that starts with /"),
+    ];
+    private static readonly HashSet<string> Reserved = [.. Own.Select(c => c.Name), "grim"];
+
+    /// The person's websites first, then Grim's own commands.
+    public List<Slash> Commands()
+    {
+        lock (_lock) return [.. _jobs.Select(j => new Slash(j.Name, $"What is new on {new Uri(j.Url).Host}")), .. Own];
+    }
+
+    /// "/add example.com" and "/add name example.com": the task it made, or what was wrong. An address that is there already isn't added twice.
+    public (string? Name, string? Wrong) Add(string rest)
+    {
+        var parts = rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length is 0 or > 2 || Site(parts[^1]) is not { } url) return (null, "Write the address of a website, such as `/add example.com`, or with a name of your own: `/add name example.com`");
+        lock (_lock) if (parts.Length == 1 && _jobs.FirstOrDefault(j => j.Url == url) is { } there) return (there.Name, null);
+        var name = parts.Length == 2 ? parts[0].TrimStart('/').ToLowerInvariant() : Free(new Uri(url).Host);
+        return Save("", name, url, "", 0) is { } wrong ? (null, wrong) : (name, null);
+    }
+
+    /// A short name from the address: example for www.example.com, and example2 when that is taken.
+    private string Free(string host)
+    {
+        var parts = new System.Globalization.IdnMapping().GetUnicode(host.ToLowerInvariant()).Split('.').SkipWhile(p => p is "www" or "m").ToArray();
+        var at = parts.Length - 2;
+        if (at > 0 && parts[at] is "co" or "com" or "net" or "org" or "gov" or "edu" or "ac") at = Math.Max(0, at - 1);      // example.co.uk
+        var name = NotName().Replace(parts[Math.Max(0, at)], "");
+        name = name.Length == 0 ? "site" : name.Length > 26 ? name[..26] : name;
+        lock (_lock)
+        {
+            var free = name;
+            for (var n = 2; Reserved.Contains(free) || _jobs.Any(j => j.Name == free); n++) free = $"{name}{n}";
+            return free;
+        }
+    }
+    [GeneratedRegex(@"[^\p{L}\p{N}_-]")] private static partial Regex NotName();
 
     public void Delete(string name)
     {
@@ -97,7 +147,7 @@ public sealed partial class AskTasks
 
     /// "/qrmzi", "/grim qrmzi" and "/qrmzi qrmzi.tv": the name, and the address when one is given. Null when it isn't a task.
     public static (string Name, string? Url)? Command(string question) =>
-        Slash().Match(question.Trim()) is { Success: true } m ? (m.Groups["name"].Value.ToLowerInvariant(), m.Groups["url"].Success ? Site(m.Groups["url"].Value) : null) : null;
+        Typed().Match(question.Trim()) is { Success: true } m ? (m.Groups["name"].Value.ToLowerInvariant(), m.Groups["url"].Success ? Site(m.Groups["url"].Value) : null) : null;
 
     /// What is done by itself now. After a failure it waits an hour.
     public List<Job> Due(DateTime now)
@@ -167,9 +217,9 @@ public sealed partial class AskTasks
         else if (links.Count == 0)
             return $"Nothing new on [{site}]({Safe(job.Url)}) since {When(before.Value, now)}.";
         else s.Append($"**{links.Count} new** on [{site}]({Safe(job.Url)}) since {When(before.Value, now)}:\n");
-        var most = before is null ? FirstShown : MostShown;
-        foreach (var l in links.Take(most)) s.Append($"- [{l.Title.Replace('[', '(').Replace(']', ')')}]({Safe(l.Url)})\n");
-        if (links.Count > most) s.Append($"\nAnd {links.Count - most} more on the page.");
+        // All of them: the page shows the first ones, and the rest after a click (web/talk.js).
+        foreach (var l in links.Take(MostShown)) s.Append($"- [{l.Title.Replace('[', '(').Replace(']', ')')}]({Safe(l.Url)})\n");
+        if (links.Count > MostShown) s.Append($"\nThese are the first {MostShown} of {links.Count}.");
         return s.ToString().TrimEnd();
     }
 
@@ -178,5 +228,5 @@ public sealed partial class AskTasks
         at.Date == now.Date ? $"{at:HH:mm} today" : at.Date == now.Date.AddDays(-1) ? $"{at:HH:mm} yesterday" : at.ToString("d MMMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
     [GeneratedRegex(@"^[\p{L}\p{N}_-]{1,30}$")] private static partial Regex Name();
-    [GeneratedRegex(@"^/\s*(?:grim\s+)?(?<name>[\p{L}\p{N}_-]{1,30})(?:\s+(?<url>(?:https?://)?[^\s/]+\.[^\s]+))?\s*/?$", RegexOptions.IgnoreCase)] private static partial Regex Slash();
+    [GeneratedRegex(@"^/\s*(?:grim\s+)?(?<name>[\p{L}\p{N}_-]{1,30})(?:\s+(?<url>(?:https?://)?[^\s/]+\.[^\s]+))?\s*/?$", RegexOptions.IgnoreCase)] private static partial Regex Typed();
 }

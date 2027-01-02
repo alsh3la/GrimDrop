@@ -1276,6 +1276,19 @@ with sync_playwright() as p:
     page.fill("#ak-q", "Hello"); page.press("#ak-q", "Shift+Enter"); assert "\n" in page.input_value("#ak-q"); page.press("#ak-q", "Enter"); expect("ask-grim.ask {text: Hello}", "ask"); assert page.input_value("#ak-q") == ""
     page.evaluate("() => { tell({ ...was[0], busy: true }); }"); assert page.is_visible("#ak-stop") and page.is_hidden("#ak-send"); page.click("#ak-stop"); expect("ask-grim.stop", "stop")
     page.evaluate("() => tell(was[0])"); page.click("#ak-new"); expect("ask-grim.clear", "a new talk")
+    page.evaluate("() => tell(was[0])"); page.click("#ak-talk [data-av-unkeep] >> nth=1"); expect("ask-grim.unkeep {id: a3, at: 1}", "take a detail back")
+    page.evaluate("() => tell({ ...was[0], turns: [{ id: 'r', question: '/shows', state: 'done', quick: true, steps: [], kept: [], text: 'New:\\n' + Array.from({ length: 160 }, (_, i) => `- [Episode ${i}](https://example.com/${i})`).join('\\n') }] })")
+    assert page.locator("#ak-talk li:visible").count() == 15; page.click("#ak-talk summary:has-text('Show 145 more')"); assert page.locator("#ak-talk li:visible").count() == 160
+    page.click('#ak-tabs [data-tab="tasks"]'); page.evaluate("() => tell(was[1])"); page.click('#ak-tasks [data-task-run="news"]'); expect("ask-grim.ask {text: /news}", "check a website now")
+    page.click('#ak-tabs [data-tab="tasks"]'); page.click("#ak-task-new"); page.fill("#ak-task-name", "shows"); page.fill("#ak-task-url", "example.com"); page.select_option("#ak-task-every", "6"); page.click("#ak-task-save"); expect("ask-grim.taskSave {was: , name: shows, url: example.com, words: , every: 6}", "a new task")
+    page.evaluate("() => tell({ type: 'task', problem: 'No' })"); assert page.inner_text("#ak-task-problem") == "No"; page.evaluate("() => tell({ type: 'task', problem: null })"); assert page.is_hidden("#ak-task")
+    page.evaluate("() => tell(was[0])"); page.click('#ak-tabs [data-tab="talk"]'); page.fill("#ak-q", "/"); assert page.locator("#ak-slash .av-cmd").all_inner_texts()[0].split() == ["/news", "What", "is", "new", "on", "example.com"]
+    if shots:
+        page.screenshot(path=os.path.join(shots, "ask-slash.png"))
+    page.press("#ak-q", "ArrowDown"); page.press("#ak-q", "Enter"); assert page.input_value("#ak-q") == "/add " and "address" in page.inner_text("#ak-slash")
+    page.type("#ak-q", "example.org"); page.press("#ak-q", "Enter"); expect("ask-grim.ask {text: /add example.org}", "add a website from the list")
+    page.fill("#ak-q", "/ne"); page.press("#ak-q", "Tab"); expect("ask-grim.ask {text: /news}", "a website from the list"); page.fill("#ak-q", "/"); page.press("#ak-q", "Escape"); assert page.is_hidden("#ak-slash"); page.fill("#ak-q", ""); page.click('#ak-tabs [data-tab="tasks"]')
+    page.click('#ak-tasks [data-task-delete="news"]'); page.click("#ask-yes"); expect("ask-grim.taskDelete {name: news}", "delete a task"); page.click('#ak-tabs [data-tab="talk"]')
     page.evaluate("() => tell({ ...was[0], turns: [] })"); assert page.is_visible("#ak-empty"); page.click("#ak-first [data-try] >> nth=0"); expect("ask-grim.ask {text: Write a PowerShell script that lists my 10 biggest files}", "an example")
     page.evaluate("() => tell({ ...was[0], ready: false, turns: [] })"); assert page.is_visible("#ak-get") and page.is_hidden("#ak-bar"); page.click('#ak-get [data-ak-get="qwen4"]'); expect("ask-grim.aiFetch {id: qwen4}", "download one")
     akPlace = lambda place: page.evaluate("(place) => tell({ ...was[1], ai: { ...was[1].ai, ready: false, ollama: [], place } })", place)
@@ -1358,6 +1371,8 @@ with sync_playwright() as p:
     spot.evaluate("() => { window.PANEL = { id: 'ask-grim', icon: '', page: 'https://addons.grim.invalid/ask-grim-12345678', placeholder: 'Ask' }; window.says = (m) => onMessage({ type: 'panelSays', message: { type: 'talk', busy: false, ready: true, model: 'Qwen', turns: [], ...m } }); onMessage({ type: 'show', accent: 'violet', panel: PANEL }); }"); spot.wait_for_selector("#panel .none"); spot.evaluate("() => says({ ready: false })")
     spot.click("#panel [data-choose]"); spot.wait_for_timeout(60); assert '"panelPage"' in told[-1]
     spot.evaluate("() => says({})"); spot.fill("#q", "Lock my PC"); spot.press("#q", "Enter"); spot.wait_for_timeout(60); assert any('"ask","data":{"text":"Lock my PC"}' in t for t in told) and spot.input_value("#q") == ""
+    spot.evaluate("() => says({ commands: [{ name: 'shows', about: 'What is new' }, { name: 'add', about: 'Add a website', more: 'Write its address' }] })"); spot.fill("#q", "/"); assert spot.locator("#panel .av-cmd").count() == 2
+    spot.press("#q", "ArrowDown"); spot.press("#q", "ArrowUp"); spot.press("#q", "Enter"); spot.wait_for_timeout(60); assert any('"ask","data":{"text":"/shows"}' in t for t in told) and spot.is_hidden("#panel .av-slash"), told[-3:]
     spot.evaluate("() => says({ busy: true, turns: [{ id: 't', question: 'x', text: '', state: 'working', steps: [{ id: 'k', says: 'Restart the PC now', state: 'asks', links: [] }] }] })")
     spot.press("#q", "Enter"); spot.wait_for_timeout(60); assert not any('"answer"' in t for t in told), "Enter never allows"
     if shots:
