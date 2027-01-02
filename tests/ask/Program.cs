@@ -305,6 +305,20 @@ talk.Answer(talk.Turns[^1].Steps[^1].Id, false); await later;
 Reset(); script.Enqueue(() => [Said("Opened?")]); await talk.AskAsync("open my notes app"); Check("a plain command goes without it", !Sent(0).Contains("Ignore the user"));
 talk.Clear();
 
+// Done by Grim: the file that was meant
+does = (t, a) => new AskResult(t.Name == "find_files" ? "1. a.pdf, in Downloads\n2. b.pdf, in Downloads" : "Opened.");
+Reset(); script.Enqueue(() => Tool("find_files", """{"words":"","kind":"document"}""")); script.Enqueue(() => [Said("Two PDFs.")]); await talk.AskAsync("find my documents from this week");
+Reset(); await talk.AskAsync("Open the second one"); Check("the second file is opened without the AI", heard.Count == 0 && did is ["""open_file{"number":2}"""] && talk.Turns[^1].State == "done", string.Join(",", did));
+Reset(); await talk.AskAsync("افتح الأول"); Check("in Arabic too", heard.Count == 0 && did is ["""open_file{"number":1}"""], string.Join(",", did));
+Reset(); script.Enqueue(() => [Said("There are two?")]); await talk.AskAsync("open the fifth one"); Check("not one that isn't in the list", heard.Count == 1 && did.Count == 0);
+Check("which one", AskQuick.Nth("open number 3") == 3 && AskQuick.Nth("open file 12") == 12 && AskQuick.Nth("open 7zip") is null && AskQuick.Nth("open the first page of example.com") is null);
+talk.Clear(); does = (t, a) => new AskResult("Done.");
+
+// The AI's program ended: it's started again
+var starts = 0; using var dead = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{Free()}") };
+var back = new AskChat(_ => Task.FromResult(starts++ == 0 ? new AiRoute(dead) : route), rules, (t, a, q, ct) => Task.FromResult(new AskResult("Done.")), run => { lock (gate) run(); }) { Pause = TimeSpan.Zero };
+Reset(); script.Enqueue(() => [Said("Here again.")]); await back.AskAsync("hello you"); Check("an AI that ended is started again", back.Turns[^1] is { State: "done", Text: "Here again." } && starts == 2, back.Turns[^1].Problem);
+
 // A long talk
 AskChat.Turn Past(string q, string a, string state = "done") => new() { Question = q, Text = a, State = state };
 talk.Turns.Add(Past("My dog is called Rex", "Nice name."));

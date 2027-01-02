@@ -53,6 +53,7 @@ async Task Ask(string question, Func<string, bool> right, bool goOn = false)
     if (clock.Elapsed > TimeSpan.FromMinutes(48)) { Console.WriteLine($"SKIPPED {question}"); return; }         // a slow machine, not a wrong answer
     if (!goOn) chat.Clear();
     did.Clear();
+    for (var i = 0; mine is not null && i < 30 && await ollama.ListAsync() is null; i++) await Task.Delay(1000);      // it ended, and Linux starts it again
     var took = Stopwatch.StartNew();
     await chat.AskAsync(question);
     var turn = chat.Turns[^1];

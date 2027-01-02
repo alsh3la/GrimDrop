@@ -103,6 +103,8 @@ public sealed partial class AskChat
     public Func<string, CancellationToken, Task<string?>>? Own { get; set; }
     /// Plain commands are done without the AI.
     public bool Quick { get; set; } = true;
+    /// Before an AI that ended is asked again.
+    public TimeSpan Pause { get; set; } = TimeSpan.FromSeconds(4);
     public Func<DateTime> Now { get; set; } = () => DateTime.Now;
 
     // MARK: The person
@@ -198,6 +200,13 @@ public sealed partial class AskChat
         return (messages, source is not null);
     }
 
+    private int? OpenFound(Turn now)
+    {
+        if (AskQuick.Nth(now.Question) is not { } n) return null;
+        var last = Turns.TakeWhile(t => t != now).TakeLast(3).LastOrDefault(t => t.Found.Length > 0 || t.Source.Length > 0);
+        return last is { Source: "" } && Regex.IsMatch(last.Found, $@"(^|\n){n}\. ") ? n : null;
+    }
+
     private static string Said(Turn t)
     {
         // A report with hundreds of links would push everything else out of what the AI remembers.
@@ -262,6 +271,14 @@ public sealed partial class AskChat
             var (told, _) = await RunAsync(turn, new Call { Id = "quick", Name = tool, Arguments = args.ToJsonString() }, [], false, o, ct);
             var (arabic, state) = (turn.Question.Any(c => c is >= '\u0600' and <= '\u06ff'), turn.Steps.LastOrDefault()?.State);
             await OnUi(() => turn.Text = state switch { "done" => arabic ? "تم." : told, "refused" => arabic ? "تمام، ما سويت شي." : "OK, nothing was done.", _ => told.Replace("FAILED. ", "") });
+            return;
+        }
+        // "Open the second one", right after a search for files: small models like to say that they did it.
+        if (OpenFound(turn) is { } which)
+        {
+            await OnUi(() => turn.Quick = true);
+            var (told, _) = await RunAsync(turn, new Call { Id = "open", Name = "open_file", Arguments = new JsonObject { ["number"] = which }.ToJsonString() }, [], false, o, ct);
+            await OnUi(() => turn.Text = told.Replace("FAILED. ", ""));
             return;
         }
         JsonArray messages = [];
@@ -439,8 +456,20 @@ public sealed partial class AskChat
             ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = think },
         };
         if (tools.Count > 0) { body["tools"] = AskTools.ToJson(tools); body["tool_choice"] = "auto"; }
-        using var ask = new HttpRequestMessage(HttpMethod.Post, route.Ollama is null ? "/v1/chat/completions" : "/api/chat") { Content = JsonContent.Create(route.Ollama is null ? body : AiOllama.Body(body, route, think)) };
-        using var answer = await route.Client.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead, ct);
+        HttpRequestMessage Ask() => new(HttpMethod.Post, route.Ollama is null ? "/v1/chat/completions" : "/api/chat") { Content = JsonContent.Create(route.Ollama is null ? body : AiOllama.Body(body, route, think)) };
+        HttpResponseMessage first;
+        using (var ask = Ask())
+            try { first = await route.Client.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead, ct); }
+            catch (HttpRequestException ex) when (!ct.IsCancellationRequested)
+            {
+                // The program behind the model ended, for example because the memory was full: it's started again, once.
+                Log.Warn("ask", $"The AI is gone and is started again: {ex.HttpRequestError}");
+                await Task.Delay(Pause, ct);
+                route = await _engine(ct);
+                using var again = Ask();
+                first = await route.Client.SendAsync(again, HttpCompletionOption.ResponseHeadersRead, ct);
+            }
+        using var answer = first;
         if (!answer.IsSuccessStatusCode)
         {
             Log.Warn("ask", $"The AI answered {(int)answer.StatusCode}: {First(await answer.Content.ReadAsStringAsync(ct), 400)}");

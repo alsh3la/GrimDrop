@@ -50,6 +50,9 @@ jobs:
           ollama pull ${{ matrix.model }} 2>&1 | tail -c 300
           dotnet run -c Release --project tests/ask/models -- ${{ matrix.model }}
           ollama ps
+      - name: What Ollama says when it failed
+        if: failure()
+        run: free -m; journalctl -u ollama --no-pager | tail -80; sudo dmesg | grep -i 'out of memory' | tail -5; true
       - name: Sorting bookmarks with it
         if: '!cancelled()'
         run: dotnet run -c Release --project tests/bookmarks -- real ${{ matrix.model }}

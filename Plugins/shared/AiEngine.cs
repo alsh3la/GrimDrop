@@ -66,6 +66,8 @@ public sealed class AiEngine(string folder) : IDisposable
         Log.Info("ask", $"{m.Name} is here");
     }
 
+    public static TimeSpan NoAnswer { get; set; } = TimeSpan.FromSeconds(60);
+
     private static async Task GetAsync(HttpClient http, string url, string file, string hash, Action<double> progress, CancellationToken ct)
     {
         var part = file + ".part";
@@ -76,7 +78,10 @@ public sealed class AiEngine(string folder) : IDisposable
             {
                 using var ask = new HttpRequestMessage(HttpMethod.Get, url);
                 if (have > 0) ask.Headers.Range = new RangeHeaderValue(have, null);
-                using var answer = await http.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead, ct);
+                using var slow = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                slow.CancelAfter(NoAnswer);                                                     // a server that says nothing is asked again
+                using var answer = await http.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead, slow.Token);
+                slow.CancelAfter(Timeout.InfiniteTimeSpan);
                 if (answer.StatusCode != HttpStatusCode.RequestedRangeNotSatisfiable)          // all of it is here already
                 {
                     answer.EnsureSuccessStatusCode();
