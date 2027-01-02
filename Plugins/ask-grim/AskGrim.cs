@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -154,7 +155,9 @@ public sealed class AskGrim : GrimPlugin
 
     private async Task<AskResult> SearchAsync(string words, string question, CancellationToken ct)
     {
-        var hits = await _web.SearchAsync(words, ct);
+        var today = DateTime.Now;
+        words = AskChat.SearchWords(words, question, today.Year);
+        var hits = await _web.SearchAsync(words, ct, AskChat.IsFast(question) ? "m" : AskChat.IsFresh(question) ? "y" : "");
         if (hits.Count == 0) return AskResult.Wrong("Nothing was found.");
         lock (_pages) foreach (var h in hits) if (Address(h.Url) is { } u) _pages.Add(u);
         // The first pages are read at once: small models seldom ask for them, and the short texts alone are often old.
@@ -165,7 +168,7 @@ public sealed class AskGrim : GrimPlugin
             try { return (await _web.ReadAsync(h.Url, $"{words} {question}", 1800, soon.Token)).Text; }
             catch (Exception ex) when (!ct.IsCancellationRequested) { Log.Quiet(ex); return ""; }
         }));
-        var text = new StringBuilder();
+        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"Today is {today:d MMMM yyyy}. When these differ, the newest one is right. Say from when it is if it's older than some months.\n\n"));
         for (var i = 0; i < Math.Min(6, hits.Count); i++)
         {
             text.Append($"{i + 1}. {hits[i].Title}\n{hits[i].Url}\n{hits[i].About}\n");

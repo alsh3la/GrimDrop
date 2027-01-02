@@ -19,7 +19,7 @@ if (!other) await engine.FetchAsync(model, p => { var n = (int)(p * 10); if (n >
 Console.WriteLine($"Downloaded and checked in {clock.Elapsed.TotalSeconds:0} s");
 
 using var web = new Internet();
-var hits = await web.SearchAsync("newest .NET version", default);
+var hits = await web.SearchAsync("newest .NET version", default, "m");
 Console.WriteLine($"Searching works: {hits.Count} results, the first: {hits.FirstOrDefault()?.Url}");
 
 var did = new List<(string Tool, JsonObject Args)>();
@@ -84,6 +84,8 @@ await Ask("Mute my mic and lock the PC", _ => Did("pc_action", a => T(a, "action
 await Ask("What's the newest version of .NET?", t => Did("web_search") && t.Contains("11"));
 await Ask("كم سعر الآيفون الجديد؟", t => Did("web_search"));
 await Ask("Who is the champion of the latest World Cup?", t => Did("web_search"));
+await Ask("Call of Duty meta", t => Did("web_search", a => !System.Text.RegularExpressions.Regex.IsMatch(AskChat.SearchWords(T(a, "query"), "Call of Duty meta", DateTime.Now.Year), "20(1\\d|2[0-5])")));
+await Ask("Who is the president of the USA right now?", t => Did("web_search"));
 await Ask("What year is it now?", t => t.Contains(DateTime.Now.Year.ToString()));
 await Ask("Remember that I call the PlayStation party “the lobby”", _ => Did("remember", a => T(a, "fact").Contains("lobby")));
 await Ask("Add a countdown for my trip on 20 March 2027", _ => Did("countdown", a => T(a, "date").StartsWith("2027-03-20")));

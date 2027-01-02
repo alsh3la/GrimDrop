@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -19,6 +20,17 @@ public static partial class AskQuick
     };
 
     private static readonly string[] Cancels = ["cancel shutdown", "cancel the shutdown", "cancel shutdown timer", "cancel the shutdown timer", "cancel the timer", "الغ ايقاف الكمبيوتر", "الغي ايقاف الكمبيوتر", "الغ المؤقت", "الغي المؤقت"];
+
+    /// The date, the day or the time: the PC knows it, an AI guesses.
+    public static string? Tell(string question, DateTime now)
+    {
+        var q = Plain(question.Trim().TrimEnd('?', '؟', ' '));
+        if (Today().Match(q) is not { Success: true } m) return null;
+        var time = m.Groups["t"].Success;
+        if (!m.Groups["ar"].Success) return now.ToString(time ? "'It is' HH:mm 'on' dddd." : "'Today is' dddd, d MMMM yyyy.", CultureInfo.InvariantCulture);
+        string[] days = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"], months = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+        return time ? $"الساعة {now:HH:mm}، يوم {days[(int)now.DayOfWeek]}." : $"اليوم {days[(int)now.DayOfWeek]}، {now.Day} {months[now.Month - 1]} {now.Year}.";
+    }
 
     public static (string Tool, JsonObject Args)? Read(string question)
     {
@@ -47,6 +59,7 @@ public static partial class AskQuick
     }
 
     [GeneratedRegex(@"[\u064B-\u0652\u0640]")] private static partial Regex Marks();
+    [GeneratedRegex(@"^(?:(?:tell me )?(?:what(?:['’]?s| is)? )?(?:the )?(?:(?:current |today['’]?s )?(?:date|day|year|(?<t>time))(?: is)?(?: it)?|(?<=(?:what['’]?s|what is) )today)(?: today| now| right now)?|(?<ar>(?:(?:كم|ما هو|ما هي|ما|ايش|وش|شنو|شو) )?(?:تاريخ اليوم|التاريخ(?: اليوم| الان| الحين)?|(?<t>الساعه(?: كم)?(?: الان| الحين)?)|اليوم(?: ايش| وش| شنو)|(?<=(?:ايش|وش|شنو|شو) )اليوم)|(?:اي|في اي) (?:يوم|سنه)(?: نحن| احنا)?(?: اليوم| الان| الحين)?))$")] private static partial Regex Today();
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
     [GeneratedRegex(@"^please |,? please$| لو سمحت$")] private static partial Regex Polite();
     [GeneratedRegex(@" (?:in|on|في)(?: the)? ?(party|playstation party|discord|البارتي|ديسكورد)$")] private static partial Regex Where();

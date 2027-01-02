@@ -57,12 +57,17 @@ public sealed partial class Internet : IDisposable
 
     // MARK: Searching
 
-    public async Task<List<Hit>> SearchAsync(string words, CancellationToken ct)
+    /// since: pages of the past month (m) or year (y) first, and older ones when there are none.
+    public async Task<List<Hit>> SearchAsync(string words, CancellationToken ct, string since = "")
     {
         try
         {
-            using var answer = await _http.PostAsync(Search, new FormUrlEncodedContent([new("q", words)]), ct);
-            if (answer.StatusCode == HttpStatusCode.OK && Hits(await TextAsync(answer, ct)) is { Count: > 0 } hits) return hits;
+            using var answer = await _http.PostAsync(Search, new FormUrlEncodedContent(since != "" ? [new("q", words), new("df", since)] : [new("q", words)]), ct);
+            if (answer.StatusCode == HttpStatusCode.OK && Hits(await TextAsync(answer, ct)) is var hits)
+            {
+                if (hits.Count > 0) return hits;
+                if (since != "") return await SearchAsync(words, ct, since == "m" ? "y" : "");
+            }
             Log.Warn("ask", $"The search didn't answer ({(int)answer.StatusCode}), so Wikipedia is asked");
         }
         catch (Exception ex) when (!ct.IsCancellationRequested) { Log.Warn("ask", $"The search failed ({ex.GetType().Name}), so Wikipedia is asked"); }
@@ -107,8 +112,11 @@ public sealed partial class Internet : IDisposable
         if (!kind.StartsWith("text/") && !kind.Contains("json") && !kind.Contains("xml")) throw new HttpRequestException("That page isn't text.");
         var page = await TextAsync(answer, ct);
         var title = Regex.Match(page, "<title[^>]*>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline, TimeSpan.FromSeconds(1)) is { Success: true } t ? Plain(t.Groups[1].Value) : u.Host;
-        return (title, Best(kind.Contains("html") ? Article(page) : page, about, most));
+        return (title, (Dated(page) is { } day ? $"(This page is from {day})\n" : "") + Best(kind.Contains("html") ? Article(page) : page, about, most));
     }
+
+    /// The newest day that a page gives for itself, where search engines look for it.
+    public static string? Dated(string html) => PageDay().Matches(html).Select(m => m.Groups[1].Value).Where(d => DateTime.TryParseExact(d, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var at) && at < DateTime.Now.AddDays(2)).Max();
 
     private static async Task<string> TextAsync(HttpResponseMessage answer, CancellationToken ct)
     {
@@ -153,6 +161,7 @@ public sealed partial class Internet : IDisposable
     [GeneratedRegex("""class="result__snippet"[^>]*>(.*?)</(?:a|div|td)>""", RegexOptions.Singleline)] private static partial Regex ResultAbout();
     [GeneratedRegex(@"<!--.*?-->|<(script|style|noscript|svg|nav|header|footer|aside|form|iframe|template|title)\b.*?</\1\s*>", RegexOptions.Singleline | RegexOptions.IgnoreCase)] private static partial Regex Left();
     [GeneratedRegex(@"</?(p|div|br|li|ul|ol|h[1-6]|tr|table|section|article|pre|blockquote|dd|dt)\b[^>]*>", RegexOptions.IgnoreCase)] private static partial Regex Breaks();
+    [GeneratedRegex("""(?:article:(?:published|modified)_time|date(?:Published|Modified))["'][^>{}]{0,40}?["'](20\d\d-\d\d-\d\d)""")] private static partial Regex PageDay();
     [GeneratedRegex(@"<[^>]*>")] private static partial Regex Tags();
     [GeneratedRegex(@"[^\S\n]+|\s+")] private static partial Regex Spaces();
     [GeneratedRegex(@"[؀-ۿ]")] private static partial Regex ArabicLetters();
