@@ -74,6 +74,46 @@ public sealed partial class Internet : IDisposable
         return await WikipediaAsync(words, ct);
     }
 
+    /// Articles inside one website, the best first: its own search (WordPress answers that plainly), its results page, and then the search engine for that site only.
+    /// Without words: its newest articles.
+    public async Task<List<Hit>> InsideAsync(string site, string words, CancellationToken ct)
+    {
+        var root = new Uri(site).GetLeftPart(UriPartial.Authority);
+        var host = Bare(new Uri(site).Host);
+        var want = Stems(words);
+        bool Mine(Hit h) => Uri.TryCreate(h.Url, UriKind.Absolute, out var u) && Bare(u.Host) == host && u.PathAndQuery.Length > 1;
+        List<Hit> Best(IEnumerable<Hit> all) => [.. all.Where(Mine).DistinctBy(h => h.Url).OrderByDescending(h => Stems(h.Title).Count(want.Contains)).Take(6)];
+        async Task<string> Get(string path)
+        {
+            try
+            {
+                using var answer = await _http.GetAsync(root + path, HttpCompletionOption.ResponseHeadersRead, ct);
+                return answer.IsSuccessStatusCode ? await TextAsync(answer, ct) : "";
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { Log.Quiet(ex); return ""; }
+        }
+        async Task<List<Hit>> Plainly(string q)
+        {
+            var told = await Get(q == "" ? "/wp-json/wp/v2/posts?per_page=6&_fields=link,title" : $"/wp-json/wp/v2/search?per_page=10&search={Uri.EscapeDataString(q)}");
+            try
+            {
+                return told.StartsWith('[') ? [.. JsonNode.Parse(told)!.AsArray().OfType<JsonObject>().Select(p =>
+                    new Hit(Plain((p["title"] is JsonObject t ? t["rendered"] : p["title"])?.ToString() ?? ""), (p["url"] ?? p["link"])?.ToString() ?? "", "")).Where(h => h.Title.Length > 0)] : [];
+            }
+            catch (System.Text.Json.JsonException) { return []; }
+        }
+        if (await Plainly(words) is { Count: > 0 } plain) return Best(plain);
+        if (words == "") return [];
+        if (Links(await Get($"/?s={Uri.EscapeDataString(words)}"), new Uri(root + "/?s=")).Where(h => Stems(h.Title).Overlaps(want)).ToList() is { Count: > 0 } shown && Best(shown) is { Count: > 0 } best) return best;
+        try { if (Best(await SearchAsync($"site:{host} {words}", ct)) is { Count: > 0 } found) return found; }
+        catch (Exception ex) when (!ct.IsCancellationRequested) { Log.Quiet(ex); }
+        // All the words together were too much for it.
+        return words.Split(' ').MaxBy(w => w.Length) is { Length: > 2 } one && one != words ? Best(await Plainly(one)) : [];
+    }
+    private static string Bare(string host) => host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..].ToLowerInvariant() : host.ToLowerInvariant();
+    /// The beginnings of words, so "phone" finds "phones".
+    private static HashSet<string> Stems(string text) => [.. Text.Words(text).Select(w => w.Length > 4 ? w[..4] : w)];
+
     private async Task<List<Hit>> WikipediaAsync(string words, CancellationToken ct)
     {
         var site = string.Format(Wikipedia, ArabicLetters().IsMatch(words) ? "ar" : "en");

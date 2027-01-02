@@ -107,7 +107,53 @@ rules.Swap("Plays on a PC", null); rules.Swap("Lives in Jeddah", null); Check("a
     Check("added from the list", tasks.Add("www.Example.com") is ("example", null) && tasks.Add("www.example.com") is ("example", null) && tasks.Add("example.org") is ("example2", null) && tasks.Add("mine news.co.uk") is ("mine", null) && tasks.Add("bbc.co.uk") is ("bbc", null) && tasks.Add("add.com") is ("add2", null), string.Join(",", tasks.All().Select(t => t.Job.Name)));
     Check("not added", tasks.Add("").Wrong is not null && tasks.Add("just words here").Wrong is not null && tasks.Add("help a.com").Wrong is not null);
     Check("the list for /", tasks.Commands() is [{ Name: "shows" }, { Name: "example", About: "What is new on www.example.com" }, ..] && tasks.Commands().Any(c => c is { Name: "add", More: not null }));
+    Check("/search", tasks.Search("/search example batteries at home") == "Find an article about batteries at home on www.example.com and summarize it" && tasks.Search("/search xq55.com تسريع") == "ابحث في xq55.com عن مقال تسريع ولخصه" && tasks.Search("/search ps5 price") == "Search the internet for ps5 price and summarize it" && tasks.Search("/search") is null);
     foreach (var t in tasks.All()) tasks.Delete(t.Job.Name); Check("deleted", tasks.All().Count == 0);
+}
+
+// MARK: Documents, a slow PC and copied text
+{
+    string? File2(string q) => AskFiles.Wanted(q)?.ToJsonString(new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+    foreach (var (q, want) in new (string, string?)[] {
+        ("Summarize a file that I choose", """{"words":""}"""), ("Summarize this PDF", """{"words":"","type":"pdf"}"""), ("Find the insurance file from last week and summarize it", """{"words":"insurance","days":8}"""),
+        ("Summarize the newest PDF in my downloads", """{"words":"","type":"pdf","newest":true}"""), ("What does the rent contract.docx say about the deposit?", """{"words":"contract.docx"}"""), ("لخص ملف التأمين", """{"words":"التأمين"}"""), ("لخص ملف PDF اختاره", """{"words":"","type":"pdf"}"""),
+        ("Find the PDF I downloaded this week", null), ("What is a PDF?", null), ("Explain what a VPN does in two sentences", null), ("How do I open a PDF file?", null), ("What's the newest file in my folder", null), ("Play my Gym playlist", null) })
+        Check($"the file in: {q}", File2(q) == want, File2(q));
+    Check("a whole path", File2("read C:\\My docs\\a b.pdf please") == """{"words":"C:\\My docs\\a b.pdf"}""", File2("read C:\\My docs\\a b.pdf please"));
+    var docs = Directory.CreateDirectory(Path.Combine(folder, "docs", "in")).Parent!.FullName; var nowIs = DateTime.Now;
+    void Put(string name, int old, string text = "x") { var f = Path.Combine(docs, name); File.WriteAllText(f, text); File.SetLastWriteTime(f, nowIs.AddDays(-old)); }
+    Put("car_insurance-2026.txt", 0); Put("in/Insurance 2025.txt", 0); Put("photo insurance.png", 0); Put("notes.md", 0, "مرحبا");
+    string Files(string words, string type = "") => string.Join("|", AskFiles.Find([docs], words, type, 0, nowIs).Select(f => f.Name));
+    Check("finds by the words in the name", Files("car insurance") is var two && two.StartsWith("car_insurance-2026.txt") && !two.Contains("png") && !two.Contains("notes"), Files("car insurance"));
+    Check("one name, one kind, none", Files("notes.md") == "notes.md" && Files("insurance", "pdf") == "" && Files("holiday") == "" && Files("").Split('|').Length == 3);
+    File.WriteAllBytes(Path.Combine(docs, "old.txt"), [0xe3, 0xd1, 0xcd, 0xc8, 0xc7]); Check("text, new and old", AskFiles.Read(Path.Combine(docs, "notes.md")) == "مرحبا" && AskFiles.Read(Path.Combine(docs, "old.txt")) == "مرحبا");
+    var build = new UglyToad.PdfPig.Writer.PdfDocumentBuilder(); var font = build.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica); var sheet = build.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+    sheet.AddText("Second line", 12, new(50, 600), font); sheet.AddText("The deposit is 500", 12, new(50, 700), font); File.WriteAllBytes(Path.Combine(docs, "a.pdf"), build.Build());
+    Check("a PDF, from top to bottom", AskFiles.Read(Path.Combine(docs, "a.pdf")) == "The deposit is 500\nSecond line", AskFiles.Read(Path.Combine(docs, "a.pdf")));
+    File.WriteAllText(Path.Combine(docs, "bad.pdf"), "no"); var bad = ""; try { AskFiles.Read(Path.Combine(docs, "bad.pdf")); } catch (InvalidOperationException ex) { bad = ex.Message; } Check("a damaged one", bad.Contains("damaged"), bad);
+    var parts = AskFiles.Parts(string.Join('\n', Enumerable.Range(0, 300).Select(i => $"Line {i}")), 1000, 10); Check("in parts, between lines", string.Concat(parts).EndsWith("Line 299") && parts.All(p => p.Length <= 1000 && p.StartsWith("Line")) && AskFiles.Parts(new string('a', 5000), 1000, 3).Count == 3);
+
+    Check("slow or not", AskChat.IsSlow("Why is my PC so slow?") && AskChat.IsSlow("ليش الكمبيوتر بطيء") && AskChat.IsSlow("how to speed up my laptop") && !AskChat.IsSlow("my internet is slow") && !AskChat.IsSlow("open my computer"));
+    Check("its commands", AskTasks.Ask("/slow") is { } slow && AskChat.IsSlow(slow) && File2(AskTasks.Ask("/file")!) == """{"words":""}""" && File2(AskTasks.Ask("/file insurance")!) == """{"words":"insurance"}""" && AskTasks.Ask("/help") is null);
+    Check("work on a text", AskTasks.Work("/Fix  helo\nwrld") is ("fix", "helo\nwrld") && AskTasks.Work("/short") is ("short", "") && AskTasks.Work("/fixed") is null && AskTasks.Do("translate", "مرحبا").Contains("into natural English") && AskTasks.Do("translate", "Hello").Contains("into natural Arabic"));
+}
+
+// MARK: Searching inside a website
+{
+    var door = Free(); var wordpress = true;
+    var house = new HttpListener(); house.Prefixes.Add($"http://127.0.0.1:{door}/"); house.Start();
+    _ = Task.Run(async () => { while (true) { var c = await house.GetContextAsync(); var (path, q) = (c.Request.Url!.AbsolutePath, c.Request.QueryString);
+        var says = path == "/wp-json/wp/v2/search" && wordpress ? (q["search"] == "phone batteries" ? $$"""[{"title":"About cars &amp; roads","url":"http://127.0.0.1:{{door}}/cars"},{"title":"Your phone battery","url":"http://127.0.0.1:{{door}}/phone"},{"title":"Elsewhere","url":"http://other.example/phone"}]""" : "[]")
+            : path == "/wp-json/wp/v2/posts" && wordpress ? """[{"link":"http://127.0.0.1:0/new","title":{"rendered":"Newest"}}]""".Replace(":0/", $":{door}/")
+            : path == "/" && q["s"] is not null ? "<a href='/about'>About us</a><a href='/p2'>All phones and batteries</a>" : "";
+        if (says == "") c.Response.StatusCode = 404; c.Response.OutputStream.Write(Encoding.UTF8.GetBytes(says)); c.Response.Close(); } });
+    using var net = new Internet { AllowPrivate = true, Search = $"http://127.0.0.1:{door}/none", Wikipedia = $"http://127.0.0.1:{door}" };
+    async Task<string> Inside(string words) => string.Join("|", (await net.InsideAsync($"http://127.0.0.1:{door}/", words, default)).Select(h => h.Title));
+    Check("a site's own search, the best first", await Inside("phone batteries") == "Your phone battery|About cars & roads", await Inside("phone batteries"));
+    Check("its newest", await Inside("") == "Newest");
+    wordpress = false;
+    Check("another kind of site", await Inside("phone batteries") == "All phones and batteries", await Inside("phone batteries"));
+    Check("nothing there", await Inside("gardens") == "");
 }
 
 var noon = new DateTime(2027, 1, 1, 18, 5, 0);
@@ -196,6 +242,15 @@ Check("addresses in a question", Found("Summarize  https://xq55.com/xq55-my-box/
 Check("not an address", Found("fix a.pdf and Program.cs in .NET 10.0, mail me@example.com or C:\\a.com, e.g. this") == "", Found("fix a.pdf and Program.cs in .NET 10.0, mail me@example.com or C:\\a.com, e.g. this"));
 Reset(); script.Enqueue(() => Words("It is about boxes.")); await talk.AskAsync("Summarize https://xq55.com/xq55-my-box/");
 Check("a page that was given is read first", heard.Count == 1 && did is [var theOne] && theOne.ToString()!.Contains("https://xq55.com/xq55-my-box/") && Sent(0).Contains("\"role\":\"tool\"") && talk.Turns[^1].Text == "It is about boxes.", string.Join(",", did));
+string? In(string q) => AskChat.Inside(q, AskChat.Addresses(q)[0]);
+foreach (var (q, topic) in new (string, string?)[] { ("Search inside xq55.com for an article about Windows speed and summarize it", "Windows speed"), ("ابحث في موقع xq55.com عن مقال تسريع ويندوز ولخصه", "تسريع ويندوز"), ("Summarize the newest article on xq55.com", ""), ("لخص آخر مقال في xq55.com", ""), ("Summarize xq55.com", null), ("What does https://a.com/article/5 say about cars", null) })
+    Check($"what to look for: {q}", In(q) == topic, In(q));
+Reset(); script.Enqueue(() => Words("It says so.")); await talk.AskAsync("Find an article about batteries on xq55.com and summarize it");
+Check("a website is searched before the AI answers", heard.Count == 1 && string.Join("", did).Contains("search_site") && string.Join("", did).Contains("batteries"), string.Join(",", did));
+Reset(); script.Enqueue(() => Words("Memory is full.")); await talk.AskAsync("Why is my PC slow?"); Check("how the PC does is looked at first", heard.Count == 1 && did.Count == 1 && Sent(0).Contains("\"name\":\"pc_status\""), string.Join(",", did));
+Reset(); script.Enqueue(() => Words("It is a contract.")); await talk.AskAsync("Summarize the newest PDF"); Check("a file is read first", heard.Count == 1 && did.Count == 1 && Sent(0).Contains("read_file"), string.Join(",", did));
+Reset(); script.Enqueue(() => Words("Hello world. Open https://a.com/x")); await talk.AskAsync("/fix\nhelo wrld. open https://a.com/x and summarize the PDF", "Correct this");
+Check("copied text goes alone", heard.Count == 1 && did.Count == 0 && !Sent(0).Contains("\"tools\"") && Sent(0).Contains("Correct this") && !Sent(0).Contains("contract") && talk.Turns[^1] is { State: "done", Text: "Hello world. Open https://a.com/x" }, talk.Turns[^1].Text);
 Reset(); script.Enqueue(() => Words("Opened it?")); await talk.AskAsync("open example.com"); Check("but not when it should only be opened", did.Count == 0);
 talk.Clear();
 Reset(); script.Enqueue(() => Words("It is a.pdf.")); await talk.AskAsync("What is the newest file in my folder"); Check("its own files aren't searched on the internet", heard.Count == 1);

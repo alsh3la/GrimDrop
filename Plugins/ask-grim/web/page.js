@@ -15,7 +15,8 @@ let akTab = "talk", akRule = null, akRuleWas = "", akWrong = null;
 const AK_TRY = [
   ["Code", ["Write a PowerShell script that lists my 10 biggest files", "Explain this error and how to fix it: CS8602 Dereference of a possibly null reference", "Write a Python script that renames my photos by date", "Write a C# method that retries a download three times"]],
   ["Your PC", ["Why is my PC slow?", "What fills my drives, and what can I do about it?", "Find the PDF I downloaded this week", "Open the first one"]],
-  ["Fresh answers from the internet", ["What's the newest version of .NET?", "What changed in the latest Windows 11 update?", "ما هي آخر أخبار بلايستيشن؟", "Summarize https://en.wikipedia.org/wiki/PlayStation_5"]],
+  ["Your files", ["Summarize a file that I choose", "Summarize the newest PDF in my downloads", "لخص ملف PDF اختاره"]],
+  ["Fresh answers from the internet", ["What's the newest version of .NET?", "What changed in the latest Windows 11 update?", "ما هي آخر أخبار بلايستيشن؟", "Summarize https://en.wikipedia.org/wiki/PlayStation_5", "Find an article about batteries on ifixit.com and summarize it"]],
   ["Words", ["Write a short, friendly message inviting my friends to play tonight", "Translate to Arabic: The party starts at nine", "Explain what a VPN does in two sentences"]],
   ["Several things at once", ["Shut down my PC in 2 hours and play my Gym playlist", "Keep the PC awake for 2 hours and open Steam", "Turn on the party bot and open the Music page"]],
   ["Music", ["Play my Gym playlist", "Skip this song", "Set the volume to 30", "شغل قائمة الجيم"]],

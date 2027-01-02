@@ -85,6 +85,12 @@ public sealed partial class AskTasks
     private static readonly Slash[] Own =
     [
         new("add", "Add a website to check", "Write its address, such as /add example.com. For a name of your own: /add name example.com"),
+        new("search", "Search inside a website and sum up the article", "Write the website and what to look for, such as /search example.com batteries. Without a website it searches the internet"),
+        new("file", "Sum up a document on this PC"),
+        new("slow", "Why the PC is slow, and what to close"),
+        new("fix", "Correct the text you copied"),
+        new("translate", "Translate the text you copied, Arabic and English"),
+        new("short", "Make the text you copied shorter"),
         new("all", "Check all your websites now"),
         new("remove", "Take a website off the list", "Write its name, such as /remove example"),
         new("remember", "Keep something in mind for later", "Write what to remember, such as /remember I play on PS5"),
@@ -98,6 +104,49 @@ public sealed partial class AskTasks
     public List<Slash> Commands()
     {
         lock (_lock) return [.. _jobs.Select(j => new Slash(j.Name, $"What is new on {new Uri(j.Url).Host}")), .. Own];
+    }
+
+    /// "/file insurance" and "/slow" as a question, in which Grim does its part by itself.
+    public static string? Ask(string question)
+    {
+        var parts = question.Trim().Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 0 ? null : parts[0].ToLowerInvariant() switch
+        {
+            "/slow" => "Why is my PC slow now, and what should I close?",
+            "/file" => parts.Length > 1 ? $"Summarize the file {parts[1]}" : "Summarize a file that I choose",
+            _ => null,
+        };
+    }
+
+    /// "/fix", "/translate" and "/short": the command, what was written after it, and what the AI is asked for.
+    public static (string Name, string Text)? Work(string question) =>
+        Works().Match(question.Trim()) is { Success: true } m ? (m.Groups[1].Value.ToLowerInvariant(), m.Groups[2].Value.Trim()) : null;
+    public static string Do(string name, string text)
+    {
+        var arabic = text.Count(c => c is >= '\u0600' and <= '\u06ff') * 2 > text.Count(char.IsLetter);
+        return (name switch
+        {
+            "fix" => "Correct the spelling, grammar and punctuation of this text. Keep its language, its meaning, its tone and its lines. Change nothing that is right.",
+            "translate" => $"Translate this text into natural {(arabic ? "English" : "Arabic")}. Keep names, numbers and lines as they are.",
+            _ => "Make this text about half as long, in its own language. Keep what matters and its tone.",
+        }) + $"\n\n<text>\n{text}\n</text>";
+    }
+    [GeneratedRegex(@"^/(fix|translate|short)(?:\s+(.+))?$", RegexOptions.IgnoreCase | RegexOptions.Singleline)] private static partial Regex Works();
+
+    /// "/search example.com batteries" as a question for the AI. One of the person's websites can be written by its name.
+    public string? Search(string question)
+    {
+        var parts = question.Trim().Split((char[]?)null, 3, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 || !parts[0].Equals("/search", StringComparison.OrdinalIgnoreCase)) return null;
+        var all = string.Join(' ', parts[1..]);
+        string? site;
+        lock (_lock) site = _jobs.FirstOrDefault(j => j.Name.Equals(parts[1].TrimStart('/'), StringComparison.OrdinalIgnoreCase))?.Url;
+        site ??= AskChat.Addresses(parts[1]).FirstOrDefault();
+        var arabic = all.Any(c => c is >= '\u0600' and <= '\u06ff');
+        if (site is null) return arabic ? $"ابحث في الإنترنت عن {all} ولخصه" : $"Search the internet for {all} and summarize it";
+        var host = new Uri(site).Host;
+        if (parts.Length < 3) return $"Summarize the newest article on {host}";
+        return arabic ? $"ابحث في {host} عن مقال {parts[2]} ولخصه" : $"Find an article about {parts[2]} on {host} and summarize it";
     }
 
     /// "/add example.com" and "/add name example.com": the task it made, or what was wrong. An address that is there already isn't added twice.

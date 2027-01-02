@@ -16,7 +16,7 @@ public sealed record AskTool(string Name, string About, string Parameters)
 }
 
 /// What a tool came back with: the words for the AI, and the links the person can press.
-public sealed record AskResult(string Text, bool Failed = false, IReadOnlyList<AskLink>? Links = null)
+public sealed record AskResult(string Text, bool Failed = false, IReadOnlyList<AskLink>? Links = null, string? Note = null)
 {
     public static AskResult Wrong(string text) => new(text, true);
 }
@@ -104,6 +104,13 @@ public static class AskTools
             "days": {"type": "integer", "description": "Only files from the last so many days"}
             """, "words"))
         { Says = a => T(a, "words") is { Length: > 0 } w ? $"Look for files named “{w}”" : "Look for files" },
+        new("read_file", "Reads what is in a document on this PC: PDF, Word, Excel, PowerPoint or text. Use it to summarize a file or to answer from it.", Object("""
+            "words": {"type": "string", "description": "Words in the file's name. Empty lets the user choose the file"},
+            "type": {"type": "string", "enum": ["pdf", "docx", "xlsx", "pptx", "txt"]},
+            "days": {"type": "integer", "description": "Only files from the last so many days"},
+            "newest": {"type": "boolean", "description": "true for the newest file, when it has no name"}
+            """, "words"))
+        { Says = a => T(a, "words") is { Length: > 0 } w ? $"Read the file “{w}”" : B(a, "newest") || N(a, "days") > 0 ? "Read the newest file" : "Choose a file to read" },
         new("open_file", "Opens a file that find_files found, or the folder it is in.", Object("""
             "number": {"type": "integer", "description": "Its number in the list of find_files"},
             "folder": {"type": "boolean", "description": "true shows it in its folder instead"}
@@ -122,6 +129,11 @@ public static class AskTools
             "query": {"type": "string", "description": "A few search words, without private details"}
             """, "query"))
         { Web = true, Says = a => $"Search the internet for “{T(a, "query")}”" },
+        new("search_site", "Searches inside one website that the user named, and reads the best article there.", Object("""
+            "site": {"type": "string", "description": "The website, such as example.com"},
+            "words": {"type": "string", "description": "What the article is about, in a few words and in the website's language. Empty for its newest article"}
+            """, "site"))
+        { Web = true, Says = a => T(a, "words") is { Length: > 0 } w ? $"Search {Site(AskChat.Addresses(T(a, "site")).FirstOrDefault() ?? T(a, "site"))} for “{w}”" : $"Look for the newest article on {Site(AskChat.Addresses(T(a, "site")).FirstOrDefault() ?? T(a, "site"))}" },
         new("read_page", "Reads a web page from the search results, or one the user gave.", Object("""
             "url": {"type": "string"}
             """, "url"))
@@ -186,6 +198,7 @@ public static class AskTools
             "open_file" => N(args, "number") < 1 ? "The first file is number 1." : null,
             "web_search" => Empty("query"),
             "read_page" => Empty("url"),
+            "search_site" => Empty("site"),
             "remember" or "forget" => Empty("fact"),
             _ => null,
         };
