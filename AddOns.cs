@@ -86,8 +86,10 @@ public sealed partial class AddOns : IDisposable
         if (Looking || (!force && DateTime.UtcNow - _looked < TimeSpan.FromMinutes(10))) return !Offline;
         Looking = true;
         Tell();
-        Offline = !await Store.LookAsync(_end.Token);
-        Looking = false;
+        // Whatever happens, the button can be pressed again.
+        try { Offline = !await Store.LookAsync(_end.Token); }
+        catch (Exception ex) { Offline = true; Log.Error("add-ons", "Looking for add-ons failed", ex); }
+        finally { Looking = false; }
         if (!Offline) _looked = DateTime.UtcNow;
         Tell();
         return !Offline;

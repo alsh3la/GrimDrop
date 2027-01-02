@@ -3,6 +3,7 @@
 "use strict";
 
 let addOns = null;                  // what Grim sent last
+let adLooked = null;                // the button was pressed: what was there before, until the answer is here
 const adOpen = new Map();           // id -> { base, page, button, links, view }: what is loaded
 
 const adPage = (id) => "addon-" + id;
@@ -31,6 +32,8 @@ function adCard(a) {
 function renderAddOns(m = addOns) {
   if (!m) return;
   addOns = m;
+  if (adLooked && m.looking) adLooked.began = true;
+  else if (adLooked?.began) { const was = adLooked; adLooked = null; adSayFound(m, was); }
   m.list.forEach((a) => (a.runs ? adLoad(a) : adUnload(a.id)));
   [...adOpen.keys()].filter((id) => !m.list.some((a) => a.id === id)).forEach(adUnload);
   m.list.filter((a) => a.keys).forEach((a) => {
@@ -50,6 +53,13 @@ function renderAddOns(m = addOns) {
   if (focus) list.querySelector(`[data-id="${focus[0]}"] [data-ad="${focus[1]}"]`)?.focus();
 }
 
+/** What came of pressing "Check for new ones". */
+function adSayFound(m, was) {
+  const fresh = m.list.filter((a) => !a.added && !was.ids.includes(a.id)), newer = m.list.filter((a) => a.newer);
+  const names = (list) => list.map((a) => a.name).join(", ");
+  toast(m.offline ? "The list of add-ons couldn't be reached." : fresh.length ? `New: ${names(fresh)}` : newer.length ? `An update is ready: ${names(newer)}` : "Nothing new.");
+}
+
 async function adClick(e) {
   const b = e.target.closest("[data-ad]");
   if (!b) return;
@@ -65,7 +75,7 @@ async function adClick(e) {
   }
 }
 $("ad-list").addEventListener("click", adClick);
-$("ad-look").onclick = () => send("addonsLook");
+$("ad-look").onclick = () => { adLooked = { ids: (addOns?.list || []).map((a) => a.id), began: false }; send("addonsLook"); };
 document.querySelector('[data-page="addons"]').addEventListener("click", () => send("addonsShow"));
 
 // MARK: Their pages

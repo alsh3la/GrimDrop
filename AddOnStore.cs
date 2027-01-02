@@ -73,18 +73,24 @@ public sealed partial class AddOnStore(string folder, HttpClient http, string? l
     /// Looks what is published. False when it couldn't be reached: the list stays as it was last time.
     public async Task<bool> LookAsync(CancellationToken ct = default)
     {
+        string text;
         try
         {
-            var text = local is not null ? await File.ReadAllTextAsync(Path.Combine(local, "catalog.json"), ct) : await http.GetStringAsync(From + "catalog.json", ct);
+            // The list is small: it's there in a moment or not at all. The client's own limit is for the add-ons.
+            using var soon = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            soon.CancelAfter(TimeSpan.FromSeconds(20));
+            text = local is not null ? await File.ReadAllTextAsync(Path.Combine(local, "catalog.json"), soon.Token) : await http.GetStringAsync(From + "catalog.json", soon.Token);
             _catalog = Known(JsonSerializer.Deserialize<List<AddOnInfo>>(text, Json));
-            Write(Path.Combine(folder, "catalog.json"), text);
-            return true;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or JsonException)
         {
-            Log.Warn("add-ons", $"The list couldn't be read: {ex.GetType().Name}");
+            if (!ct.IsCancellationRequested) Log.Warn("add-ons", $"The list couldn't be read: {ex.GetType().Name}");
             return false;
         }
+        // Only for the next time without internet, so the list counts when it can't be kept too.
+        try { Write(Path.Combine(folder, "catalog.json"), text); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("add-ons", $"The list couldn't be kept: {ex.GetType().Name}"); }
+        return true;
     }
 
     public AddOnInfo? Published(string id) => _catalog.FirstOrDefault(a => a.Id == id);

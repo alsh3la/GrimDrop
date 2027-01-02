@@ -30,6 +30,10 @@ site.Change = null;
 site.Down = true;
 Check("offline: the list stays", !await store.LookAsync() && store.Catalog.Count > 0 && new AddOnStore(folder, new HttpClient(site)).Catalog.Count == store.Catalog.Count);
 site.Down = false;
+var full = Directory.CreateTempSubdirectory("grim-addons").FullName;
+Directory.CreateDirectory(Path.Combine(full, "catalog.json", "x"));        // nothing can be written there
+Check("the list counts when it can't be kept", new AddOnStore(full, new HttpClient(site)) is var unkept && await unkept.LookAsync() && unkept.Catalog.Count == store.Catalog.Count);
+Directory.Delete(full, recursive: true);
 
 foreach (var id in store.Catalog.Select(a => a.Id).ToList())
 {
