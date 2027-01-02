@@ -146,9 +146,20 @@ var offs = talk.AskAsync("shut down my pc in 2 hours"); await Until(() => talk.T
 // Something new, answered from memory
 string[] Words(string t) => [Said(t), """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"""];
 Reset(); script.Enqueue(() => Words("It is 8.")); script.Enqueue(() => Words("It is 11."));
-await talk.AskAsync("What's the newest version of .NET?"); Check("the newest isn't answered from memory", heard.Count == 2 && Sent(1).Contains("Call web_search now") && talk.Turns[^1].Text == "It is 11.", talk.Turns[^1].Text);
+await talk.AskAsync("What's the newest version of .NET?"); Check("the newest isn't answered from memory", heard.Count == 2 && Sent(1).Contains("Call web_search now") && talk.Turns[^1].Text.StartsWith("It is 11.\n\n*From the AI's memory, not searched"), talk.Turns[^1].Text);
 Reset(); script.Enqueue(() => Words("It is a.pdf.")); await talk.AskAsync("What is the newest file in my folder"); Check("its own files aren't searched on the internet", heard.Count == 1);
 talk.Clear(); Reset(); script.Enqueue(() => Words("Opened it.")); script.Enqueue(() => Words("I opened it.")); await talk.AskAsync("open the first one"); Check("it can't claim what wasn't done", heard.Count == 2 && talk.Turns[^1].Text.Contains("Grim did nothing"), talk.Turns[^1].Text);
+
+// The date
+var day = new DateTime(2027, 1, 2, 7, 5, 0);
+foreach (var (q, want) in new[] { ("What's the date today?", "Today is Saturday, 2 January 2027."), ("what year is it now?", "Today is Saturday, 2 January 2027."), ("what is today", "Today is Saturday, 2 January 2027."), ("What time is it?", "It is 07:05 on Saturday."), ("كم التاريخ اليوم؟", "اليوم السبت، 2 يناير 2027."), ("وش اليوم", "اليوم السبت، 2 يناير 2027."), ("كم الساعة؟", "الساعة 07:05، يوم السبت."),
+    ("today", null), ("what is the release date", null), ("what time is it in Tokyo?", null), ("what day is Eid", null), ("اليوم", null) })
+    Check($"the PC tells: {q}", AskQuick.Tell(q, day) == want, AskQuick.Tell(q, day));
+Reset(); await talk.AskAsync("what's the date?"); Check("the date needs no AI", heard.Count == 0 && talk.Turns[^1] is { Quick: true, State: "done" } && talk.Turns[^1].Text.StartsWith("Today is"), talk.Turns[^1].Text);
+Check("what changes is searched", new[] { "Who is the president of France?", "Is GTA 6 out yet?", "How much is a PS5?", "Who won the Champions League this season?", "كم سعر البلايستيشن", "من هو رئيس فرنسا", "متى ينزل الجزء الجديد", "آخر أخبار الهلال" }.All(AskChat.IsFresh)
+    && !new[] { "Explain what a VPN does", "What is my newest file", "What is 17 times 24?", "Tell me a story", "آخر ملف نزلته" }.Any(AskChat.IsFresh));
+Check("no old year in the search", AskChat.SearchWords("latest iPhone price 2024", "How much is the newest iPhone?", 2027) == "latest iPhone price" && AskChat.SearchWords("iPhone 2024 price", "the price of the 2024 iPhone", 2027) == "iPhone 2024 price" && AskChat.SearchWords("moon landing 2019", "tell me about the moon", 2027) == "moon landing 2019" && AskChat.SearchWords("iPhone 2027", "newest iPhone", 2027) == "iPhone 2027");
+Check("the day of a page", Internet.Dated("""<meta property="article:published_time" content="2026-03-01T10:00"><script>{"dateModified":"2026-04-02"}</script>""") == "2026-04-02" && Internet.Dated("<p>2026-01-01</p>") is null);
 
 // A long answer
 Reset(); script.Enqueue(() => [Said("One, two, "), """data: {"choices":[{"delta":{},"finish_reason":"length"}]}"""]); script.Enqueue(() => [Said("three."), """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"""]);

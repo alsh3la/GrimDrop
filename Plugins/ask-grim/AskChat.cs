@@ -54,9 +54,21 @@ public sealed partial class AskChat
     [GeneratedRegex(@"\b(think|debug|refactor|algorithm|compare|versus|vs|pros and cons|step by step|analy[sz]e|solve|prove|figure out|design an?|code|regex|script|(write|fix|make) (me )?an? [\w#+.\- ]{0,30}(function|method|class|program|query))\b|فك[ّ]?ر|قارن|حلل|حل (المسألة|المشكلة|هذي|هذه)|خطوة بخطوة|كود|خوارزمية|سكربت|اكتب (لي )?(دالة|برنامج)", RegexOptions.IgnoreCase)]
     private static partial Regex Deep();
 
-    /// Asks for the newest of something, a price or the news. Not what Grim knows itself, such as the newest file.
-    [GeneratedRegex(@"^(?!.*\b(files?|downloads?|folder|pdfs?|photos?|screenshots?|my)\b).*(\b(newest|latest|news|price of|how much (is|does|are)|release date|released yet)\b|أحدث|آخر (ال)?(أخبار|إصدار|اصدار|تحديث)|كم سعر)", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    /// Asks for something that changes: the newest of it, a price, the news, who holds an office. Not what Grim knows itself, such as the newest file.
+    public static bool IsFresh(string question) => Fresh().IsMatch(question);
+
+    [GeneratedRegex(@"^(?!.*(\b(files?|downloads?|folder|pdfs?|photos?|screenshots?|my)\b|ملف|مجلد|الصور|التنزيلات)).*(\b(newest|latest|news|currently|right now|nowadays|these days|this (year|season|month|week)|(price|cost) of|how much (is|does|do|are)|release date|released yet|out yet|come out|who won|weather|exchange rate|20(2[4-9]|3\d)|(current|the) (president|ceo|king|prime minister|champion|coach|version|price)s?)\b|أحدث|احدث|[آا]خر (ال)?(أخبار|اخبار|إصدار|اصدار|تحديث|نسخة)|سعر|الطقس|الحالي|حالي[اً]|هذ[اه] (السنة|السنه|العام|الموسم|الشهر|الأسبوع)|(من|مين) فاز|متى (ينزل|يصدر|تنزل|تصدر|موعد)|(من|مين) (هو )?رئيس)", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex Fresh();
+
+    /// The words to search for, without a past year that the AI put in by itself: it takes the year it was made for the current one.
+    public static string SearchWords(string words, string question, int year)
+    {
+        if (!IsFresh(question)) return words;
+        var s = Year().Replace(words, m => int.Parse(m.Value) < year && !question.Contains(m.Value) ? "" : m.Value);
+        s = Regex.Replace(s, @"\s+", " ").Trim();
+        return s.Length > 2 ? s : words;
+    }
+    [GeneratedRegex(@"\b20[12]\d\b")] private static partial Regex Year();
 
     private const int MostRounds = 8, MostParts = 3, MostResult = 7_000, MostHistory = 14_000, MostQuestion = 8_000;
 
@@ -156,6 +168,7 @@ public sealed partial class AskChat
     private async Task TalkAsync(Turn turn, CancellationToken ct)
     {
         var o = Choices();
+        if (Quick && AskQuick.Tell(turn.Question, Now()) is { } knows) { await OnUi(() => (turn.Quick, turn.Text) = (true, knows)); return; }
         if (Quick && AskQuick.Read(turn.Question) is var (tool, args))
         {
             await OnUi(() => turn.Quick = true);
@@ -192,10 +205,10 @@ public sealed partial class AskChat
                     continue;
                 }
                 // Asked for something new and answered from memory, which is years old.
-                if (round == 0 && o.Web && Fresh().IsMatch(turn.Question) && text.Trim().Length > 0)
+                if (round == 0 && o.Web && IsFresh(turn.Question) && text.Trim().Length > 0)
                 {
                     messages.Add(Message("assistant", text));
-                    messages.Add(Message("user", "That is from memory, and your memory is old. Call web_search now and answer from what it finds."));
+                    messages.Add(Message("user", "That is from memory, and your memory is old. Call web_search now and answer from what it finds. Put no year in the search words unless I said one."));
                     await OnUi(() => turn.Text = "");
                     continue;
                 }
@@ -203,6 +216,8 @@ public sealed partial class AskChat
                 if (round == 1 && turn.Steps.Count == 0 && !turn.Coding && Command().IsMatch(turn.Question) && text.Trim().Length > 0) await OnUi(() => turn.Text += "\n\n*Grim did nothing for this one.*");
                 if (text.Trim().Length == 0 && round > 0 && !last) { messages.Add(Message("user", "Answer now, in one or two sentences.")); continue; }
                 if (text.Trim().Length == 0) await OnUi(() => turn.Text = "I have no answer to that. Try saying it another way.");
+                else if (IsFresh(turn.Question) && !Command().IsMatch(turn.Question) && !turn.Steps.Any(s => s is { Tool: "web_search" or "read_page", State: "done" }))
+                    await OnUi(() => turn.Text += turn.Question.Any(c => c is >= '\u0600' and <= '\u06ff') ? "\n\n*من ذاكرة النموذج وبدون بحث، وقد تكون المعلومة قديمة.*" : "\n\n*From the AI's memory, not searched. It can be out of date.*");
                 return;
             }
             messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = text, ["tool_calls"] = new JsonArray([.. calls.Select(c => (JsonNode)new JsonObject { ["id"] = c.Id, ["type"] = "function", ["function"] = new JsonObject { ["name"] = c.Name, ["arguments"] = c.Arguments } })]) });

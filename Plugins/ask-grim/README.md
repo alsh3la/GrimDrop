@@ -12,4 +12,5 @@ An add-on for Grim: add it on the **Add-ons** page. Then Sidebar › **Ask Grim*
 - **Your rules** (`AskRules.cs`, `AskStart.cs`): Markdown files in `%LOCALAPPDATA%\Grim\Plugins\Data\ask-grim\keep\Rules`, edited in Grim or any editor. `coding.md` and its kind are only sent with questions about code. What it learned (facts,
   corrections, habits) is a list you can edit. The model itself isn't trained. All of it is in the backup, except the habits.
 - **The internet** (`../shared/Internet.cs`): a search without a key or account; only the search words and the address of an opened page leave the PC. The sources are shown. Can be turned off.
+- **Up to date**: the date and time come from the PC, without the AI. What changes (prices, versions, news, who holds an office) is searched, pages of the past year first, and an answer from memory is marked as one (`AskChat.Fresh`).
 - Tests: `tests/ask` (a fake model), `tests/ask/models` (the real ones) and `tests/ask/app.py` (the real app), the last two in the *Ask Grim* workflow.
