@@ -142,6 +142,12 @@ public static class AskTools
             "url": {"type": "string"}
             """, "url"))
         { Web = true, Says = a => $"Read {Site(T(a, "url"))}" },
+        new("open_link", "Opens a web page in the user's browser, or a search there. You can do this: never tell the user to copy a link. Fill in page or search.", Object($$"""
+            "page": {"type": "string", "description": "The address of a page from the search results or from the links of this talk, or its title"},
+            "search": {"type": "string", "description": "Words to search for in the browser instead, with names written out"},
+            "browser": {{JsonEnum(AskOpen.Browsers)}}
+            """))
+        { Acts = true, Says = a => (T(a, "search") is { Length: > 0 } w ? $"Search for “{w}”" : $"Open {(T(a, "title") is { Length: > 0 } t ? $"“{t}”" : T(a, "page") is { Length: > 0 } p ? p : "a page")}") + $" in {AskOpen.Shown(T(a, "browser"))}" },
         new("remember", "Keeps a lasting fact or wish about the user for next time. Use it only when the user asks to remember something or says how they always want it.", Object("""
             "fact": {"type": "string", "description": "One short sentence"}
             """, "fact"))
@@ -205,6 +211,7 @@ public static class AskTools
             "countdown" when T(args, "do") == "add" => Empty("title") ?? Empty("date"),
             "keep_awake" => N(args, "minutes") is < 0 or > 1440 ? "minutes must be 0 to 1440." : null,
             "open_app" => Empty("name"),
+            "open_link" => T(args, "page") == "" && T(args, "search") == "" ? "page or search is missing." : null,
             "open_file" => N(args, "number") < 1 ? "The first file is number 1." : null,
             "web_search" => Empty("query"),
             "read_page" => Empty("url"),

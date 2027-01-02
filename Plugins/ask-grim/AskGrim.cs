@@ -248,6 +248,8 @@ public sealed class AskGrim : GrimPlugin
         switch (tool.Name)
         {
             case "web_search": return await SearchAsync(T("query"), question, ct);
+            case "open_app": return await AppAsync(AskOpen.AsInstalled(T("name")), ct);
+            case "open_link": return Open(T("page"), T("browser"));
             case "read_file": return await FileAsync(a, question, ct);
             case "search_site": return await InsideAsync(T("site"), T("words"), question, ct);
             case "read_page":
@@ -364,6 +366,35 @@ public sealed class AskGrim : GrimPlugin
         return new($"{head}It is long, so here are the main points of each part. Write one summary from them{(whole ? "" : $", and say that only the first {parts.Sum(p => p.Length) * 100 / text.Length}% was read")}.\n{notes}", Note: name);
     }
     private static readonly System.Text.RegularExpressions.Regex Sums = new(@"\b(summari[sz]e|summary|sum up|explain|(main|key) points?)\b|لخص|لخّص|ملخص|تلخيص|اختصر|اشرح|النقاط", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    private static void Begin(string program, params string[] with) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(program, with) { UseShellExecute = false })?.Dispose();
+
+    /// Opens an app. Browsers are found by their program, so that no other app with a name like theirs is opened.
+    private async Task<AskResult> AppAsync(string name, CancellationToken ct)
+    {
+        var any = AskOpen.IsBrowser(name);
+        if (OperatingSystem.IsWindows() && (any ? AskOpen.Normal() : AskOpen.Program(AskOpen.Browser(name) is { Length: > 0 } b && name.Equals(AskOpen.Shown(b), StringComparison.OrdinalIgnoreCase) ? b : "")) is { } program)
+        {
+            Begin(program);
+            return new(any ? "Your browser is open." : $"{name} is open.");
+        }
+        if (any) { _grim.OpenLink("https://duckduckgo.com/"); return new("Your browser is open."); }
+        var did = await _grim.DoAsync("open_app", new JsonObject { ["name"] = name }, ct);
+        return new(did.Text, did.Failed);
+    }
+
+    /// Opens a page in the browser that was named, or in the normal one. AskChat made sure that the address is one of the talk.
+    private AskResult Open(string url, string browser)
+    {
+        if (Address(url) is not { } page) return AskResult.Wrong("That isn't a web page.");
+        if (browser != "" && OperatingSystem.IsWindows() && AskOpen.Program(browser) is { } program)
+        {
+            Begin(program, page);
+            return new($"It's open in {AskOpen.Shown(browser)}.");
+        }
+        _grim.OpenLink(page);
+        return new(browser == "" ? "It's open in the browser." : $"{AskOpen.Shown(browser)} isn't installed here, so it's open in the normal browser.");
+    }
 
     /// Looks for an article inside a website and reads the best one.
     private async Task<AskResult> InsideAsync(string site, string words, string question, CancellationToken ct)
