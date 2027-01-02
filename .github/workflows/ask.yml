@@ -99,7 +99,8 @@ jobs:
         run: |
           curl.exe -fsSL -o setup.exe https://ollama.com/download/OllamaSetup.exe
           if ($LASTEXITCODE) { throw 'No Ollama' }
-          Start-Process .\setup.exe -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES' -Wait
+          # Not -Wait: that also waits for the Ollama that the setup opens, which stays open.
+          if (-not (Start-Process .\setup.exe -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES' -PassThru).WaitForExit(600000)) { throw 'The setup of Ollama never ended' }
           & "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" pull qwen3.5:0.8b 2>&1 | Select-Object -Last 1
           Get-Process 'ollama*' -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep 3
