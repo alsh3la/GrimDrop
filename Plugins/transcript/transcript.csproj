@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>plugin</AssemblyName>
+    <RootNamespace>Drop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\shared\Log.cs" LinkBase="shared" />
+    <ProjectReference Include="..\GrimPlugin\GrimPlugin.csproj" Private="false" />
+  </ItemGroup>
+</Project>

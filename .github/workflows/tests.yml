@@ -77,6 +77,8 @@ jobs:
         run: dotnet run --project tests/ask
       - name: Bookmarks (the file, duplicates, dead links, sorting)
         run: dotnet run --project tests/bookmarks
+      - name: Transcript (subtitle files, a pretend YouTube)
+        run: dotnet run --project tests/transcript
       - name: Add-ons (getting, checking, starting and removing each one)
         run: |
           python Plugins/pack.py packed

@@ -1,0 +1,12 @@
+{
+  "name": "Transcript",
+  "about": "The words of a YouTube video or a subtitle file, with the times. Search them, copy them, or save them as subtitles.",
+  "icon": "<path d=\"M4 6.5h11M4 12h8M4 17.5h6\"/><path d=\"M15 11.5v8l6-4z\"/>",
+  "needs": [
+    "Asks YouTube for the captions of the videos you choose. The video itself isn't downloaded",
+    "Reads the subtitle files that you choose. They aren't changed and stay on this PC"
+  ],
+  "leaves": "The list of what you read here is deleted too. The files you saved stay.",
+  "shortcut": { "label": "Ctrl + Alt + Y", "mods": 3, "key": 89, "about": "A small box over everything, for a YouTube address" },
+  "panel": { "placeholder": "Paste a YouTube address" }
+}

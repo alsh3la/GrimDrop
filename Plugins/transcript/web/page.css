@@ -1,0 +1,36 @@
+/* The Transcript page, on top of Grim's own classes. */
+.tc-problem { margin-bottom: 16px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent); border-radius: 12px; color: var(--bad); }
+.tc-ask { display: grid; justify-items: center; gap: 4px; padding: 44px 24px 40px; text-align: center; background: var(--cell-main); background-origin: border-box; }
+.tc-ask > svg { width: 54px; height: 54px; fill: none; stroke: var(--lilac); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.tc-ask h2 { margin: 10px 0 0; font-size: 24px; font-weight: 600; }
+.tc-ask p { margin: 0 0 18px; color: var(--text-3); }
+.tc-in { display: flex; gap: 8px; width: min(100%, 620px); }
+.tc-in .search { height: 36px; }
+.tc-in .btn { flex: none; height: 36px; }
+.tc-file { margin-top: 14px; }
+.tc-file .btn { flex: none; }
+#tc-recent button { display: block; width: 100%; padding: 14px 18px; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+#tc-recent button:hover { background: linear-gradient(var(--hover), var(--hover)), var(--cell); background-origin: border-box; border-color: var(--line-2); }
+#tc-recent button:disabled { opacity: .55; cursor: default; }
+#tc-recent .row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 14px; padding: 15px 20px; }
+.tc-sum > div:first-child { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.tc-count { display: flex; align-items: baseline; gap: 9px; color: var(--text-2); }
+.tc-count strong { font: 600 30px/1 var(--display); color: var(--text); font-variant-numeric: tabular-nums; }
+.tc-bar, .tc-options, .tc-option, .tc-find { display: flex; align-items: center; gap: 10px; }
+.tc-bar { flex-wrap: wrap; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; }
+.tc-options { flex-wrap: wrap; gap: 10px 22px; min-width: 0; }
+.tc-option { min-width: 0; color: var(--text-2); }
+.tc-option .select { min-width: 0; max-width: 260px; }
+.tc-find span { color: var(--text-3); font-size: 13px; white-space: nowrap; }
+.tc-find span:empty { display: none; }
+.tc-lines { padding: 8px; }
+/* Lines that aren't in sight cost nothing, so a video of hours stays light. */
+.tc-line { display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 12px; width: 100%; padding: 7px 12px; border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; line-height: 1.5; text-align: start; content-visibility: auto; contain-intrinsic-height: auto 36px; }
+.tc-lines.plain .tc-line { grid-template-columns: minmax(0, 1fr); }
+.tc-line > span { overflow-wrap: anywhere; user-select: text; }
+.tc-line time { color: var(--lilac); font-weight: 600; font-variant-numeric: tabular-nums; }
+button.tc-line { cursor: pointer; }
+button.tc-line:hover { background: var(--hover); }
+.tc-line mark { border-radius: 3px; background: color-mix(in srgb, var(--violet) 55%, transparent); color: #fff; }
+.tc-nothing { padding: 34px 0; text-align: center; color: var(--text-3); }
