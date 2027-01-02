@@ -22,13 +22,19 @@ function avInline(text) {
   return s.replace(/\u0001(\d+)\u0001/g, (_, i) => kept[i]);
 }
 
-/** The small part of Markdown that models write: paragraphs, lists, headings and code. */
-function avText(text) {
+const AV_FIRST = 15;
+/** The small part of Markdown that models write: paragraphs, lists, headings and code. With `fold`, a long list shows its first ones, and the rest after a click. */
+function avText(text, fold) {
   const out = [];
+  const tagged = (list, items, from) => `<${list.tag}${from > 1 ? ` start="${from}"` : ""} dir="auto">${items.map((i) => `<li>${i}</li>`).join("")}</${list.tag}>`;
   let list = null, words = [];
   const flush = () => {
     if (words.length) out.push(`<p dir="auto">${words.map(avInline).join("<br>")}</p>`);
-    if (list) out.push(`<${list.tag}${list.start > 1 ? ` start="${list.start}"` : ""} dir="auto">${list.items.map((i) => `<li>${i}</li>`).join("")}</${list.tag}>`);
+    if (list) {
+      const first = fold && list.items.length > AV_FIRST + 5 ? AV_FIRST : list.items.length, rest = list.items.slice(first);
+      out.push(tagged(list, list.items.slice(0, first), list.start));
+      if (rest.length) out.push(`<details class="av-more"><summary>Show ${rest.length} more</summary>${tagged(list, rest, list.start + first)}</details>`);
+    }
     words = []; list = null;
   };
   const lines = String(text).replace(/\r/g, "").split("\n");
@@ -80,7 +86,7 @@ function avTurn(t, view) {
       ${t.text ? `<button type="button" data-av-all="${esc(t.id)}" title="Copy the answer" aria-label="Copy the answer">${avIcon("copy")}</button>` : ""}
       ${t.state === "stopped" ? "<span>Stopped</span>" : t.quick ? "<span>Done by Grim, the AI stayed asleep</span>" : t.speed ? `<span title="How fast this PC wrote it. A token is a word or a part of one.">${Number(t.speed)} tokens a second</span>` : ""}</div>`;
   return `<article class="av-turn" data-turn="${esc(t.id)}"><div class="av-q" dir="auto">${esc(t.question)}</div>
-    <div class="av-a">${t.steps.map(avStep).join("")}${t.text ? `<div class="av-text">${avText(t.text)}</div>` : ""}${thinking}${t.problem ? `<div class="av-problem" role="alert">${esc(t.problem)}</div>` : ""}${(t.kept || []).map((k, i) => `<div class="av-kept"><span dir="auto">Remembered: ${esc(k)}</span><button type="button" class="btn small" data-av-unkeep="${i}">Undo</button></div>`).join("")}${end}</div></article>`;
+    <div class="av-a">${t.steps.map(avStep).join("")}${t.text ? `<div class="av-text">${avText(t.text, t.quick)}</div>` : ""}${thinking}${t.problem ? `<div class="av-problem" role="alert">${esc(t.problem)}</div>` : ""}${(t.kept || []).map((k, i) => `<div class="av-kept"><span dir="auto">Remembered: ${esc(k)}</span><button type="button" class="btn small" data-av-unkeep="${i}">Undo</button></div>`).join("")}${end}</div></article>`;
 }
 
 /** Draws only the answers that changed, so a selection or a pressed button in the others stays. Follows the end while it is in view. */

@@ -66,6 +66,50 @@ Check("a file without a top counts", rules.System(false, true).Contains("Call me
 rules.Delete("plain.md"); rules.Delete("قواعدي 2.md"); rules.Prepare();
 Check("deleted stays deleted", rules.All().Count == 4);
 
+// MARK: Details about the person
+Check("worth a second look", AskMemory.Worth("I play on a PS5 with my brother") && AskMemory.Worth("أنا ألعب على بلايستيشن 5") && !AskMemory.Worth("Skip this song") && !AskMemory.Worth("What is a VPN?"));
+var known0 = new List<string> { "Plays on a PS5", "Lives in Jeddah" };
+string Facts(string answer, string said) => string.Join("|", AskMemory.Read(answer, said, known0).Select(f => $"{f.Fact}@{f.Instead}"));
+Check("a new fact and a changed one", Facts("+ Has a dog called Max\n1 = Moved from PS5 to PC", "I have a dog called Max and moved from PS5 to PC") == "Has a dog called Max@-1|Moved from PS5 to PC@0", Facts("+ Has a dog called Max\n1 = Moved from PS5 to PC", "I have a dog called Max and moved from PS5 to PC"));
+Check("nothing that wasn't said, known, secret or out of the list", Facts("NONE\n+ Likes football\n+ plays on a PS5\n+ The password is max1\n9 = Has a dog", "I have a dog, my password is max1, and I play on a PS5") == "", Facts("NONE\n+ Likes football\n+ plays on a PS5\n+ The password is max1\n9 = Has a dog", "I have a dog, my password is max1, and I play on a PS5"));
+rules.Remember("Plays on a PS5"); rules.Remember("Lives in Jeddah"); rules.Swap("Plays on a PS5", "Plays on a PC");
+Check("swapped in its place", string.Join("|", rules.Facts()) == "Plays on a PC|Lives in Jeddah", string.Join("|", rules.Facts()));
+Check("which one to forget", AskMemory.Find("where I live", rules.Facts()) == 1 && AskMemory.Find("my car", rules.Facts()) == -1);
+rules.Swap("Plays on a PC", null); rules.Swap("Lives in Jeddah", null); Check("and gone", rules.Facts().Count == 0);
+
+// MARK: The person's tasks
+{
+    var page = "<a href='/menu'>Menu</a>";
+    var door = Free();
+    var house = new HttpListener(); house.Prefixes.Add($"http://127.0.0.1:{door}/"); house.Start();
+    _ = Task.Run(async () => { while (true) { var c = await house.GetContextAsync(); c.Response.StatusCode = page == "" ? 403 : 200; c.Response.ContentType = "text/html; charset=utf-8"; c.Response.OutputStream.Write(Encoding.UTF8.GetBytes(page)); c.Response.Close(); } });
+    using var net = new Internet { AllowPrivate = true };
+    var keep = Directory.CreateDirectory(Path.Combine(folder, "tasks")).FullName;
+    var tasks = new AskTasks(keep, keep, net);
+    var at = new DateTime(2027, 1, 2, 8, 0, 0);
+    Check("names and addresses", tasks.Save("", "two words", "a.com", "", 0) is not null && tasks.Save("", "x", "nothing", "", 0) is not null && tasks.Save("", "/Shows", $"http://127.0.0.1:{door}/", "", 6) is null && tasks.Save("", "shows", "a.com", "", 0) is not null);
+    Check("commands", AskTasks.Command("/Grim Shows") is ("shows", null) && AskTasks.Command("/shows") is ("shows", null) && AskTasks.Command("/shows a.com") is ("shows", "https://a.com/") && AskTasks.Command("/what is this thing") is null);
+    for (var i = 1; i <= 160; i++) page += $"<a href='/e/{i}'><img alt='x'><b>Episode</b> {i}</a>";
+    var first = await tasks.CheckAsync("shows", at, default);
+    Check("the first look has every link", first.New == 0 && first.Text.Contains("first look") && first.Text.Contains($"- [Episode 160](http://127.0.0.1:{door}/e/160)") && !first.Text.Contains("more"), first.Text[..200]);
+    Check("nothing new", (await tasks.CheckAsync("shows", at.AddHours(1), default)).Text.StartsWith("Nothing new"));
+    page = "<script>'<a href=\"/no\">Not a link</a>'</script><a class=x href=\"/e/161?a=1&amp;b=2#top\">حلقة 161</a>" + page;
+    tasks = new AskTasks(keep, keep, net);
+    var second = await tasks.CheckAsync("shows", at.AddHours(2), default);
+    Check("only the new one, also after a restart", second.New == 1 && second.Text.Contains("**1 new**") && second.Text.Contains($"[حلقة 161](http://127.0.0.1:{door}/e/161?a=1&b=2)") && second.Text.Contains("09:00 today") && !second.Text.Contains("Episode"), second.Text);
+    Check("when it's due", tasks.Due(at.AddHours(7)).Count == 0 && tasks.Due(at.AddHours(8)).Count == 1);
+    page = "";
+    var why = ""; try { await tasks.CheckAsync("shows", at.AddHours(8), default); } catch (InvalidOperationException ex) { why = ex.Message; }
+    Check("a site that refuses", why.Contains("refused") && tasks.All()[0].Problem == why && tasks.Due(at.AddHours(8.5)).Count == 0 && tasks.Due(at.AddHours(9)).Count == 1, why);
+    page = "<a href='/e/162'>Drama 162</a><a href='/e/163'>News 163</a>";
+    tasks.Save("shows", "shows", $"http://127.0.0.1:{door}/", "drama، other", 0);
+    Check("only with these words", (await tasks.CheckAsync("shows", at.AddHours(10), default)) is { New: 1, Text: var only } && only.Contains("Drama") && !only.Contains("News 163"));
+    Check("added from the list", tasks.Add("www.Example.com") is ("example", null) && tasks.Add("www.example.com") is ("example", null) && tasks.Add("example.org") is ("example2", null) && tasks.Add("mine news.co.uk") is ("mine", null) && tasks.Add("bbc.co.uk") is ("bbc", null) && tasks.Add("add.com") is ("add2", null), string.Join(",", tasks.All().Select(t => t.Job.Name)));
+    Check("not added", tasks.Add("").Wrong is not null && tasks.Add("just words here").Wrong is not null && tasks.Add("help a.com").Wrong is not null);
+    Check("the list for /", tasks.Commands() is [{ Name: "shows" }, { Name: "example", About: "What is new on www.example.com" }, ..] && tasks.Commands().Any(c => c is { Name: "add", More: not null }));
+    foreach (var t in tasks.All()) tasks.Delete(t.Job.Name); Check("deleted", tasks.All().Count == 0);
+}
+
 var noon = new DateTime(2027, 1, 1, 18, 5, 0);
 rules.Good("gym time!", ["""music({"do":"play_playlist","name":"Gym"})"""]);
 Check("words that mean the same", rules.Similar("Gym time").Count == 1 && rules.Similar("time to sleep").Count == 0 && rules.Hints("gym time", noon, true).Contains("play_playlist") && !rules.Hints("gym time", noon, false).Contains("play_playlist"));

@@ -71,7 +71,7 @@ public sealed class AskGrim : GrimPlugin
         if (!_grim.Watched && _chat.Turns.LastOrDefault()?.Steps.LastOrDefault(s => s.State == "asks") is { } step && _told.Add(step.Id)) _grim.Notice("Ask Grim wants to do something", $"{step.Says}? Click to allow it or not.");
         _grim.Show(new
         {
-            type = "talk", ready = _ai.Ready, place = _ai.Place, busy = _chat.Busy, starting = _ai.Engine.Starting, model = _ai.ModelName,
+            type = "talk", ready = _ai.Ready, place = _ai.Place, busy = _chat.Busy, starting = _ai.Engine.Starting, model = _ai.ModelName, commands = _tasks.Commands(),
             turns = _chat.Turns.Select(t => new
             {
                 t.Id, t.Question, t.Text, t.State, t.Problem, t.Good, t.Quick, kept = t.Kept.Select(k => k.Fact), speed = Math.Round(t.Speed),
@@ -138,6 +138,7 @@ public sealed class AskGrim : GrimPlugin
     {
         if (_chat.Busy || question.Trim().Length == 0) return;
         _ai.Problem = null;
+        if (question.Trim().ToLowerInvariant() is "/new") { _chat.Clear(); _pages.Clear(); return; }
         // Only pages it was led to may be opened: an address can carry words out of this PC.
         foreach (var word in question.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) if (Address(word) is { } u) lock (_pages) _pages.Add(u);
         using (_ai.Use()) await _chat.AskAsync(question);
@@ -149,14 +150,51 @@ public sealed class AskGrim : GrimPlugin
 
     private async Task<string?> OwnAsync(string question, CancellationToken ct)
     {
-        if (AskTasks.Command(question) is not var (name, url)) return null;
-        if (url is not null && _tasks.Save(_tasks.All().Any(t => t.Job.Name == name) ? name : "", name, url, "", 0) is { } wrong) return wrong;
-        var all = _tasks.All();
-        if (all.All(t => t.Job.Name != name))
-            return $"There is no task called /{name} yet. Add it under **Tasks** on Ask Grim's page, or write its address once: `/{name} example.com`" + (all.Count > 0 ? $"\n\nYour tasks: {string.Join(", ", all.Select(t => $"`/{t.Job.Name}`"))}" : "");
-        var report = await _tasks.CheckAsync(name, DateTime.Now, ct);
+        var text = question.Trim();
+        if (text.StartsWith("/grim ", StringComparison.OrdinalIgnoreCase)) text = "/" + text[6..].TrimStart();
+        var space = text.IndexOfAny([' ', '\n']);
+        var (word, rest) = ((space < 0 ? text : text[..space]).TrimStart('/').ToLowerInvariant(), space < 0 ? "" : text[space..].Trim());
         _stale = true;
-        return report.Text;
+        switch (word)
+        {
+            case "" or "help" when rest == "":
+                return "Write one of these, or type / to choose:\n" + string.Join("\n", _tasks.Commands().Select(c => $"- `/{c.Name}` {c.About}"));
+            case "add":
+                var (made, wrong) = _tasks.Add(rest);
+                return wrong ?? $"Added. Write `/{made}` whenever you want to know what is new there.\n\n{await LookAsync(made!, ct)}";
+            case "remove":
+                var gone = rest.TrimStart('/').ToLowerInvariant();
+                if (_tasks.All().All(t => t.Job.Name != gone)) return Names(gone == "" ? "Write which one, such as `/remove example`." : $"There is no website called /{gone}.");
+                _tasks.Delete(gone);
+                return $"/{gone} is off the list.";
+            case "all" when rest == "":
+                var all = _tasks.All();
+                if (all.Count == 0) return Names("");
+                var told = new List<string>();
+                foreach (var t in all) told.Add($"#### /{t.Job.Name}\n{await LookAsync(t.Job.Name, ct)}");
+                return string.Join("\n\n", told);
+            case "remember":
+                if (rest == "") return "Write what to remember, such as `/remember I play on PS5`.";
+                _grim.Run(() => _rules.Remember(rest));
+                return "I'll remember that. It's in learned.md, under **Your rules**.";
+            case "memory" when rest == "":
+                var facts = _rules.Facts();
+                return facts.Count == 0 ? "Nothing yet. Mention something lasting about you, or write `/remember` and what to keep." : $"What I remember:\n{string.Join("\n", facts.Select(f => $"- {f}"))}\n\nChange it in learned.md, under **Your rules**.";
+        }
+        if (AskTasks.Command(question) is not var (name, url)) return null;
+        if (_tasks.All().Any(t => t.Job.Name == name)) return url is not null && _tasks.Save(name, name, url, "", 0) is { } no ? no : await LookAsync(name, ct);
+        if (url is null) return Names($"There is no command or website called /{name}.");
+        return _tasks.Save("", name, url, "", 0) ?? await LookAsync(name, ct);
+    }
+
+    private string Names(string first) =>
+        $"{first} {(_tasks.All() is { Count: > 0 } all ? $"Your websites: {string.Join(", ", all.Select(t => $"`/{t.Job.Name}`"))}." : "You have no websites yet.")} To add one: `/add example.com`".Trim();
+
+    /// The report, or in words why there is none.
+    private async Task<string> LookAsync(string name, CancellationToken ct)
+    {
+        try { return (await _tasks.CheckAsync(name, DateTime.Now, ct)).Text; }
+        catch (InvalidOperationException ex) { return ex.Message; }
     }
 
     /// The tasks that run by themselves. Only something new is worth a notice.

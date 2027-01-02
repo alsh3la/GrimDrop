@@ -1,5 +1,6 @@
 // Ask Grim's page: a question in your own words, answered by an AI on this PC (AskGrim.cs). Grim gives `grim` and puts page.html in place first.
 import { avDraw, avListen, avTyped } from "./talk.js";
+import { avSlash } from "./slash.js";
 
 let grim, send, esc, toast;
 const $ = (id) => document.getElementById(id);
@@ -222,6 +223,7 @@ export default function (g, root) {
   avListen($("ak-talk"), send, () => akView, (what, id) => { if (what === "copy") toast("Copied"); else if (what === "bad") akWrongOpen(id); else toast("Kept as an example for next time."); });
   $("ak-tabs").addEventListener("click", async (e) => { const t = e.target.closest(".tab"); if (t && (akTab !== "rules" || await akLeaveRule())) { akGo(t.dataset.tab); if (ak && akRule && akRule !== "new") akOpenRule(akRule); } });
   $("ak-q").addEventListener("input", () => { akGrow(); avTyped($("ak-q").value, send); });
+  avSlash($("ak-q"), $("ak-slash"), () => akView.commands || [], akAsk, () => akGrow());
   $("ak-q").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); akSend(); } });
   $("ak-send").onclick = akSend;
   $("ak-stop").onclick = () => send("stop");

@@ -169,18 +169,21 @@ public sealed partial class AskChat
         var (past, size) = (new List<Turn>(), 0);
         foreach (var t in Turns.Where(t => t != now && t.State == "done" && (t.Text.Length > 0 || t.Steps.Count > 0)).Reverse())
         {
-            size += t.Question.Length + t.Text.Length + t.Found.Length;
+            size += t.Question.Length + Short(t).Length + t.Found.Length;
             if (size > MostHistory) break;
             past.Insert(0, t);
         }
         foreach (var t in past)
         {
             messages.Add(Message("user", t.Question));
-            messages.Add(Message("assistant", t.Text + (t.Found.Length > 0 ? $"\n(What I found then: {t.Found})" : "")));
+            messages.Add(Message("assistant", Short(t) + (t.Found.Length > 0 ? $"\n(What I found then: {t.Found})" : "")));
         }
         messages.Add(Message("user", _rules.Hints(now.Question, Now(), o.Learn) + now.Question));
         return messages;
     }
+
+    /// A report with hundreds of links would push everything else out of what the AI remembers.
+    private static string Short(Turn t) => t.Quick && t.Text.Length > 3_000 ? t.Text[..3_000] + "…" : t.Text;
 
     private static JsonObject Message(string role, string text) => new() { ["role"] = role, ["content"] = text };
 
