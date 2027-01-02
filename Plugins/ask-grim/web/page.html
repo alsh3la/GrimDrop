@@ -8,6 +8,7 @@
 <div class="tabs" id="ak-tabs" role="tablist">
   <button class="tab active" role="tab" aria-selected="true" data-tab="talk">Ask</button>
   <button class="tab" role="tab" aria-selected="false" data-tab="try">What it can do</button>
+  <button class="tab" role="tab" aria-selected="false" data-tab="tasks">Tasks</button>
   <button class="tab" role="tab" aria-selected="false" data-tab="rules">Your rules</button>
   <button class="tab" role="tab" aria-selected="false" data-tab="options">Model and options</button>
 </div>
@@ -45,6 +46,21 @@
     <div class="card"><h3>What it can't do</h3><ul id="ak-cant"></ul></div>
   </div>
   <p class="ak-note">It asks you before it shuts down, restarts or puts the PC to sleep, turns a music bot off, changes remote control or empties the Recycle Bin. After it read something from the internet, it asks before doing anything at all, because a page could try to give it orders.</p>
+</div>
+
+<div data-akpanel="tasks" class="hidden">
+  <p class="ak-note">A task opens a website, compares it with the last time, and gives you what was added, with links. Type its name to run it, such as /qrmzi. It works without the AI.</p>
+  <div id="ak-tasks" class="ak-models"></div>
+  <button class="btn" id="ak-task-new">New task</button>
+  <div id="ak-task" class="card ak-task hidden">
+    <div class="ak-fields">
+      <label>Name<input type="text" class="search" id="ak-task-name" dir="auto" maxlength="31" placeholder="qrmzi" spellcheck="false"></label>
+      <label>Check by itself<select class="select" id="ak-task-every"><option value="0">Only when I ask</option><option value="1">Every hour</option><option value="3">Every 3 hours</option><option value="6">Every 6 hours</option><option value="12">Every 12 hours</option><option value="24">Every day</option></select></label>
+      <label class="wide">Website<input type="text" class="search" id="ak-task-url" dir="ltr" maxlength="500" placeholder="qrmzi.tv" spellcheck="false"></label>
+      <label class="wide">Only links with these words, parted by commas. Leave it empty for everything<input type="text" class="search" id="ak-task-words" dir="auto" maxlength="300"></label>
+    </div>
+    <div class="ak-edit-foot"><span id="ak-task-problem" role="alert"></span><button class="btn small" id="ak-task-no">Cancel</button><button class="btn small primary" id="ak-task-save">Save</button></div>
+  </div>
 </div>
 
 <div data-akpanel="rules" class="hidden">

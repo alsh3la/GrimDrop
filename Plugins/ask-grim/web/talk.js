@@ -59,7 +59,7 @@ function avText(text) {
 let avWarmed = false;
 export function avTyped(text, send) {
   if (text.trim().length < 12) { avWarmed = avWarmed && text.length > 0; return; }
-  if (avWarmed || /^\s*(skip|next|previous|pause|resume|stop|cancel|volume|set (the )?volume|shut ?down|turn off|restart|الصوت|خل|وقف|كمل|الغ|اطفي|طفي|الاغن|الأغن)/i.test(text)) return;
+  if (avWarmed || /^\s*(\/|skip|next|previous|pause|resume|stop|cancel|volume|set (the )?volume|shut ?down|turn off|restart|الصوت|خل|وقف|كمل|الغ|اطفي|طفي|الاغن|الأغن)/i.test(text)) return;
   avWarmed = true;
   send("aiWarm");
 }

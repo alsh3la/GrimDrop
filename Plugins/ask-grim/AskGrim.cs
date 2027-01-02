@@ -25,7 +25,9 @@ public sealed class AskGrim : GrimPlugin
     private LocalAi _ai = null!;
     private AskRules _rules = null!;
     private AskChat _chat = null!;
-    private Timer _tell = null!;
+    private Timer _tell = null!, _due = null!;
+    private AskTasks _tasks = null!;
+    private bool _checking;
     private Config _config = new();
     private string _file = "";
     private bool _telling, _stale = true, _ended;
@@ -47,7 +49,9 @@ public sealed class AskGrim : GrimPlugin
         _rules = new(keep, grim.Folder);
         try { _rules.Prepare(); } catch (Exception ex) { Log.Quiet(ex); }
         _ai = new(grim);
-        _chat = new(_ai.RouteAsync, _rules, RunAsync, grim.Run) { Choices = () => new(_config.Web, _config.Learn, _config.Think) };
+        _chat = new(_ai.RouteAsync, _rules, RunAsync, grim.Run) { Choices = () => new(_config.Web, _config.Learn, _config.Think), Own = OwnAsync };
+        _tasks = new(keep, grim.Folder, _web);
+        _due = new(_ => _ = DueAsync(), null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5));
         // Words arrive many times a second; the page gets them together.
         _tell = new(_ => grim.Run(() => { _telling = false; if (!_ended) Push(); }));
         _chat.Changed += Tell;
@@ -77,7 +81,8 @@ public sealed class AskGrim : GrimPlugin
         // The rest only when it changed: the files would be read each time.
         if (_chat.Busy) _stale = true;
         else if (_stale) { _read = (_rules.All(), _rules.Noticed()); _stale = false; }
-        var rest = new { type = "all", ai = _ai.View(), settings = new { _config.Web, _config.Learn, _config.Details, _config.Think }, rules = _read.Rules, noticed = _read.Noticed, examples = _rules.Examples };
+        var rest = new { type = "all", ai = _ai.View(), settings = new { _config.Web, _config.Learn, _config.Details, _config.Think }, rules = _read.Rules, noticed = _read.Noticed, examples = _rules.Examples,
+            tasks = _tasks.All().Select(t => new { t.Job.Name, t.Job.Url, t.Job.Words, t.Job.Every, t.At, t.Problem }) };
         var text = JsonSerializer.Serialize(rest);
         if (text == _sent) return;
         _sent = text;
@@ -112,6 +117,11 @@ public sealed class AskGrim : GrimPlugin
                 try { File.WriteAllText(_file, JsonSerializer.Serialize(_config)); } catch (Exception ex) { Log.Quiet(ex); }
                 PushAll();
                 break;
+            case "taskSave":
+                _grim.Show(new { type = "task", problem = _tasks.Save(T("was"), T("name"), T("url"), T("words"), int.TryParse(T("every"), out var hours) ? hours : 0) });
+                PushAll();
+                break;
+            case "taskDelete": _tasks.Delete(T("name")); PushAll(); break;
             case "ruleSave":
                 _grim.Show(new { type = "rule", problem = _rules.Save(T("name"), T("use"), T("about"), T("text")) });
                 PushAll();
@@ -133,6 +143,46 @@ public sealed class AskGrim : GrimPlugin
         using (_ai.Use()) await _chat.AskAsync(question);
         if (_chat.Turns.LastOrDefault() is { } asked) _ = KeepAsync(asked);
         _grim.Run(() => { if (!_ended && !_grim.Watched && _chat.Turns.LastOrDefault() is { State: "done" or "failed" } t) _grim.Notice(t.State == "done" ? "Ask Grim" : "Ask Grim couldn't answer", t.Problem ?? t.Text); });
+    }
+
+    // MARK: The person's tasks
+
+    private async Task<string?> OwnAsync(string question, CancellationToken ct)
+    {
+        if (AskTasks.Command(question) is not var (name, url)) return null;
+        if (url is not null && _tasks.Save(_tasks.All().Any(t => t.Job.Name == name) ? name : "", name, url, "", 0) is { } wrong) return wrong;
+        var all = _tasks.All();
+        if (all.All(t => t.Job.Name != name))
+            return $"There is no task called /{name} yet. Add it under **Tasks** on Ask Grim's page, or write its address once: `/{name} example.com`" + (all.Count > 0 ? $"\n\nYour tasks: {string.Join(", ", all.Select(t => $"`/{t.Job.Name}`"))}" : "");
+        var report = await _tasks.CheckAsync(name, DateTime.Now, ct);
+        _stale = true;
+        return report.Text;
+    }
+
+    /// The tasks that run by themselves. Only something new is worth a notice.
+    private async Task DueAsync()
+    {
+        if (_ended || _checking || _grim.GameRunning) return;
+        _checking = true;
+        try
+        {
+            foreach (var job in _tasks.Due(DateTime.Now))
+            {
+                try
+                {
+                    var report = await _tasks.CheckAsync(job.Name, DateTime.Now, _end.Token);
+                    if (report.New > 0) _grim.Run(() =>
+                    {
+                        if (_ended) return;
+                        _chat.Add($"/{job.Name}", report.Text);
+                        _grim.Notice($"{report.New} new on {new Uri(job.Url).Host}", "Click to see the list with links.");
+                    });
+                }
+                catch (Exception ex) { Log.Quiet(ex); }       // the Tasks list tells what was wrong
+                _grim.Run(() => { _stale = true; Tell(); });
+            }
+        }
+        finally { _checking = false; }
     }
 
     // MARK: Doing
@@ -230,6 +280,7 @@ public sealed class AskGrim : GrimPlugin
         _ended = true;
         _end.Cancel();
         _tell.Dispose();
+        _due.Dispose();
         _chat.Stop();
         _ai.Dispose();
         _web.Dispose();

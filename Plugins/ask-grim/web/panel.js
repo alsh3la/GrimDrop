@@ -24,7 +24,7 @@ export default function (grim, box, input) {
     text = text.trim();
     if (!fresh) { first = text; return; }
     if (!text || view.busy || waits()) return;
-    if (!view.ready) { grim.openPage(); return; }
+    if (!view.ready && !text.startsWith("/")) { grim.openPage(); return; }
     send("ask", { text });
     input.value = "";
   }

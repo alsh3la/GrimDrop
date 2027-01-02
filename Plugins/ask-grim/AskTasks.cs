@@ -1,0 +1,182 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Drop;
+
+/// The person's own tasks, such as /qrmzi: Grim opens a page, compares its links with the last time, and reports what is new.
+/// No AI is needed, so nothing is made up. The list goes along in backups (keep/tasks.json); what was seen stays on this PC.
+public sealed partial class AskTasks
+{
+    public sealed class Job
+    {
+        public string Name { get; set; } = "";
+        public string Url { get; set; } = "";
+        /// Only links with one of these words, parted by commas. Empty: all.
+        public string Words { get; set; } = "";
+        /// Hours between the checks that Grim does by itself. 0: only when asked.
+        public int Every { get; set; }
+    }
+    public sealed class Past
+    {
+        public string Url { get; set; } = "";
+        public DateTime At { get; set; }
+        public List<string> Seen { get; set; } = [];
+        public string? Problem { get; set; }
+        public DateTime Tried { get; set; }
+    }
+    public sealed record Report(string Text, int New);
+
+    public const int MostJobs = 30;
+    private const int MostSeen = 4_000, MostShown = 25, FirstShown = 10;
+    private readonly string _file, _pastFile;
+    private readonly Internet _web;
+    private readonly SemaphoreSlim _one = new(1, 1);
+    private readonly Lock _lock = new();
+    private readonly List<Job> _jobs;
+    private readonly Dictionary<string, Past> _past;
+
+    public AskTasks(string keep, string here, Internet web)
+    {
+        (_file, _pastFile, _web) = (Path.Combine(keep, "tasks.json"), Path.Combine(here, "tasks-seen.json"), web);
+        _jobs = Read<List<Job>>(_file) ?? [];
+        _past = Read<Dictionary<string, Past>>(_pastFile) ?? [];
+    }
+
+    private static T? Read<T>(string file) where T : class
+    {
+        try { return File.Exists(file) ? JsonSerializer.Deserialize<T>(File.ReadAllText(file)) : null; } catch (Exception ex) { Log.Quiet(ex); return null; }
+    }
+    private static void Write(string file, object what)
+    {
+        File.WriteAllText(file + ".new", JsonSerializer.Serialize(what));
+        File.Move(file + ".new", file, overwrite: true);
+    }
+
+    public List<(Job Job, DateTime? At, string? Problem)> All()
+    {
+        lock (_lock) return [.. _jobs.Select(j => (j, _past.GetValueOrDefault(j.Name) is { } p && p.Url == j.Url && p.At != default ? p.At : (DateTime?)null, _past.GetValueOrDefault(j.Name)?.Problem))];
+    }
+
+    /// Null when it's saved, or what is wrong. `was`: the name it had.
+    public string? Save(string was, string name, string url, string words, int every)
+    {
+        name = name.Trim().TrimStart('/').ToLowerInvariant();
+        if (!Name().IsMatch(name)) return "The name is one word of up to 30 letters and digits, such as qrmzi.";
+        if (Site(url) is not { } site) return "Write the address of a website, such as qrmzi.tv.";
+        lock (_lock)
+        {
+            if (was != name && _jobs.Any(j => j.Name == name)) return $"There is a task called /{name} already.";
+            var at = _jobs.FindIndex(j => j.Name == was);
+            if (at < 0 && _jobs.Count >= MostJobs) return $"{MostJobs} tasks is the most.";
+            var job = new Job { Name = name, Url = site, Words = words.Trim(), Every = Math.Clamp(every, 0, 168) };
+            if (at < 0) _jobs.Add(job); else _jobs[at] = job;
+            if (was != name && _past.Remove(was, out var past)) _past[name] = past;
+            try { Write(_file, _jobs); Write(_pastFile, _past); } catch (Exception ex) { Log.Quiet(ex); return "It couldn't be saved on this PC."; }
+        }
+        return null;
+    }
+
+    public void Delete(string name)
+    {
+        lock (_lock)
+        {
+            _jobs.RemoveAll(j => j.Name == name);
+            _past.Remove(name);
+            try { Write(_file, _jobs); Write(_pastFile, _past); } catch (Exception ex) { Log.Quiet(ex); }
+        }
+    }
+
+    /// "qrmzi.tv" and "https://qrmzi.tv/" are the same.
+    public static string? Site(string text)
+    {
+        text = text.Trim();
+        if (!text.Contains("://")) text = "https://" + text;
+        return Uri.TryCreate(text, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u!.Host.Contains('.') ? u.AbsoluteUri : null;
+    }
+
+    /// "/qrmzi", "/grim qrmzi" and "/qrmzi qrmzi.tv": the name, and the address when one is given. Null when it isn't a task.
+    public static (string Name, string? Url)? Command(string question) =>
+        Slash().Match(question.Trim()) is { Success: true } m ? (m.Groups["name"].Value.ToLowerInvariant(), m.Groups["url"].Success ? Site(m.Groups["url"].Value) : null) : null;
+
+    /// What is done by itself now. After a failure it waits an hour.
+    public List<Job> Due(DateTime now)
+    {
+        lock (_lock) return [.. _jobs.Where(j => j.Every > 0 && (_past.GetValueOrDefault(j.Name) is not { } p || (now - p.At >= TimeSpan.FromHours(j.Every) && now - p.Tried >= TimeSpan.FromHours(1))))];
+    }
+
+    // MARK: Checking
+
+    public async Task<Report> CheckAsync(string name, DateTime now, CancellationToken ct)
+    {
+        Job job;
+        lock (_lock) job = _jobs.FirstOrDefault(j => j.Name == name) ?? throw new InvalidOperationException($"There is no task called /{name}.");
+        await _one.WaitAsync(ct);
+        try
+        {
+            List<Internet.Hit> links;
+            try { links = await _web.LinksAsync(job.Url, ct); }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                var why = ex is HttpRequestException { StatusCode: { } code } ? $"{new Uri(job.Url).Host} refused to show its page to Grim ({(int)code})." : $"{new Uri(job.Url).Host} couldn't be opened.";
+                Keep(job, p => (p.Problem, p.Tried) = (why, now));
+                throw new InvalidOperationException(why, ex);
+            }
+            if (links.Count == 0)
+            {
+                const string none = "The page opened, but it has no links that Grim can read. Some sites build their page only inside a browser.";
+                Keep(job, p => (p.Problem, p.Tried) = (none, now));
+                throw new InvalidOperationException(none);
+            }
+            Past? past;
+            lock (_lock) past = _past.GetValueOrDefault(job.Name) is { } p && p.Url == job.Url && p.At != default ? p : null;
+            var seen = past?.Seen.ToHashSet() ?? [];
+            var words = job.Words.Split([',', '،'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var wanted = links.Where(l => words.Length == 0 || words.Any(w => l.Title.Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
+            var fresh = wanted.Where(l => !seen.Contains(l.Url)).ToList();
+            var text = Tell(job, past?.At, past is null ? wanted : fresh, now);
+            // All links count as seen, also those without the words, so other words later don't bring up old things.
+            Keep(job, p =>
+            {
+                var now2 = links.Select(l => l.Url).ToHashSet();
+                p.Seen = [.. now2.Concat(seen.Where(u => !now2.Contains(u))).Take(MostSeen)];
+                (p.Url, p.At, p.Tried, p.Problem) = (job.Url, now, now, null);
+            });
+            return new(text, past is null ? 0 : fresh.Count);
+        }
+        finally { _one.Release(); }
+    }
+
+    private void Keep(Job job, Action<Past> change)
+    {
+        lock (_lock)
+        {
+            if (!_jobs.Contains(job)) return;                 // changed or deleted meanwhile
+            if (!_past.TryGetValue(job.Name, out var p)) _past[job.Name] = p = new();
+            change(p);
+            try { Write(_pastFile, _past); } catch (Exception ex) { Log.Quiet(ex); }
+        }
+    }
+
+    private static string Tell(Job job, DateTime? before, List<Internet.Hit> links, DateTime now)
+    {
+        var site = new Uri(job.Url).Host;
+        var s = new StringBuilder();
+        if (before is null)
+            s.Append($"This is the first look at [{site}]({Safe(job.Url)}), so there is nothing to compare with yet. From now on, /{job.Name} tells you what was added.\n\n{(links.Count > 0 ? "On the page now:" : "Nothing on it has your words now.")}\n");
+        else if (links.Count == 0)
+            return $"Nothing new on [{site}]({Safe(job.Url)}) since {When(before.Value, now)}.";
+        else s.Append($"**{links.Count} new** on [{site}]({Safe(job.Url)}) since {When(before.Value, now)}:\n");
+        var most = before is null ? FirstShown : MostShown;
+        foreach (var l in links.Take(most)) s.Append($"- [{l.Title.Replace('[', '(').Replace(']', ')')}]({Safe(l.Url)})\n");
+        if (links.Count > most) s.Append($"\nAnd {links.Count - most} more on the page.");
+        return s.ToString().TrimEnd();
+    }
+
+    private static string Safe(string url) => url.Replace("(", "%28").Replace(")", "%29");
+    private static string When(DateTime at, DateTime now) =>
+        at.Date == now.Date ? $"{at:HH:mm} today" : at.Date == now.Date.AddDays(-1) ? $"{at:HH:mm} yesterday" : at.ToString("d MMMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"^[\p{L}\p{N}_-]{1,30}$")] private static partial Regex Name();
+    [GeneratedRegex(@"^/\s*(?:grim\s+)?(?<name>[\p{L}\p{N}_-]{1,30})(?:\s+(?<url>(?:https?://)?[^\s/]+\.[^\s]+))?\s*/?$", RegexOptions.IgnoreCase)] private static partial Regex Slash();
+}

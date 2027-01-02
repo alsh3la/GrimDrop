@@ -57,7 +57,7 @@ function renderTalk(v) {
 function akAsk(text) {
   text = text.trim();
   if (!text || akView.busy) return false;
-  if (!akView.ready) { toast("Choose an AI first."); akGo("talk"); return false; }
+  if (!akView.ready && !text.startsWith("/")) { toast("Choose an AI first."); akGo("talk"); return false; }
   akGo("talk");
   akWrongClose();
   send("ask", { text });
@@ -136,6 +136,7 @@ function renderAll(m) {
   $("ak-key").classList.toggle("none", !grim.shortcut());
 
   html($("ak-rules"), m.rules.map((r) => `<button type="button" class="ak-rule${r.name === akRule ? " on" : ""}" data-rule="${esc(r.name)}"><b dir="auto">${esc(r.name)}</b><small dir="auto">${esc(r.about)}</small><span class="${esc(r.use)}">${esc(AK_USES[r.use] || r.use)}</span></button>`).join(""));
+  akDrawTasks(m.tasks || []);
   const open = m.rules.find((r) => r.name === akRule);
   // What is being written stays; a file that changed by itself is shown anew.
   if (open && !akDirty()) akOpenRule(open.name);
@@ -145,6 +146,27 @@ function renderAll(m) {
   $("ak-forget-habits").classList.toggle("hidden", !m.noticed.length);
   $("ak-examples").textContent = m.examples ? `${m.examples} ${m.examples === 1 ? "answer" : "answers"} marked as good. When you ask something similar, it sees what was right then.` : "None yet. Press the thumb up under an answer that did what you meant.";
   $("ak-forget-examples").classList.toggle("hidden", !m.examples);
+}
+
+// MARK: Tasks
+
+let akTasks = [], akTaskWas = "";
+const AK_EVERY = { 0: "Only when you ask", 1: "Every hour", 24: "Every day" };
+function akDrawTasks(tasks) {
+  akTasks = tasks;
+  html($("ak-tasks"), tasks.map((t) => `<div class="ak-model"><div><div class="row-title" dir="auto">/${esc(t.name)}</div><div class="row-sub">${esc(t.url)}</div><div class="ak-facts"><span>${esc(AK_EVERY[t.every] || `Every ${Number(t.every)} hours`)}</span><span>${t.at ? `Last checked ${esc(new Date(t.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}` : "Not checked yet"}</span>${t.words ? `<span dir="auto">Only: ${esc(t.words)}</span>` : ""}</div>${t.problem ? `<div class="av-problem" role="alert">${esc(t.problem)}</div>` : ""}</div>
+    <div class="btn-row"><button class="btn small primary" data-task-run="${esc(t.name)}">Check now</button><button class="btn small" data-task-edit="${esc(t.name)}">Change</button><button class="icon-btn" data-task-delete="${esc(t.name)}" title="Delete this task" aria-label="Delete /${esc(t.name)}">${grim.icons.trash}</button></div></div>`).join(""));
+}
+function akOpenTask(name) {
+  const t = akTasks.find((x) => x.name === name) || { name: "", url: "", words: "", every: 0 };
+  akTaskWas = t.name;
+  $("ak-task-name").value = t.name;
+  $("ak-task-url").value = t.url;
+  $("ak-task-words").value = t.words;
+  $("ak-task-every").value = t.every;
+  $("ak-task-problem").textContent = "";
+  $("ak-task").classList.remove("hidden");
+  $("ak-task-name").focus();
 }
 
 const akNow = () => JSON.stringify([$("ak-rule-name").value, $("ak-rule-use").value, $("ak-rule-about").value, $("ak-rule-text").value]);
@@ -220,6 +242,16 @@ export default function (g, root) {
   $("ak-wrong-no").onclick = akWrongClose;
   $("ak-wrong-text").addEventListener("keydown", (e) => { if (e.key === "Enter") akWrongSave(); else if (e.key === "Escape") akWrongClose(); });
   $("ak-rule-new").onclick = async () => { if (await akLeaveRule()) { akOpenRule("new"); $("ak-rule-name").focus(); } };
+  $("ak-task-new").onclick = () => akOpenTask("");
+  $("ak-task-no").onclick = () => $("ak-task").classList.add("hidden");
+  $("ak-task-save").onclick = () => send("taskSave", { was: akTaskWas, name: $("ak-task-name").value, url: $("ak-task-url").value, words: $("ak-task-words").value, every: $("ak-task-every").value });
+  $("ak-tasks").addEventListener("click", async (e) => {
+    const d = e.target.closest("button")?.dataset;
+    if (!d) return;
+    if (d.taskRun) akAsk(`/${d.taskRun}`);
+    else if (d.taskEdit) akOpenTask(d.taskEdit);
+    else if (d.taskDelete && await grim.confirm(`Delete /${d.taskDelete}?`, "Grim also forgets what it saw on that page.", "Delete", true)) send("taskDelete", { name: d.taskDelete });
+  });
   $("ak-rule-folder").onclick = () => send("ruleFolder");
   ["ak-rule-name", "ak-rule-use", "ak-rule-about", "ak-rule-text"].forEach((id) => $(id).addEventListener("input", akCount));
   $("ak-rule-save").onclick = () => send("ruleSave", { name: $("ak-rule-name").value, use: $("ak-rule-use").value, about: $("ak-rule-about").value, text: $("ak-rule-text").value });
@@ -233,8 +265,8 @@ export default function (g, root) {
   $("ak-keys").onclick = () => grim.goTo("addons");
   document.querySelector("[data-ai=inGames]").addEventListener("change", (e) => send("aiSet", { key: "inGames", on: e.target.checked }));
   return {
-    message(m) { if (m.type === "talk") renderTalk(m); else if (m.type === "all") renderAll(m); else if (m.type === "rule") akRuleSaved(m); },
+    message(m) { if (m.type === "talk") renderTalk(m); else if (m.type === "all") renderAll(m); else if (m.type === "rule") akRuleSaved(m); else if (m.type === "task") { $("ak-task-problem").textContent = m.problem || ""; if (!m.problem) { $("ak-task").classList.add("hidden"); toast("Saved"); } } },
     shown() { send("show"); if (akView.ready && akTab === "talk") $("ak-q").focus({ preventScroll: true }); },
-    search: [["What it can do", () => akGo("try")], ["Your rules", () => akGo("rules")], ["Model and options", () => akGo("options")]],
+    search: [["What it can do", () => akGo("try")], ["Tasks", () => akGo("tasks")], ["Your rules", () => akGo("rules")], ["Model and options", () => akGo("options")]],
   };
 }
