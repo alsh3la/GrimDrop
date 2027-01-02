@@ -422,6 +422,8 @@ using (var ollama = new AiOllama(here))
     AiOllama Closed(bool works) => new($"http://127.0.0.1:{late}") { Opener = () => () => { opened++; if (works) _ = ServeTagsAsync(late); return Task.CompletedTask; } };
     using (var local = new LocalAi(shown, new AiOllama("http://127.0.0.1:9") { Opener = () => null })) { Check("looks first", local.Place == "looking"); await local.LookAsync(); Check("no Ollama on this PC is said", local is { Place: "none", Ready: false }, local.Place); }
     using (var local = new LocalAi(shown, new AiOllama("http://127.0.0.1:9") { Opener = () => () => throw new IOException("no") })) { await local.LookAsync(); Check("one that can't be opened is said", local is { Place: "closed", Ready: false }, local.Place); }
+    var alone = Free(); var served = 0;
+    using (var half = new AiOllama($"http://127.0.0.1:{alone}") { Opener = () => () => Task.CompletedTask, Patience = 1, Server = () => { served++; _ = ServeTagsAsync(alone); } }) Check("when only its app opens, its server is started", await half.OpenAsync() is { Count: 1 } && served == 1, served);
     using (var local = new LocalAi(shown, Closed(true)))
     {
         List<string> places = []; local.Changed += () => places.Add(local.Place);
