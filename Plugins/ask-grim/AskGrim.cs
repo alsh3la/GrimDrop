@@ -155,9 +155,9 @@ public sealed class AskGrim : GrimPlugin
 
     private async Task<AskResult> SearchAsync(string words, string question, CancellationToken ct)
     {
-        var (today, fresh) = (DateTime.Now, AskChat.IsFresh(question));
+        var today = DateTime.Now;
         words = AskChat.SearchWords(words, question, today.Year);
-        var hits = await _web.SearchAsync(words, ct, recent: fresh);
+        var hits = await _web.SearchAsync(words, ct, AskChat.IsFast(question) ? "m" : AskChat.IsFresh(question) ? "y" : "");
         if (hits.Count == 0) return AskResult.Wrong("Nothing was found.");
         lock (_pages) foreach (var h in hits) if (Address(h.Url) is { } u) _pages.Add(u);
         // The first pages are read at once: small models seldom ask for them, and the short texts alone are often old.

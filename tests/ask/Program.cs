@@ -156,8 +156,8 @@ foreach (var (q, want) in new[] { ("What's the date today?", "Today is Saturday,
     ("today", null), ("what is the release date", null), ("what time is it in Tokyo?", null), ("what day is Eid", null), ("اليوم", null) })
     Check($"the PC tells: {q}", AskQuick.Tell(q, day) == want, AskQuick.Tell(q, day));
 Reset(); await talk.AskAsync("what's the date?"); Check("the date needs no AI", heard.Count == 0 && talk.Turns[^1] is { Quick: true, State: "done" } && talk.Turns[^1].Text.StartsWith("Today is"), talk.Turns[^1].Text);
-Check("what changes is searched", new[] { "Who is the president of France?", "Is GTA 6 out yet?", "How much is a PS5?", "Who won the Champions League this season?", "كم سعر البلايستيشن", "من هو رئيس فرنسا", "متى ينزل الجزء الجديد", "آخر أخبار الهلال" }.All(AskChat.IsFresh)
-    && !new[] { "Explain what a VPN does", "What is my newest file", "What is 17 times 24?", "Tell me a story", "آخر ملف نزلته" }.Any(AskChat.IsFresh));
+Check("what changes is searched", new[] { "Who is the president of France?", "Is GTA 6 out yet?", "How much is a PS5?", "Who won the Champions League this season?", "كم سعر البلايستيشن", "من هو رئيس فرنسا", "متى ينزل الجزء الجديد", "آخر أخبار الهلال", "Call of Duty meta", "best loadout for Warzone", "ميتا وارزون" }.All(AskChat.IsFresh)
+    && !new[] { "Explain what a VPN does", "What is my newest file", "What is 17 times 24?", "Tell me a story", "آخر ملف نزلته", "what are metadata", "Play my best songs" }.Any(AskChat.IsFresh));
 Check("no old year in the search", AskChat.SearchWords("latest iPhone price 2024", "How much is the newest iPhone?", 2027) == "latest iPhone price" && AskChat.SearchWords("iPhone 2024 price", "the price of the 2024 iPhone", 2027) == "iPhone 2024 price" && AskChat.SearchWords("moon landing 2019", "tell me about the moon", 2027) == "moon landing 2019" && AskChat.SearchWords("iPhone 2027", "newest iPhone", 2027) == "iPhone 2027");
 Check("the day of a page", Internet.Dated("""<meta property="article:published_time" content="2026-03-01T10:00"><script>{"dateModified":"2026-04-02"}</script>""") == "2026-04-02" && Internet.Dated("<p>2026-01-01</p>") is null);
 

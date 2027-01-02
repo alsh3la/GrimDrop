@@ -57,16 +57,16 @@ public sealed partial class Internet : IDisposable
 
     // MARK: Searching
 
-    /// recent: pages of the past year first.
-    public async Task<List<Hit>> SearchAsync(string words, CancellationToken ct, bool recent = false)
+    /// since: pages of the past month (m) or year (y) first, and older ones when there are none.
+    public async Task<List<Hit>> SearchAsync(string words, CancellationToken ct, string since = "")
     {
         try
         {
-            using var answer = await _http.PostAsync(Search, new FormUrlEncodedContent(recent ? [new("q", words), new("df", "y")] : [new("q", words)]), ct);
+            using var answer = await _http.PostAsync(Search, new FormUrlEncodedContent(since != "" ? [new("q", words), new("df", since)] : [new("q", words)]), ct);
             if (answer.StatusCode == HttpStatusCode.OK && Hits(await TextAsync(answer, ct)) is var hits)
             {
                 if (hits.Count > 0) return hits;
-                if (recent) return await SearchAsync(words, ct);
+                if (since != "") return await SearchAsync(words, ct, since == "m" ? "y" : "");
             }
             Log.Warn("ask", $"The search didn't answer ({(int)answer.StatusCode}), so Wikipedia is asked");
         }

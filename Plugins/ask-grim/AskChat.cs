@@ -55,7 +55,14 @@ public sealed partial class AskChat
     private static partial Regex Deep();
 
     /// Asks for something that changes: the newest of it, a price, the news, who holds an office. Not what Grim knows itself, such as the newest file.
-    public static bool IsFresh(string question) => Fresh().IsMatch(question);
+    public static bool IsFresh(string question) => Fresh().IsMatch(question) || IsFast(question);
+    /// Changes every few weeks, such as what is strongest in an online game after its last patch.
+    public static bool IsFast(string question) => !OnThisPc().IsMatch(question) && Fast().IsMatch(question);
+
+    [GeneratedRegex(@"\b(files?|downloads?|folder|pdfs?|photos?|screenshots?|my)\b|ملف|مجلد|الصور|التنزيلات", RegexOptions.IgnoreCase)]
+    private static partial Regex OnThisPc();
+    [GeneratedRegex(@"(\b(meta|tier ?list|loadouts?|patch( notes)?|nerf(s|ed)?|buff(s|ed)?|standings|best (guns?|weapons?|class(es)?|builds?|smgs?|snipers?|rifles?|characters?|decks?|perks?|attachments?)|news|weather)\b|ميتا|لود ?اوت|(أفضل|افضل|أقوى|اقوى) (سلاح|أسلحة|اسلحة|كلاس|شخصية)|أخبار|اخبار|الطقس)", RegexOptions.IgnoreCase)]
+    private static partial Regex Fast();
 
     [GeneratedRegex(@"^(?!.*(\b(files?|downloads?|folder|pdfs?|photos?|screenshots?|my)\b|ملف|مجلد|الصور|التنزيلات)).*(\b(newest|latest|news|currently|right now|nowadays|these days|this (year|season|month|week)|(price|cost) of|how much (is|does|do|are)|release date|released yet|out yet|come out|who won|weather|exchange rate|20(2[4-9]|3\d)|(current|the) (president|ceo|king|prime minister|champion|coach|version|price)s?)\b|أحدث|احدث|[آا]خر (ال)?(أخبار|اخبار|إصدار|اصدار|تحديث|نسخة)|سعر|الطقس|الحالي|حالي[اً]|هذ[اه] (السنة|السنه|العام|الموسم|الشهر|الأسبوع)|(من|مين) فاز|متى (ينزل|يصدر|تنزل|تصدر|موعد)|(من|مين) (هو )?رئيس)", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex Fresh();
