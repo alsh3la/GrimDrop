@@ -212,6 +212,18 @@ public sealed partial class AskChat
         var think = o.Think == "always" || (o.Think == "hard" && Hard(turn.Question));
         var seen = new HashSet<string>();
         var outside = false;                               // words from the internet are in the talk: nothing is done after that without a click
+        // Addresses in the question are opened by Grim itself: small models like to say that they can't open a page.
+        if (o.Web && !AskRules.IsCoding(turn.Question) && !OnlyOpen().IsMatch(turn.Question))
+        {
+            foreach (var url in Addresses(turn.Question).Take(2))
+            {
+                var read = new Call { Id = $"page{messages.Count}", Name = "read_page", Arguments = new JsonObject { ["url"] = url }.ToJsonString(Plain) };
+                var (page, web) = await RunAsync(turn, read, seen, outside, o, ct);
+                outside |= web;
+                Did(messages, "", [read]);
+                messages.Add(Told(read, page));
+            }
+        }
         for (var round = 0; round < MostRounds; round++)
         {
             var last = round == MostRounds - 1;
@@ -225,7 +237,7 @@ public sealed partial class AskChat
             if (calls.Count == 0)
             {
                 // A command that no tool was called for: small models then say that it's done. One more try, unless it asks something back.
-                if (round == 0 && !turn.Coding && Command().IsMatch(turn.Question) && text.Trim() is { Length: > 0 } said && !said.EndsWith('?') && !said.EndsWith('؟'))
+                if (round == 0 && turn.Steps.Count == 0 && !turn.Coding && Command().IsMatch(turn.Question) && text.Trim() is { Length: > 0 } said && !said.EndsWith('?') && !said.EndsWith('؟'))
                 {
                     messages.Add(Message("assistant", text));
                     messages.Add(Message("user", "You called no tool, so nothing has happened. If a tool can do what I asked, call it now. If not, say plainly that it wasn't done."));
@@ -233,7 +245,7 @@ public sealed partial class AskChat
                     continue;
                 }
                 // Asked for something new and answered from memory, which is years old.
-                if (round == 0 && o.Web && IsFresh(turn.Question) && text.Trim().Length > 0)
+                if (round == 0 && turn.Steps.Count == 0 && o.Web && IsFresh(turn.Question) && text.Trim().Length > 0)
                 {
                     messages.Add(Message("assistant", text));
                     messages.Add(Message("user", "That is from memory, and your memory is old. Call web_search now and answer from what it finds. Put no year in the search words unless I said one."));
@@ -248,16 +260,29 @@ public sealed partial class AskChat
                     await OnUi(() => turn.Text += turn.Question.Any(c => c is >= '\u0600' and <= '\u06ff') ? "\n\n*من ذاكرة النموذج وبدون بحث، وقد تكون المعلومة قديمة.*" : "\n\n*From the AI's memory, not searched. It can be out of date.*");
                 return;
             }
-            messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = text, ["tool_calls"] = new JsonArray([.. calls.Select(c => (JsonNode)new JsonObject { ["id"] = c.Id, ["type"] = "function", ["function"] = new JsonObject { ["name"] = c.Name, ["arguments"] = c.Arguments } })]) });
+            Did(messages, text, calls);
             await OnUi(() => turn.Text = "");              // what it said before a tool is only thinking aloud
             foreach (var c in calls)
             {
                 var (result, web) = await RunAsync(turn, c, seen, outside, o, ct);
                 outside |= web;
-                messages.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = c.Id, ["content"] = result.Length > MostResult ? result[..MostResult] + "…" : result });
+                messages.Add(Told(c, result));
             }
         }
     }
+
+    private static void Did(JsonArray messages, string text, List<Call> calls) =>
+        messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = text, ["tool_calls"] = new JsonArray([.. calls.Select(c => (JsonNode)new JsonObject { ["id"] = c.Id, ["type"] = "function", ["function"] = new JsonObject { ["name"] = c.Name, ["arguments"] = c.Arguments } })]) });
+    private static JsonObject Told(Call c, string result) => new() { ["role"] = "tool", ["tool_call_id"] = c.Id, ["content"] = result.Length > MostResult ? result[..MostResult] + "…" : result };
+
+    /// The web addresses in what was written, also without https:// when it's clearly a website.
+    public static List<string> Addresses(string text) =>
+        [.. WebAddress().Matches(text).Select(m => m.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']', '>', '"', '\'', '،', '؟', '؛', '*'))
+            .Select(a => a.Contains("://") ? a : "https://" + a)
+            .Select(a => Uri.TryCreate(a, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u!.Host.Contains('.') ? u.AbsoluteUri : "").Where(a => a.Length > 0).Distinct()];
+    [GeneratedRegex(@"https?://[^\s<>""]+|(?<![\w@./\\-])(?:www\.[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|tv|me|co|ai|app|dev|info|gg|sa|ae|bh|kw|qa|om|eg|uk|edu|gov))(?![\w.@-]*\w@|\w)(?:/[^\s<>""]*)?", RegexOptions.IgnoreCase)] private static partial Regex WebAddress();
+    /// "Open example.com" is for the browser.
+    [GeneratedRegex(@"^\s*(please )?(open|launch|go to|افتح)\s+\S+\s*$", RegexOptions.IgnoreCase)] private static partial Regex OnlyOpen();
 
     private async Task<(string Result, bool Web)> RunAsync(Turn turn, Call call, HashSet<string> seen, bool outside, Options o, CancellationToken ct)
     {

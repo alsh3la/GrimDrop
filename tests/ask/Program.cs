@@ -191,6 +191,13 @@ var offs = talk.AskAsync("shut down my pc in 2 hours"); await Until(() => talk.T
 string[] Words(string t) => [Said(t), """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"""];
 Reset(); script.Enqueue(() => Words("It is 8.")); script.Enqueue(() => Words("It is 11."));
 await talk.AskAsync("What's the newest version of .NET?"); Check("the newest isn't answered from memory", heard.Count == 2 && Sent(1).Contains("Call web_search now") && talk.Turns[^1].Text.StartsWith("It is 11.\n\n*From the AI's memory, not searched"), talk.Turns[^1].Text);
+string Found(string q) => string.Join(" ", AskChat.Addresses(q));
+Check("addresses in a question", Found("Summarize  https://xq55.com/xq55-my-box/") == "https://xq55.com/xq55-my-box/" && Found("لخص xq55.com/a، وبعدها www.example.co.uk؟") == "https://xq55.com/a https://www.example.co.uk/" && Found("(see https://a.org/x?y=1).") == "https://a.org/x?y=1", Found("لخص xq55.com/a، وبعدها www.example.co.uk؟"));
+Check("not an address", Found("fix a.pdf and Program.cs in .NET 10.0, mail me@example.com or C:\\a.com, e.g. this") == "", Found("fix a.pdf and Program.cs in .NET 10.0, mail me@example.com or C:\\a.com, e.g. this"));
+Reset(); script.Enqueue(() => Words("It is about boxes.")); await talk.AskAsync("Summarize https://xq55.com/xq55-my-box/");
+Check("a page that was given is read first", heard.Count == 1 && did is [var theOne] && theOne.ToString()!.Contains("https://xq55.com/xq55-my-box/") && Sent(0).Contains("\"role\":\"tool\"") && talk.Turns[^1].Text == "It is about boxes.", string.Join(",", did));
+Reset(); script.Enqueue(() => Words("Opened it?")); await talk.AskAsync("open example.com"); Check("but not when it should only be opened", did.Count == 0);
+talk.Clear();
 Reset(); script.Enqueue(() => Words("It is a.pdf.")); await talk.AskAsync("What is the newest file in my folder"); Check("its own files aren't searched on the internet", heard.Count == 1);
 talk.Clear(); Reset(); script.Enqueue(() => Words("Opened it.")); script.Enqueue(() => Words("I opened it.")); await talk.AskAsync("open the first one"); Check("it can't claim what wasn't done", heard.Count == 2 && talk.Turns[^1].Text.Contains("Grim did nothing"), talk.Turns[^1].Text);
 

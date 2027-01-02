@@ -140,7 +140,7 @@ public sealed class AskGrim : GrimPlugin
         _ai.Problem = null;
         if (question.Trim().ToLowerInvariant() is "/new") { _chat.Clear(); _pages.Clear(); return; }
         // Only pages it was led to may be opened: an address can carry words out of this PC.
-        foreach (var word in question.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) if (Address(word) is { } u) lock (_pages) _pages.Add(u);
+        foreach (var u in AskChat.Addresses(question)) lock (_pages) _pages.Add(u);
         using (_ai.Use()) await _chat.AskAsync(question);
         if (_chat.Turns.LastOrDefault() is { } asked) _ = KeepAsync(asked);
         _grim.Run(() => { if (!_ended && !_grim.Watched && _chat.Turns.LastOrDefault() is { State: "done" or "failed" } t) _grim.Notice(t.State == "done" ? "Ask Grim" : "Ask Grim couldn't answer", t.Problem ?? t.Text); });
@@ -237,6 +237,7 @@ public sealed class AskGrim : GrimPlugin
                 lock (_pages) known = url is not null && _pages.Contains(url);
                 if (!known) return AskResult.Wrong("Only pages from the search results, or addresses the user wrote, can be read. Search first.");
                 var (title, text) = await _web.ReadAsync(url!, question, 6000, ct);
+                if (text.Length < 60) return AskResult.Wrong($"The page opened, but it has almost no text that Grim can read: some sites build their page only inside a browser, or ask for a sign-in first. Its title is \"{title}\". Say so, and don't guess what is on it.");
                 return new($"{title}\n{text}", Links: [new(title, url!)]);
             case "forget":
                 var facts = _rules.Facts();
