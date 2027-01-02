@@ -34,6 +34,33 @@ public static partial class AskOpen
         return In().Match(q) is { Success: true } m ? (q[..m.Index].Trim(), Name(m.Groups["b"].Value)) : (q.Trim(), "");
     }
 
+    /// "Open Discord" or "افتح ديسكورد": the app's name. Null when something else is meant, such as a page of Grim, a file, or more than one thing.
+    public static string? App(string question)
+    {
+        var (q, browser) = Split(question);
+        if (browser != "" || !Launching().IsMatch(q)) return null;
+        return AppName(Launching().Replace(q, ""));
+    }
+
+    /// The same for a name alone: "Brave".
+    public static string? AppName(string said)
+    {
+        var name = Around().Replace(said.Trim(' ', '"', '“', '”', '.', '!'), "").Trim();
+        if (name.Length is 0 or > 40 || name.Count(c => c == ' ') > 3 || AskTools.Pages.Contains(name.ToLowerInvariant()) || NotApp().IsMatch(name) || AskChat.Addresses(name).Count > 0) return null;
+        return name;
+    }
+
+    /// The browser in general: "browser", "المتصفح".
+    public static bool IsBrowser(string name) => AnyBrowser().IsMatch(name.Trim());
+
+    private static readonly Dictionary<string, string> Arabic = new()
+    {
+        ["ديسكورد"] = "Discord", ["دسكورد"] = "Discord", ["ستيم"] = "Steam", ["سبوتيفاي"] = "Spotify", ["سبوتفاي"] = "Spotify", ["واتساب"] = "WhatsApp", ["واتس"] = "WhatsApp", ["تيليجرام"] = "Telegram", ["تلغرام"] = "Telegram", ["تليجرام"] = "Telegram",
+        ["كلود"] = "Claude", ["اولاما"] = "Ollama", ["أولاما"] = "Ollama", ["وورد"] = "Word", ["اكسل"] = "Excel", ["إكسل"] = "Excel", ["المفكرة"] = "Notepad", ["الحاسبة"] = "Calculator", ["الآلة الحاسبة"] = "Calculator", ["فوتوشوب"] = "Photoshop", ["فورتنايت"] = "Fortnite", ["ماينكرافت"] = "Minecraft",
+    };
+    /// An app's name as Windows has it.
+    public static string AsInstalled(string name) => Arabic.GetValueOrDefault(name.Trim()) ?? (Name(name.Trim()) is { Length: > 0 } b ? Shown(b) : name.Trim());
+
     /// The browser that is named in a text, or "".
     public static string Browser(string text) => Named().Match(text) is { Success: true } m ? Name(m.Groups["b"].Value) : "";
 
@@ -93,6 +120,16 @@ public static partial class AskOpen
     /// A search in the browser. Both keep no profile of who searches.
     public static string Searches(string words, string browser) => (browser == "brave" ? "https://search.brave.com/search?q=" : "https://duckduckgo.com/?q=") + Uri.EscapeDataString(words);
 
+    /// The program of the normal browser, or null.
+    [SupportedOSPlatform("windows")]
+    public static string? Normal()
+    {
+        using var choice = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice");
+        if (choice?.GetValue("ProgId") is not string id) return null;
+        using var command = Registry.ClassesRoot.OpenSubKey($@"{id}\shell\open\command");
+        return command?.GetValue("") is string line && Exe().Match(line) is { Success: true } m && File.Exists(m.Groups[1].Value) ? m.Groups[1].Value : null;
+    }
+
     /// Where a browser is installed, or null.
     [SupportedOSPlatform("windows")]
     public static string? Program(string browser)
@@ -112,6 +149,11 @@ public static partial class AskOpen
             .SelectMany(f => folders.Select(d => Path.Combine(Environment.GetFolderPath(f), d, file))).FirstOrDefault(File.Exists);
     }
 
+    [GeneratedRegex("""^"?([^"]+?\.exe)""", RegexOptions.IgnoreCase)] private static partial Regex Exe();
+    [GeneratedRegex(@"^(?:can you |could you )?(?:open(?: up)?|launch|افتح(?: لي)?|إفتح(?: لي)?) ", RegexOptions.IgnoreCase)] private static partial Regex Launching();
+    [GeneratedRegex(@"^(?:the )?(?:app |game |program )?|^(?:تطبيق|برنامج|لعب[ةه]) |(?: app| game| program)?(?: for me| now| please| الآن| الان| لو سمحت)*$", RegexOptions.IgnoreCase)] private static partial Regex Around();
+    [GeneratedRegex(@"^(?:it|this|that|them|something|anything|ه|ها)$|\b(?:and|then|my|a|an|first|second|third|fourth|fifth|one|thing|things|last|newest|latest|files?|folders?|pages?|links?|sites?|websites?|pdfs?|documents?|photos?|pictures?|videos?|downloads|results?|articles?|tabs?|windows?|door|settings|playlists?|songs?|grim)\b|ملف|مجلد|صفح|رابط|موقع|الأول|الاول|الثاني|الثالث|آخر|اخر|إعدادات|اعدادات|قائم|أغني|اغني|\sو", RegexOptions.IgnoreCase)] private static partial Regex NotApp();
+    [GeneratedRegex(@"^(?:the |my |a |default |web |internet )*browser$|^(?:ال)?متصفح(?: الإنترنت| الانترنت)?$", RegexOptions.IgnoreCase)] private static partial Regex AnyBrowser();
     private const string Known = @"(?<b>brave|(?:google )?chrome|(?:microsoft )?edge|firefox|opera|vivaldi|بريف|برايف|(?:جوجل )?كروم|[اإ]يدج|فايرفوكس|[اأ]وبرا)";
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
     [GeneratedRegex(@"^(?:(?:yes|yeah|yep|yup|sure|ok|okay|please|do it|go ahead|do that|of course|نعم|[اأإ]يه|[اأ]يوه?|[اأ]جل|تمام|[اأ]وكي|طيب|يلا|سو[يّ]?ه?ا?|من فضلك|لو سمحت)(?![\p{L}\p{N}])[\s,،.!]*)+", RegexOptions.IgnoreCase)] private static partial Regex Yes();

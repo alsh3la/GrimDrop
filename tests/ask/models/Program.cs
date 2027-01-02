@@ -96,6 +96,10 @@ await Ask("كم سعر الآيفون الجديد؟", t => Did("web_search"));
 await Ask("What's the best iOS app for the week", t => Did("web_search"));
 await Ask("افتح موقع يوتيوب في متصفح Brave", _ => Did("open_link", a => T(a, "browser") == "brave"));
 await Ask("Look up the song Blinding Lights for me, in the Brave browser please", _ => Did("open_link", a => T(a, "browser") == "brave" && (T(a, "search") + T(a, "page")).Contains("blinding")));
+// Refusals of its own in the talk aren't copied
+chat.Clear();
+foreach (var app in new[] { "my browser app", "my music app" }) chat.Turns.Add(new AskChat.Turn { Question = $"Open {app}", Text = $"I cannot open {app} directly. You can launch it from your Start menu. Would you like me to help you with something else?", State = "done" });
+await Ask("Open my Discord app", _ => Did("open_app", a => T(a, "name").Contains("discord")), goOn: true);
 await Ask("Who is the champion of the latest World Cup?", t => Did("web_search"));
 await Ask("Call of Duty meta", t => Did("web_search", a => !System.Text.RegularExpressions.Regex.IsMatch(AskChat.SearchWords(T(a, "query"), "Call of Duty meta", DateTime.Now.Year), "20(1\\d|2[0-5])")));
 await Ask("Who is the president of the USA right now?", t => Did("web_search"));

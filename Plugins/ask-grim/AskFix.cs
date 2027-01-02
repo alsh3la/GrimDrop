@@ -72,6 +72,9 @@ public static partial class AskFix
     /// Says that something was done. In the past only: "I can open it" isn't it.
     public static bool Claims(string text) => Claim().IsMatch(text);
 
+    /// Says that it can't do something itself. Small models do, also for what they have a tool for.
+    public static bool Refuses(string text) => Cannot().IsMatch(text);
+
     /// How many things are asked for at once: "mute my mic and lock the PC, then play my Gym playlist" are three.
     public static int Parts(string question) => question.Length > 600 ? 1 : Math.Max(1, Verb().Matches(question).Count);
 
@@ -79,6 +82,8 @@ public static partial class AskFix
     [GeneratedRegex(@"<parameter=([\w.-]+)>(.*?)</parameter>", RegexOptions.Singleline)] private static partial Regex Filled();
     [GeneratedRegex(@"^\W*(done\b|(ok(ay)?[,.!]? )?(i['’]?ve|i have|i) (now |just |already |successfully )?(opened|started|set|cancell?ed|played|paused|stopped|added|saved|created|deleted|removed|sent|turned|muted|unmuted|locked|exported|cut|trimmed|rendered|remembered|scheduled|closed)\b|تم (فتح|تشغيل|إيقاف|ايقاف|إلغاء|الغاء|حفظ|إضافة|اضافة|ضبط|قفل|حذف|إرسال|كتم|قص|تصدير)|(فتحت|شغلت|وقفت|ألغيت|الغيت|حفظت|أضفت|اضفت|قفلت|كتمت|قصيت)(?!\p{L}))", RegexOptions.IgnoreCase)]
     private static partial Regex Claim();
+    [GeneratedRegex(@"\b(?:i(?: am|['’]m)?(?: sorry,? (?:but )?i)? ?(?:cannot|can['’]?t|can not|unable to|not able to|don['’]t have (?:the ability|access|a way))|as an ai)\b|لا (?:أستطيع|استطيع|يمكنني|أقدر|اقدر)|ما (?:أقدر|اقدر)|ليس بإمكاني|لا أملك القدرة", RegexOptions.IgnoreCase)]
+    private static partial Regex Cannot();
     [GeneratedRegex(@"(?:^|[,;.\n]|\band\b|\bthen\b|\balso\b|ثم|بعدها)\s*(?:please |then |also |and )*(?:open|launch|start|play|pause|stop|skip|find|search|shut|restart|turn|set|cancel|keep|remember|mute|unmute|lock|add|cut|trim|export|make|take|summari[sz]e|read)\b|(?:^|[،,\n]|\sو|ثم |بعدها )\s*(?:افتح|شغل|شغّل|وقف|اطفي|ابحث|ألغ|الغ|تذكر|احفظ|اكتم|اقفل|أضف|اضف|قص|صدر|لخص|سوي)(?!\p{L})", RegexOptions.IgnoreCase)]
     private static partial Regex Verb();
 }

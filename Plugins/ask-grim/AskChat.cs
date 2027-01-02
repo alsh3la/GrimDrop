@@ -236,6 +236,8 @@ public sealed partial class AskChat
     {
         // A report with hundreds of links would push everything else out of what the AI remembers.
         var text = t.Quick ? First(t.Text, 3_000) : Middle(t.Text, MostTurn);
+        // Left in, it's copied from answer to answer: "I can't open that" becomes true by being said before.
+        if (!t.Quick && t.Steps.Count == 0 && text.Length < 600 && (Command().IsMatch(t.Question) || AskOpen.Opens(t.Question) || IsFresh(t.Question)) && AskFix.Refuses(text)) return "(I said that I can't. That was wrong: I have tools, and call them.)";
         if (t.Found.Length > 0) text += $"\n(What I found then: {t.Found})";
         if (t.State == "stopped") text += "\n(You stopped me here.)";
         if (t.State == "failed") text += "\n(This answer failed, so the question is still open.)";
@@ -318,6 +320,20 @@ public sealed partial class AskChat
             await OnUi(() => turn.Text = told.StartsWith("FAILED. ") || !arabic ? told.Replace("FAILED. ", "") : told.Contains("isn't installed") ? $"{into} مو مثبت على الجهاز، ففتحتها في متصفحك الأساسي." : $"فتحتها في {into}.");
             return;
         }
+        // "Open Discord" needs no AI. When there is no such app, the AI hears that and looks further: it may be a website.
+        Call? tried = null;
+        var notThere = "";
+        var wrongApp = last1?.Steps.Any(s => s is { Tool: "open_app", State: "failed" }) == true;
+        if ((AskOpen.App(turn.Question) ?? (AskOpen.Browsers.Contains(turn.Question.Trim().ToLowerInvariant()) || (wrongApp && turn.Question.Length < 25 && !turn.Question.Contains('?')) ? AskOpen.AppName(turn.Question) : null)) is { } app)
+        {
+            tried = new Call { Id = "app", Name = "open_app", Arguments = new JsonObject { ["name"] = app }.ToJsonString(Plain) };
+            (notThere, _) = await RunAsync(turn, tried, [], false, o, ct);
+            if (!notThere.StartsWith("FAILED."))
+            {
+                await OnUi(() => (turn.Quick, turn.Text) = (true, Arabic(turn.Question) ? "تم." : notThere));
+                return;
+            }
+        }
         JsonArray messages = [];
         var outside = false;                               // words from the internet are in the talk: nothing is done after that without a click
         await OnUi(() => (messages, outside) = History(turn, o));
@@ -334,6 +350,11 @@ public sealed partial class AskChat
         var route = await _engine(ct);
         var think = o.Think == "always" || (o.Think == "hard" && Hard(turn.Question));
         var seen = new HashSet<string>();
+        if (tried is not null)
+        {
+            Did(messages, "", [tried]);
+            messages.Add(Told(tried, notThere + " If it's a website, call open_link with its address. If it's a page of Grim, call open_grim_page. Otherwise say that it isn't on this PC."));
+        }
         // Addresses in the question are opened by Grim itself: small models like to say that they can't open a page.
         if (o.Web && !AskRules.IsCoding(turn.Question) && !OnlyOpen().IsMatch(turn.Question))
         {
@@ -350,7 +371,7 @@ public sealed partial class AskChat
             }
         }
         // So is a file that should be read, and how the PC is doing when it's slow.
-        var first = turn.Steps.Count > 0 || AskRules.IsCoding(turn.Question) ? null
+        var first = turn.Steps.Count > (tried is null ? 0 : 1) || AskRules.IsCoding(turn.Question) ? null
             : AskFiles.Wanted(turn.Question) is { } file ? new Call { Id = "file", Name = "read_file", Arguments = file.ToJsonString(Plain) }
             : turn.Offer is { Search: true } && o.Web && Text.Words(turn.About!).Count() > 2 ? Look(turn.About!)
             : IsSlow(turn.Question) ? new Call { Id = "status", Name = "pc_status", Arguments = "{}" } : null;
@@ -437,7 +458,7 @@ public sealed partial class AskChat
                     continue;
                 }
                 // A command that no tool was called for: small models then say that it's done. One more try, unless it asks something back.
-                if (round == 0 && turn.Steps.Count == 0 && !turn.Coding && ordered && text.Trim() is { Length: > 0 } said && !said.EndsWith('?') && !said.EndsWith('؟'))
+                if (round == 0 && turn.Steps.Count == 0 && !turn.Coding && ordered && text.Trim() is { Length: > 0 } said && (AskFix.Refuses(said) || (!said.EndsWith('?') && !said.EndsWith('؟'))))
                 {
                     unmade = true;
                     messages.Add(Message("assistant", text));
